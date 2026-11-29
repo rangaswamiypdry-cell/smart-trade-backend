@@ -445,41 +445,61 @@ function normalizeCandles(rows) {
 
 // ---------- 5 MINUTE CANDLES ----------
 
+
+const historicalCandleCache = new Map();
+
 async function getCandles(instrumentKey) {
 
-  const key = encodeURIComponent(
-    instrumentKey
+  const today = istDate();
+
+  const key = encodeURIComponent(instrumentKey);
+
+  let cached = historicalCandleCache.get(instrumentKey);
+
+  if (!cached || cached.date !== today) {
+
+    const from = istDate(
+      new Date(Date.now() - 25 * 86400000)
+    );
+
+    const yesterday = istDate(
+      new Date(Date.now() - 86400000)
+    );
+
+    const history = await api(
+      `/v3/historical-candle/${key}/minutes/5/${yesterday}/${from}`
+    );
+
+    cached = {
+      date: today,
+      candles: (history.data?.candles || [])
+        .filter(c => istDate(new Date(c[0])) < today)
+        .sort((a, b) => new Date(b[0]) - new Date(a[0]))
+        .slice(0, 250)
+    };
+
+    if (cached.candles.length >= 30) {
+      historicalCandleCache.set(instrumentKey, cached);
+    }
+
+    console.log('[HISTORY CACHE LOADED]', instrumentKey);
+
+  } else {
+
+    console.log('[HISTORY CACHE HIT]', instrumentKey);
+
+  }
+
+  const intraday = await api(
+    `/v3/historical-candle/intraday/${key}/minutes/5`
   );
-
-  const from = istDate(
-    new Date(Date.now() - 25 * 86400000)
-  );
-
-  const yesterday = istDate(
-    new Date(Date.now() - 86400000)
-  );
-
-  const [history, intraday] =
-    await Promise.all([
-
-      api(
-        `/v3/historical-candle/${key}/minutes/5/${yesterday}/${from}`
-      ),
-
-      api(
-        `/v3/historical-candle/intraday/${key}/minutes/5`
-      )
-
-    ]);
 
   return normalizeCandles([
-
-    ...(history.data?.candles || []),
-
+    ...cached.candles,
     ...(intraday.data?.candles || [])
-
   ]).slice(-250);
 }
+
 
 // ---------- STOCK DAILY CANDLES ----------
 
