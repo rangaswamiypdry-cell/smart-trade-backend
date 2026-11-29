@@ -115,16 +115,20 @@ async function api(path) {
 
       const seconds = Number(retryAfter);
 
-      const delay = retryAfter === null
-        ? 2000 * (attempt + 1)
-        : Number.isFinite(seconds)
-          ? seconds * 1000
-          : Date.parse(retryAfter) - Date.now();
+      const backoff = [30000, 60000, 120000];
 
-      const wait = Math.max(
-        2000,
-        Number.isFinite(delay) ? delay : 2000
-      );
+const delay = retryAfter === null
+  ? backoff[attempt]
+  : Number.isFinite(seconds)
+    ? seconds * 1000
+    : Date.parse(retryAfter) - Date.now();
+
+const wait = Math.max(
+  backoff[attempt],
+  Number.isFinite(delay) ? delay : 0
+);
+
+console.log('[API BACKOFF]', wait / 1000, 'seconds');
 
       nextApiTime = Math.max(
         nextApiTime,
@@ -2184,25 +2188,31 @@ result.riskManagement = {
 
           // ---------- SIGNAL FRESHNESS ----------
 
-          const candleEnd =
+const candleEnd =
+  new Date(result.candleTime).getTime()
+  + 300000;
 
-            new Date(result.candleTime)
-              .getTime() + 300000;
+const age = Date.now() - candleEnd;
 
-          const age =
-            Date.now() - candleEnd;
+if (
+  !Number.isFinite(age) ||
+  age < 0 ||
+  age >= 300000
+) {
+  console.log('[SIGNAL EXPIRED]', {
+    symbol: result.symbol,
+    candleTime: result.candleTime,
+    ageSeconds: Math.round(age / 1000),
+    reason: 'STALE CANDLE OR API DELAY'
+  });
 
-          if (
+  continue;
+}
 
-            age < 0 ||
-
-            age >= 300000
-
-          ) {
-
-            continue;
-
-          }
+console.log('[SIGNAL FRESHNESS OK]', {
+  symbol: result.symbol,
+  ageSeconds: Math.round(age / 1000)
+});
 
           // ---------- LIVE SIGNAL ----------
 
