@@ -60,30 +60,76 @@ const state = {
 const sleep = ms =>
   new Promise(resolve => setTimeout(resolve, ms));
 
-let apiQueue = Promise.resolve();
+
 let nextApiTime = 0;
 
-async function waitForApiSlot() {
+const indexApiQueue = [];
+const stockApiQueue = [];
 
-  const slot = apiQueue.then(async () => {
+let apiQueueRunning = false;
 
-    const wait = Math.max(
-      0,
-      nextApiTime - Date.now()
-    );
+const { AsyncLocalStorage } = require('async_hooks');
 
-    if (wait > 0) {
-      await sleep(wait);
+const scanContext = new AsyncLocalStorage();
+
+async function processApiQueue() {
+
+  if (apiQueueRunning) return;
+
+  apiQueueRunning = true;
+
+  try {
+
+    while (
+      indexApiQueue.length ||
+      stockApiQueue.length
+    ) {
+
+      const wait = nextApiTime - Date.now();
+
+      if (wait > 0) {
+        await sleep(wait);
+        continue;
+      }
+
+      const job =
+        indexApiQueue.shift() ||
+        stockApiQueue.shift();
+
+      nextApiTime = Date.now() + 200;
+
+      job();
+
     }
 
-    nextApiTime = Date.now() + 200;
+  } finally {
+
+    apiQueueRunning = false;
+
+  }
+}
+
+function waitForApiSlot() {
+
+  return new Promise(resolve => {
+
+    const mode = scanContext.getStore();
+
+    if (mode === 'INDEX') {
+
+      indexApiQueue.push(resolve);
+
+    } else {
+
+      stockApiQueue.push(resolve);
+
+    }
+
+    processApiQueue();
 
   });
-
-  apiQueue = slot.catch(() => {});
-
-  await slot;
 }
+
 
 async function api(path) {
 
@@ -2945,7 +2991,11 @@ function startAutoScanner() {
         '[AUTO SCAN START]', mode, slot
       );
 
-      scanAll(mode).then(result => {
+      
+scanContext.run(mode, () =>
+  scanAll(mode)
+).then(result => {
+  
 
         console.log(
           '[AUTO SCAN RESULT]',
