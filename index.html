@@ -2,140 +2,256 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<meta name="viewport"
+content="width=device-width, initial-scale=1.0">
+
 <title>SMART TRADE INDIA V12 PRO</title>
 
 <style>
+
 *{box-sizing:border-box}
+
 body{
-  margin:0;background:#0b1220;color:#fff;
-  font-family:Arial,sans-serif;
+ margin:0;
+ background:#0b1220;
+ color:#fff;
+ font-family:Arial,sans-serif;
 }
+
 header{
-  background:#151f32;padding:18px;text-align:center;
-  border-bottom:2px solid #263751;
+ background:#151f32;
+ padding:18px;
+ text-align:center;
+ border-bottom:2px solid #263751;
 }
-header h2{margin:0;color:#00e5a0}
-header p{color:#9aabc3;font-size:12px}
-.container{padding:14px;max-width:1100px;margin:auto}
+
+header h2{
+ margin:0;
+ color:#00e5a0;
+}
+
+header p{
+ color:#9aabc3;
+ font-size:12px;
+}
+
+.container{
+ padding:14px;
+ max-width:1100px;
+ margin:auto;
+}
+
 .grid{
-  display:grid;grid-template-columns:repeat(2,1fr);gap:12px;
+ display:grid;
+ grid-template-columns:repeat(2,1fr);
+ gap:12px;
 }
+
 .card{
-  background:#172338;padding:16px;border-radius:12px;
-  border:1px solid #293a55;
+ background:#172338;
+ padding:16px;
+ border-radius:12px;
+ border:1px solid #293a55;
 }
-.card h3{margin:0 0 10px;color:#a9bad3;font-size:14px}
-.number{font-size:25px;font-weight:bold}
+
+.card h3{
+ margin:0 0 10px;
+ color:#a9bad3;
+ font-size:14px;
+}
+
+.number{
+ font-size:25px;
+ font-weight:bold;
+}
+
 .green{color:#00e5a0}
 .red{color:#ff5268}
 .yellow{color:#ffc857}
-.index-list{
-  display:grid;grid-template-columns:repeat(2,1fr);
-  gap:10px;margin-top:15px;
-}
-.index{
-  background:#172338;padding:13px;border-radius:10px;
-  border:1px solid #293a55;overflow-wrap:anywhere;
-}
-.index small{color:#9aabc3;display:block;margin-top:5px}
-.status{font-size:12px;margin-top:7px}
-button{
-  border:0;padding:13px 18px;border-radius:8px;
-  font-weight:bold;cursor:pointer;margin:5px 3px;
-}
-button:disabled{opacity:.5;cursor:not-allowed}
-.scan{background:#00d99a;color:#001b14}
-.refresh{background:#344965;color:white}
-.login{background:#ffc857;color:#151515}
-.logout{background:#ff5268;color:white}
-h3.section{margin-top:25px;color:#00e5a0}
-.signal{
-  background:#172338;border-radius:12px;padding:15px;
-  margin:12px 0;border-left:4px solid #00e5a0;
-}
-.signal.sell{border-left-color:#ff5268}
-.signal p{font-size:13px;color:#c5d1e2}
-.signal strong{font-size:16px}
 .error{color:#ff5268}
-footer{text-align:center;padding:25px;color:#8394ad;font-size:12px}
 
-input{
-  width:100%;
-  padding:14px;
-  margin:10px 0;
-  border:1px solid #344965;
-  border-radius:8px;
-  background:#0b1220;
-  color:white;
-  font-size:16px;
+.index-list{
+ display:grid;
+ grid-template-columns:repeat(2,1fr);
+ gap:10px;
+ margin-top:15px;
 }
+
+.index{
+ background:#172338;
+ padding:13px;
+ border-radius:10px;
+ border:1px solid #293a55;
+ overflow-wrap:anywhere;
+}
+
+.index small{
+ color:#9aabc3;
+ display:block;
+ margin-top:5px;
+}
+
+.status{
+ font-size:12px;
+ margin-top:7px;
+}
+
+button{
+ border:0;
+ padding:13px 18px;
+ border-radius:8px;
+ font-weight:bold;
+ cursor:pointer;
+ margin:5px 3px;
+}
+
+button:disabled{
+ opacity:.5;
+ cursor:not-allowed;
+}
+
+.scan{
+ background:#00d99a;
+ color:#001b14;
+}
+
+.refresh{
+ background:#344965;
+ color:white;
+}
+
+h3.section{
+ margin-top:25px;
+ color:#00e5a0;
+}
+
+.signal{
+ background:#172338;
+ border-radius:12px;
+ padding:15px;
+ margin:12px 0;
+ border-left:4px solid #00e5a0;
+ overflow-wrap:anywhere;
+}
+
+.signal.sell{
+ border-left-color:#ff5268;
+}
+
+.signal p{
+ font-size:13px;
+ color:#c5d1e2;
+}
+
+.signal strong{
+ font-size:16px;
+}
+
+.signal p.red{color:#ff5268}
+.signal p.green{color:#00e5a0}
+
+footer{
+ text-align:center;
+ padding:25px;
+ color:#8394ad;
+ font-size:12px;
+}
+
+hr{
+ border:0;
+ border-top:1px solid #344965;
+}
+
 @media(max-width:380px){
+
  .number{font-size:20px}
- .index-list{grid-template-columns:1fr}
+
+ .index-list{
+  grid-template-columns:1fr;
+ }
+
 }
+
 </style>
 </head>
 
 <body>
 
 <header>
+
 <h2>SMART TRADE INDIA V12 PRO</h2>
+
 <p>LIVE NSE F&O + INDEX OPTIONS SCANNER</p>
+
 <div id="connection" class="yellow">
-SECURE LOGIN REQUIRED
+
+CONNECTING BACKEND...
+
 </div>
+
 </header>
 
 <div class="container">
 
-<!-- SECURE LOGIN -->
-
-<div class="card" id="loginCard">
-
-<h3>🔒 SECURE API LOGIN</h3>
-
-<input
-  type="password"
-  id="apiKeyInput"
-  placeholder="Enter Scanner API Key"
-  autocomplete="off"
-  spellcheck="false"
->
-
-<button class="login" onclick="setScannerKey()">
-SECURE LOGIN
-</button>
-
-<p id="loginStatus" class="yellow">
-Enter your private Scanner API Key
-</p>
-
-</div>
-
-<div id="dashboard" hidden>
-
 <div class="grid">
 
 <div class="card">
+
+<h3>SERVER HEALTH</h3>
+
+<div class="number yellow" id="health">
+
+CHECKING
+
+</div>
+
+</div>
+
+<div class="card">
+
+<h3>MARKET STATUS</h3>
+
+<div class="number yellow" id="market">
+
+CHECKING
+
+</div>
+
+</div>
+
+<div class="card">
+
 <h3>NSE F&O STOCKS</h3>
+
 <div class="number green" id="stocks">0</div>
+
 </div>
 
 <div class="card">
+
 <h3>INDEXES</h3>
+
 <div class="number yellow" id="indexes">0</div>
+
 </div>
 
 <div class="card">
+
 <h3>OPTIONS CONTRACTS</h3>
+
 <div class="number" id="options">0</div>
+
 </div>
 
 <div class="card">
+
 <h3>TOTAL SIGNALS</h3>
-<div class="number" id="totalSignals">0</div>
+
+<div class="number green" id="totalSignals">0</div>
+
 </div>
 
 </div>
@@ -171,253 +287,228 @@ Enter your private Scanner API Key
 <div class="card">
 
 <div id="scanStatus" class="yellow">
+
 Scanner Ready
+
 </div>
 
-<br>
+<p id="lastScan" style="font-size:12px">
 
-<button class="scan" onclick="runScan()">
+Last Scan: Waiting
+
+</p>
+
+<p id="autoStatus" class="yellow">
+
+AUTO SCANNER: CHECKING
+
+</p>
+
+<button class="scan" id="scanButton"
+onclick="runScan('ALL')">
+
 START SCAN
+
 </button>
 
-<button class="refresh" onclick="loadDashboard()">
+<button class="scan" id="indexButton"
+onclick="runScan('INDEX')">
+
+INDEX SCAN
+
+</button>
+
+<button class="refresh"
+onclick="loadDashboard()">
+
 REFRESH
-</button>
 
-<button class="logout" onclick="logout()">
-LOGOUT
 </button>
 
 <p style="font-size:12px;color:#9aabc3">
 
 Index: 5 Minute EMA 9/15 Cross<br>
+
 Stock: Live Daily EMA 9/15 Cross<br>
+
 Confirmation: 5 Minute Closed Candle<br>
+
 OI Increase + Change in OI<br>
+
 Volume Increase: 1.5x<br>
+
 Price Increase / Decrease<br>
+
 All 5/5 Conditions Required<br>
-Index: CE SELL / PE SELL<br>
+
+Market UP: PE SELL<br>
+
+Market DOWN: CE SELL<br>
+
 Stock: CE BUY / PE BUY<br>
+
 Index Delta: 0.30 - 0.40<br>
+
 Maximum Spread: 2%<br>
-RSI: Disabled | VWAP: Disabled
+
+RSI: Disabled | VWAP: Disabled<br>
+
+Risk Filter: Disabled<br>
+
+Risk Per Lot: Display Enabled<br>
+
+Auto Order: Disabled
 
 </p>
 
 </div>
 
 <h3 class="section">VERY STRONG BUY</h3>
-<div id="buySignals">No BUY signals</div>
+
+<div id="buySignals">
+
+No BUY signals
+
+</div>
 
 <h3 class="section">VERY STRONG SELL</h3>
-<div id="sellSignals">No SELL signals</div>
+
+<div id="sellSignals">
+
+No SELL signals
+
+</div>
 
 <h3 class="section">BACKEND ERRORS</h3>
-<div class="card" id="errors">No errors</div>
+
+<div class="card" id="errors">
+
+No errors
 
 </div>
 
 </div>
 
 <footer>
+
 SMART TRADE INDIA V12 PRO<br>
-SECURE LIVE UPSTOX SCANNER<br>
-5 MIN CLOSED CANDLE CONFIRMATION
+
+LIVE UPSTOX SCANNER<br>
+
+5 MIN CLOSED CANDLE CONFIRMATION<br>
+
+MANUAL TRADE ONLY
+
 </footer>
 
 <script>
 
+// ---------- BACKEND URL ----------
+
 const API =
-  "https://smart-trade-backend-ig6l.onrender.com";
+ "https://smart-trade-backend-ig6l.onrender.com";
 
-// ---------- API SECURITY ----------
-
-let scannerApiKey = "";
-let sessionVersion = 0;
 let dashboardLoading = false;
-let loginRunning = false;
 
-// ---------- SECURE LOGIN ----------
+let manualScanRunning = false;
 
-async function setScannerKey(){
+// ---------- HELPERS ----------
 
-  if(loginRunning) return;
-
-  const input =
-    document.getElementById("apiKeyInput");
-
-  const key = input.value.trim();
-
-  if(!key){
-
-    document.getElementById("loginStatus")
-      .textContent = "Please enter API Key";
-
-    return;
-  }
-
-  loginRunning = true;
-  scannerApiKey = key;
-  sessionVersion++;
-
-  const session = sessionVersion;
-
-  input.value = "";
-
-  document.getElementById("loginStatus")
-    .textContent = "Verifying API Key...";
-
-  try{
-
-    await getAPI("/api/market/status");
-
-    if(session !== sessionVersion) return;
-
-    document.getElementById("loginCard")
-      .hidden = true;
-
-    document.getElementById("dashboard")
-      .hidden = false;
-
-    await loadDashboard();
-
-  }catch(error){
-
-    if(session === sessionVersion){
-      logout(error.message);
-    }
-
-  }finally{
-
-    loginRunning = false;
-
-  }
-
-}
-
-// ---------- SECURE LOGOUT ----------
-
-function logout(message = "Logged out successfully"){
-
-  scannerApiKey = "";
-  sessionVersion++;
-
-  document.getElementById("apiKeyInput")
-    .value = "";
-
-  document.getElementById("dashboard")
-    .hidden = true;
-
-  document.getElementById("loginCard")
-    .hidden = false;
-
-  document.getElementById("connection")
-    .textContent = "SECURE LOGIN REQUIRED";
-
-  document.getElementById("connection")
-    .className = "yellow";
-
-  document.getElementById("loginStatus")
-    .textContent = message;
-
-  ["stocks","indexes","options","totalSignals"]
-    .forEach(id => {
-      document.getElementById(id).textContent = "0";
-    });
-
-  document.getElementById("buySignals")
-    .textContent = "No BUY signals";
-
-  document.getElementById("sellSignals")
-    .textContent = "No SELL signals";
-
-  document.getElementById("errors")
-    .textContent = "No errors";
-
-  document.getElementById("scanStatus")
-    .textContent = "Scanner Ready";
-
-  document.getElementById("indexList")
-    .textContent = "Login to load index prices";
-
-}
-
-// ---------- AUTHENTICATED API ----------
-
-async function getAPI(path){
-
-  if(!scannerApiKey){
-
-    throw new Error("Secure Login Required");
-
-  }
-
-  const session = sessionVersion;
-
-  const response = await fetch(API + path, {
-
-    method: "GET",
-
-    headers: {
-
-      "Accept": "application/json",
-
-      "X-API-Key": scannerApiKey
-
-    },
-
-    cache: "no-store"
-
-  });
-
-  if(session !== sessionVersion){
-
-    throw new Error("Session changed");
-
-  }
-
-  if(response.status === 401){
-
-    logout("Invalid API Key. Login again.");
-
-    throw new Error("Invalid API Key");
-
-  }
-
-  if(response.status === 503){
-
-    throw new Error(
-      "Server API Security Not Configured"
-    );
-
-  }
-
-  if(!response.ok){
-
-    throw new Error("HTTP " + response.status);
-
-  }
-
-  return response.json();
-
-}
-
-// ---------- HTML SECURITY ----------
+const el = id =>
+ document.getElementById(id);
 
 function escapeHTML(value){
 
-  return String(value ?? "").replace(
-    /[&<>"']/g, c => ({
+ return String(value ?? "").replace(
+  /[&<>"']/g,
+  c => ({
 
-      "&":"&amp;",
-      "<":"&lt;",
-      ">":"&gt;",
-      '"':"&quot;",
-      "'":"&#39;"
+   "&":"&amp;",
+   "<":"&lt;",
+   ">":"&gt;",
+   '"':"&quot;",
+   "'":"&#39;"
 
-    })[c]
+  })[c]
+ );
+
+}
+
+function num(value){
+
+ return value != null &&
+  value !== "" &&
+  Number.isFinite(Number(value))
+
+  ? Number(value).toFixed(2)
+
+  : "N/A";
+
+}
+
+function formatTime(value){
+
+ if(!value) return "Not scanned";
+
+ const date = new Date(value);
+
+ if(!Number.isFinite(date.getTime())){
+
+  return "N/A";
+
+ }
+
+ return date.toLocaleString("en-IN",{
+
+  timeZone:"Asia/Kolkata",
+
+  hour12:true
+
+ });
+
+}
+
+// ---------- PUBLIC API ----------
+
+async function getAPI(path, timeout = 30000){
+
+ const response = await fetch(API + path,{
+
+  method:"GET",
+
+  headers:{
+
+   "Accept":"application/json"
+
+  },
+
+  cache:"no-store",
+
+  signal:AbortSignal.timeout(timeout)
+
+ });
+
+ if(response.status === 401){
+
+  throw new Error(
+
+   "Backend API security is still enabled"
+
   );
+
+ }
+
+ if(!response.ok){
+
+  throw new Error(
+
+   "HTTP " + response.status + " " + path
+
+  );
+
+ }
+
+ return response.json();
 
 }
 
@@ -425,142 +516,186 @@ function escapeHTML(value){
 
 function normalizeIndexName(value){
 
-  return String(value || "")
-    .toUpperCase()
-    .replace(/[^A-Z0-9]/g,"");
+ return String(value || "")
+
+  .toUpperCase()
+
+  .replace(/[^A-Z0-9]/g,"");
 
 }
 
-// ---------- INDEX MARKET DISPLAY ----------
+// ---------- INDEX DISPLAY ----------
 
-function renderIndexes(data){
+function renderIndexes(instruments,priceData){
 
-  const indexes = Array.isArray(data.indexes)
-    ? data.indexes : [];
+ const indexes = Array.isArray(instruments.indexes)
 
-  document.getElementById("indexes")
-    .textContent = indexes.length;
+  ? instruments.indexes : [];
 
-  const indexNames = [
+ const prices = Array.isArray(priceData.indexes)
 
-    {
-      label:"NIFTY 50",
-      aliases:["NIFTY","NIFTY50"]
-    },
+  ? priceData.indexes : [];
 
-    {
-      label:"BANKNIFTY",
-      aliases:["BANKNIFTY","NIFTYBANK"]
-    },
+ const indexNames = [
 
-    {
-      label:"FINNIFTY",
-      aliases:[
-        "FINNIFTY",
-        "NIFTYFINSERVICE",
-        "NIFTYFINANCIALSERVICES"
-      ]
-    },
+  {
 
-    {
-      label:"SENSEX",
-      aliases:["SENSEX"]
-    }
+   label:"NIFTY 50",
 
-  ];
+   aliases:["NIFTY","NIFTY50"],
 
-  document.getElementById("indexList")
-    .innerHTML = indexNames.map(item => {
+   key:"NSE_INDEX|Nifty 50"
 
-      const found = indexes.find(x => {
+  },
 
-        const name = normalizeIndexName(
+  {
 
-          x.trading_symbol ||
-          x.symbol ||
-          x.name
+   label:"BANKNIFTY",
 
-        );
+   aliases:["BANKNIFTY","NIFTYBANK"],
 
-        return item.aliases.includes(name);
+   key:"NSE_INDEX|Nifty Bank"
 
-      });
+  },
 
-      const key = found
+  {
 
-        ? (found.instrument_key || found.key)
+   label:"FINNIFTY",
 
-        : "";
+   aliases:[
 
-      const spot = (data.spotPrices || []).find(
+    "FINNIFTY",
 
-        q => q.instrumentKey === key
+    "NIFTYFINSERVICE",
 
-      );
+    "NIFTYFINANCIALSERVICES"
 
-      const validPrice =
+   ],
 
-        spot &&
-        spot.lastPrice != null &&
-        Number.isFinite(Number(spot.lastPrice));
+   key:"NSE_INDEX|Nifty Fin Service"
 
-      return `
+  },
 
-      <div class="index">
+  {
 
-        <strong>${item.label}</strong>
+   label:"SENSEX",
 
-        <div class="status ${
-          found && key ? "green":"red"
-        }">
+   aliases:["SENSEX"],
 
-          ${found && key
-            ? "INDEX LOADED"
-            : "NOT LOADED"}
+   key:"BSE_INDEX|SENSEX"
 
-        </div>
+  }
 
-        <small>
+ ];
 
-          ${found && key
-            ? escapeHTML(key)
-            : "Instrument key unavailable"}
+ el("indexes").textContent = indexes.length;
 
-        </small>
+ el("indexList").innerHTML = indexNames.map(item => {
 
-        <div class="number green"
-             style="margin-top:10px">
+  const found = indexes.find(x => {
 
-          ${validPrice
+   const name = normalizeIndexName(
 
-            ? "₹" + Number(spot.lastPrice)
-                .toLocaleString("en-IN",{
+    x.trading_symbol ||
 
-                  minimumFractionDigits:2,
-                  maximumFractionDigits:2
+    x.symbol ||
 
-                })
+    x.name
 
-            : "Price unavailable"}
+   );
 
-        </div>
+   return item.aliases.includes(name) ||
 
-        <small>
+    (x.instrument_key || x.key) === item.key;
 
-          ${spot &&
-            spot.change != null &&
-            Number.isFinite(Number(spot.change))
+  });
 
-            ? "Change: ₹" +
-              Number(spot.change).toFixed(2)
+  const key = found
 
-            : ""}
+   ? (found.instrument_key || found.key)
 
-        </small>
+   : item.key;
 
-      </div>`;
+  const spot = prices.find(q =>
 
-    }).join("");
+   q.instrumentKey === key ||
+
+   item.aliases.includes(
+
+    normalizeIndexName(q.symbol)
+
+   )
+
+  );
+
+  const price = spot?.price ?? spot?.lastPrice;
+
+  const validPrice =
+
+   price != null &&
+
+   Number.isFinite(Number(price)) &&
+
+   Number(price) > 0;
+
+  return `
+
+   <div class="index">
+
+    <strong>${item.label}</strong>
+
+    <div class="status ${found ? "green":"red"}">
+
+     ${found ? "INDEX LOADED":"NOT LOADED"}
+
+    </div>
+
+    <small>${escapeHTML(key)}</small>
+
+    <div class="number green"
+         style="margin-top:10px">
+
+     ${validPrice
+
+      ? Number(price).toLocaleString("en-IN",{
+
+         minimumFractionDigits:2,
+
+         maximumFractionDigits:2
+
+        })
+
+      : "Price unavailable"}
+
+    </div>
+
+    <small>
+
+     ${spot?.updatedAt
+
+      ? "Updated: " +
+
+        escapeHTML(formatTime(spot.updatedAt))
+
+      : ""}
+
+    </small>
+
+    <small>
+
+     ${spot?.change != null
+
+      ? "Change: " + num(spot.change)
+
+      : ""}
+
+    </small>
+
+   </div>
+
+  `;
+
+ }).join("");
 
 }
 
@@ -568,41 +703,35 @@ function renderIndexes(data){
 
 function renderSignals(signals){
 
-  signals = Array.isArray(signals)
-    ? signals : [];
+ signals = Array.isArray(signals)
 
-  const buys = signals.filter(
+  ? signals : [];
 
-    x => x.signal === "VERY_STRONG_BUY"
+ const buys = signals.filter(x =>
 
-  );
+  x.signal === "VERY_STRONG_BUY"
 
-  const sells = signals.filter(
+ );
 
-    x => x.signal === "VERY_STRONG_SELL"
+ const sells = signals.filter(x =>
 
-  );
+  x.signal === "VERY_STRONG_SELL"
 
-  document.getElementById("totalSignals")
-    .textContent = signals.length;
+ );
 
-  document.getElementById("buySignals")
-    .innerHTML = buys.length
+ el("totalSignals").textContent = signals.length;
 
-      ? buys.map(x =>
-          signalCard(x,false)
-        ).join("")
+ el("buySignals").innerHTML = buys.length
 
-      : "No VERY STRONG BUY signals";
+  ? buys.map(x => signalCard(x,false)).join("")
 
-  document.getElementById("sellSignals")
-    .innerHTML = sells.length
+  : "No VERY STRONG BUY signals";
 
-      ? sells.map(x =>
-          signalCard(x,true)
-        ).join("")
+ el("sellSignals").innerHTML = sells.length
 
-      : "No VERY STRONG SELL signals";
+  ? sells.map(x => signalCard(x,true)).join("")
+
+  : "No VERY STRONG SELL signals";
 
 }
 
@@ -610,153 +739,189 @@ function renderSignals(signals){
 
 function signalCard(x,isSell){
 
-  const option = x.option || {};
+ const option = x.option || {};
 
-  const risk = x.optionRisk || {};
+ const risk = x.optionRisk || {};
 
-  const management = x.riskManagement || {};
+ const candleEnd =
 
-  const num = value =>
+  new Date(x.candleTime).getTime() + 300000;
 
-    value != null &&
-    value !== "" &&
-    Number.isFinite(Number(value))
+ const age = Date.now() - candleEnd;
 
-      ? Number(value).toFixed(2)
+ const fresh =
 
-      : "N/A";
+  Number.isFinite(age) &&
 
-  return `
+  age >= 0 &&
 
-  <div class="signal ${isSell ? "sell":""}">
+  age < 300000;
 
-    <strong>${escapeHTML(x.symbol)}</strong>
+ return `
 
-    <span class="${isSell ? "red":"green"}">
+ <div class="signal ${isSell ? "sell":""}">
 
-      ${escapeHTML(x.signal)}
+  <strong>${escapeHTML(x.symbol)}</strong>
 
-    </span>
+  <span class="${isSell ? "red":"green"}">
 
-    <p>Market: ${escapeHTML(x.marketType)}</p>
+   ${escapeHTML(x.signal)}
 
-    <p>Action:
-      <strong class="yellow">
-        ${escapeHTML(x.action || "N/A")}
-      </strong>
-    </p>
+  </span>
 
-    <p>EMA Cross: ${escapeHTML(x.cross)}</p>
+  <p class="${fresh ? "green":"yellow"}">
 
-    <p>Timeframe: ${escapeHTML(x.timeframe)}</p>
+   ${fresh
 
-    <p>Confirmation:
-      ${escapeHTML(x.confirmation)}
-    </p>
+    ? "RECENT SIGNAL"
 
-    <p>EMA 9: ${num(x.ema9)}</p>
+    : "HISTORICAL SIGNAL - NOT LIVE ENTRY"}
 
-    <p>EMA 15: ${num(x.ema15)}</p>
+  </p>
 
-    <p>Underlying Entry: ${num(x.entry)}</p>
+  <p>Market: ${escapeHTML(x.marketType)}</p>
 
-    <p>Underlying SL: ${num(x.stopLoss)}</p>
+  <p>Action:
 
-    <p>Underlying Target 1: ${num(x.target1)}</p>
+   <strong class="yellow">
 
-    <p>Underlying Target 2: ${num(x.target2)}</p>
+    ${escapeHTML(x.action || "N/A")}
 
-    <hr>
+   </strong>
 
-    <p>Option:
-      ${escapeHTML(option.symbol || "N/A")}
-    </p>
+  </p>
 
-    <p>Strike: ${num(option.strike)}</p>
+  <p>EMA Cross: ${escapeHTML(x.cross)}</p>
 
-    <p>Option Side:
-      ${escapeHTML(option.side || "N/A")}
-    </p>
+  <p>Timeframe: ${escapeHTML(x.timeframe)}</p>
 
-    <p>Expiry:
-      ${escapeHTML(option.expiry || "N/A")}
-    </p>
+  <p>Confirmation:
 
-    <p>Option Entry:
-      ${num(risk.optionEntry)}
-    </p>
+   ${escapeHTML(x.confirmation)}
 
-    <p class="red">Option SL:
-      ${num(risk.optionSL)}
-    </p>
+  </p>
 
-    <p class="green">Option Target 1:
-      ${num(risk.optionTarget1)}
-    </p>
+  <p>EMA 9: ${num(x.ema9)}</p>
 
-    <p class="green">Option Target 2:
-      ${num(risk.optionTarget2)}
-    </p>
+  <p>EMA 15: ${num(x.ema15)}</p>
 
-    <p>Delta: ${num(option.delta)}</p>
+  <p>Underlying Entry: ${num(x.entry)}</p>
 
-    <p>Bid: ${num(option.bid)}</p>
+  <p>Underlying SL: ${num(x.stopLoss)}</p>
 
-    <p>Ask: ${num(option.ask)}</p>
+  <p>Underlying Target 1: ${num(x.target1)}</p>
 
-    <p>Spread: ${num(option.spread)}%</p>
+  <p>Underlying Target 2: ${num(x.target2)}</p>
 
-    <p>Volume Ratio: ${num(x.volumeRatio)}x</p>
+  <hr>
 
-    <p>Volume: ${num(x.volume)}</p>
+  <p>Option:
 
-    <p>Previous Volume:
-      ${num(x.previousVolume)}
-    </p>
+   ${escapeHTML(option.symbol || "N/A")}
 
-    <p>Volume Change:
-      ${num(x.volumeChange)}
-    </p>
+  </p>
 
-    <p>OI: ${num(x.oi)}</p>
+  <p>Strike: ${num(option.strike)}</p>
 
-    <p>Previous OI: ${num(x.previousOI)}</p>
+  <p>Option Side:
 
-    <p>OI Change:
-      ${x.oiChange == null
-        ? "N/A"
-        : num(x.oiChange)+"%"}
-    </p>
+   ${escapeHTML(option.side || "N/A")}
 
-    <p>Change in OI:
-      ${num(x.oiChangeValue)}
-    </p>
+  </p>
 
-    <p>Price Change:
-      ${num(x.priceChange)}
-    </p>
+  <p>Expiry:
 
-    <hr>
+   ${escapeHTML(option.expiry || "N/A")}
 
-    <p>Lot Size: ${num(option.lotSize)}</p>
+  </p>
 
-    <p>Estimated SL Risk Per Lot:
-      ₹${num(risk.riskPerLot)}
-    </p>
+  <p>Option Premium: ₹${num(option.ltp)}</p>
 
-    <p>Maximum Lots by SL Risk:
-      ${num(management.maxLots)}
-    </p>
+  <p>Option Entry: ₹${num(risk.optionEntry)}</p>
 
-    <p>Maximum Quantity by SL Risk:
-      ${num(management.maxQuantity)}
-    </p>
+  <p class="red">
 
-    <p>Signal Time:
-      ${escapeHTML(x.candleTime)}
-    </p>
+   Option SL: ₹${num(risk.optionSL)}
 
-  </div>`;
+  </p>
+
+  <p class="green">
+
+   Option Target 1: ₹${num(risk.optionTarget1)}
+
+  </p>
+
+  <p class="green">
+
+   Option Target 2: ₹${num(risk.optionTarget2)}
+
+  </p>
+
+  <p>Delta: ${num(option.delta)}</p>
+
+  <p>Bid: ${num(option.bid)}</p>
+
+  <p>Ask: ${num(option.ask)}</p>
+
+  <p>Spread: ${num(option.spread)}%</p>
+
+  <p>Option OI: ${num(option.oi)}</p>
+
+  <p>Option Volume: ${num(option.volume)}</p>
+
+  <hr>
+
+  <p>Volume Ratio: ${num(x.volumeRatio)}x</p>
+
+  <p>Volume: ${num(x.volume)}</p>
+
+  <p>Previous Volume: ${num(x.previousVolume)}</p>
+
+  <p>Volume Change: ${num(x.volumeChange)}</p>
+
+  <p>Volume Change %: ${num(x.volumeChangePct)}%</p>
+
+  <p>OI: ${num(x.oi)}</p>
+
+  <p>Previous OI: ${num(x.previousOI)}</p>
+
+  <p>OI Change: ${num(x.oiChange)}%</p>
+
+  <p>Change in OI: ${num(x.oiChangeValue)}</p>
+
+  <p>Price Change: ${num(x.priceChange)}</p>
+
+  <p>Price Change %: ${num(x.priceChangePct)}%</p>
+
+  <hr>
+
+  <p>Lot Size: ${num(option.lotSize)}</p>
+
+  <p class="yellow">
+
+   Estimated SL Risk Per Lot:
+
+   ₹${num(risk.riskPerLot)}
+
+  </p>
+
+  <p>Risk Filter: DISABLED</p>
+
+  <p>Signal Candle Time:
+
+   ${escapeHTML(formatTime(x.candleTime))}
+
+  </p>
+
+  <p>Alert Time:
+
+   ${escapeHTML(formatTime(x.alert?.alertTime))}
+
+  </p>
+
+ </div>
+
+ `;
 
 }
 
@@ -764,181 +929,239 @@ function signalCard(x,isSell){
 
 async function loadDashboard(){
 
-  if(!scannerApiKey || dashboardLoading){
+ if(dashboardLoading) return;
 
-    return;
+ dashboardLoading = true;
+
+ try{
+
+  const [health,status] = await Promise.all([
+
+   getAPI("/health"),
+
+   getAPI("/api/status")
+
+  ]);
+
+  el("health").textContent =
+
+   health.status === "OK" ? "ONLINE":"ERROR";
+
+  el("health").className =
+
+   health.status === "OK"
+
+    ? "number green"
+
+    : "number red";
+
+  el("market").textContent =
+
+   status.marketOpen ? "OPEN":"CLOSED";
+
+  el("market").className =
+
+   status.marketOpen
+
+    ? "number green"
+
+    : "number yellow";
+
+  el("stocks").textContent = status.stocks ?? 0;
+
+  el("indexes").textContent = status.indexes ?? 0;
+
+  el("options").textContent = status.options ?? 0;
+
+  el("totalSignals").textContent =
+
+   status.totalSignals ?? 0;
+
+  el("autoStatus").textContent =
+
+   status.autoScanner
+
+    ? "AUTO 5-MIN SCANNER: ON"
+
+    : "AUTO SCANNER: OFF";
+
+  el("autoStatus").className =
+
+   status.autoScanner ? "green":"red";
+
+  if(!manualScanRunning){
+
+   el("scanStatus").textContent =
+
+    status.running
+
+     ? "SCANNER RUNNING"
+
+     : "SCANNER READY";
+
+  }
+
+  el("lastScan").textContent =
+
+   "Last Scan: " + formatTime(status.lastScan);
+
+  const [
+
+   instruments,
+
+   signalData,
+
+   errorData,
+
+   priceData
+
+  ] = await Promise.all([
+
+   getAPI("/api/market/instruments"),
+
+   getAPI("/api/signals"),
+
+   getAPI("/api/errors"),
+
+   getAPI("/api/index-prices").catch(error => ({
+
+    indexes:[],
+
+    priceError:error.message
+
+   }))
+
+  ]);
+
+  renderIndexes(instruments,priceData);
+
+  renderSignals(signalData.signals || []);
+
+  const errors = Array.isArray(errorData.errors)
+
+   ? [...errorData.errors] : [];
+
+  if(priceData.priceError){
+
+   errors.unshift({
+
+    symbol:"INDEX PRICES",
+
+    message:priceData.priceError
+
+   });
 
   }
 
-  dashboardLoading = true;
+  el("errors").innerHTML = errors.length
 
-  const session = sessionVersion;
+   ? errors.map(e => `
 
-  try{
+    <p class="error">
 
-    const [status,instruments,signalData] =
+     ${escapeHTML(e.symbol)}:
 
-      await Promise.all([
+     ${escapeHTML(e.message)}
 
-        getAPI("/api/market/status"),
+    </p>
 
-        getAPI("/api/market/instruments"),
+   `).join("")
 
-        getAPI("/api/market/signals")
+   : "No errors";
 
-      ]);
+  el("connection").textContent =
 
-    if(session !== sessionVersion) return;
+   "LIVE BACKEND CONNECTED";
 
-    document.getElementById("connection")
-      .textContent = "SECURE BACKEND CONNECTED";
+  el("connection").className = "green";
 
-    document.getElementById("connection")
-      .className = "green";
+ }catch(error){
 
-    document.getElementById("stocks")
-      .textContent = instruments.stocks ?? 0;
+  el("connection").textContent =
 
-    document.getElementById("options")
-      .textContent = instruments.options ?? 0;
+   "BACKEND CONNECTION ERROR";
 
-    renderIndexes(instruments);
+  el("connection").className = "red";
 
-    renderSignals(signalData.signals || []);
+  el("errors").textContent = error.message;
 
-    document.getElementById("scanStatus")
-      .textContent = status.running
+ }finally{
 
-        ? "SCANNER RUNNING"
+  dashboardLoading = false;
 
-        : "SCANNER READY | " +
-          (status.lastScan || "Not scanned");
-
-    document.getElementById("errors")
-      .innerHTML = (status.errors || []).length
-
-        ? status.errors.map(e =>
-
-          `<p class="error">
-
-            ${escapeHTML(e.symbol)}:
-
-            ${escapeHTML(e.message)}
-
-          </p>`
-
-        ).join("")
-
-        : "No errors";
-
-  }catch(error){
-
-    if(session !== sessionVersion) return;
-
-    document.getElementById("connection")
-      .textContent = "BACKEND CONNECTION ERROR";
-
-    document.getElementById("connection")
-      .className = "error";
-
-    document.getElementById("errors")
-      .textContent = error.message;
-
-  }finally{
-
-    dashboardLoading = false;
-
-  }
+ }
 
 }
 
-// ---------- START SCANNER ----------
+// ---------- MANUAL SCANNER ----------
 
-async function runScan(){
+async function runScan(mode = "ALL"){
 
-  if(!scannerApiKey){
+ if(manualScanRunning) return;
 
-    logout("Secure Login Required");
+ manualScanRunning = true;
 
-    return;
+ el("scanButton").disabled = true;
 
-  }
+ el("indexButton").disabled = true;
 
-  const session = sessionVersion;
+ el("scanStatus").textContent =
 
-  const button =
-    document.querySelector(".scan");
+  "SCANNING... PLEASE WAIT";
 
-  button.disabled = true;
+ try{
 
-  document.getElementById("scanStatus")
-    .textContent = "SCANNING... PLEASE WAIT";
+  const result = await getAPI(
 
-  try{
+   "/api/scan?mode=" + encodeURIComponent(mode),
 
-    const result =
-      await getAPI("/api/market/scan");
+   120000
 
-    if(session !== sessionVersion) return;
+  );
 
-    if(result.status === "SUCCESS"){
+  if(result.status === "SUCCESS"){
 
-      document.getElementById("scanStatus")
-        .textContent = "SCAN COMPLETED";
+   el("scanStatus").textContent =
 
-      await loadDashboard();
+    "SCAN COMPLETED";
 
-    }else{
+  }else{
 
-      document.getElementById("scanStatus")
-        .textContent =
-          result.status || "SCAN FAILED";
+   el("scanStatus").textContent =
 
-    }
-
-  }catch(error){
-
-    if(session !== sessionVersion) return;
-
-    document.getElementById("scanStatus")
-      .textContent =
-        "SCAN ERROR: " + error.message;
-
-  }finally{
-
-    button.disabled = false;
+    result.status || "SCAN FAILED";
 
   }
+
+ }catch(error){
+
+  el("scanStatus").textContent =
+
+   "SCAN REQUEST ERROR: " + error.message;
+
+ }finally{
+
+  manualScanRunning = false;
+
+  el("scanButton").disabled = false;
+
+  el("indexButton").disabled = false;
+
+  await loadDashboard();
+
+ }
 
 }
-
-// ---------- LOGIN ENTER KEY ----------
-
-document.getElementById("apiKeyInput")
-  .addEventListener("keydown",event => {
-
-    if(event.key === "Enter"){
-
-      setScannerKey();
-
-    }
-
-  });
 
 // ---------- AUTO REFRESH ----------
 
-setInterval(() => {
+setInterval(loadDashboard,30000);
 
-  if(scannerApiKey){
+// ---------- FIRST LOAD ----------
 
-    loadDashboard();
-
-  }
-
-},10000);
+loadDashboard();
 
 </script>
 
 </body>
-  </html>
-  
+</html>
