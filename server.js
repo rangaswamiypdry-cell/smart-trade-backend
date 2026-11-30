@@ -915,48 +915,46 @@ function analyseInstrument(
 
   const prev = candles.at(-2);
 
-  // ---------- TODAY CANDLES ONLY ----------
+  // ---------- TODAY CANDLE CHECK ----------
 
-  if (
+const today = istDate();
 
-    istDate(new Date(last.time)) !== istDate() ||
+const lastDate = istDate(new Date(last.time));
+const prevDate = istDate(new Date(prev.time));
 
-    istDate(new Date(prev.time)) !== istDate()
+const firstIndexCandle =
+  isIndex &&
+  lastDate === today &&
+  prevDate < today &&
+  last.time.slice(11, 16) === '09:15' &&
+  prev.time.slice(11, 16) === '15:25';
 
-  ) {
+if (
+  lastDate !== today ||
+  (!firstIndexCandle && prevDate !== today)
+) {
+  return null;
+}
 
-    return null;
+const candleEnd =
+  new Date(last.time).getTime() + 300000;
 
-  }
+const candleAge = Date.now() - candleEnd;
 
-  const candleEnd =
-    new Date(last.time).getTime() + 300000;
+if (
+  candleAge < 0 ||
+  candleAge >= 300000
+) {
+  return null;
+}
 
-  const candleAge =
-    Date.now() - candleEnd;
-
-  if (
-
-    candleAge < 0 ||
-
-    candleAge >= 300000
-
-  ) {
-
-    return null;
-
-  }
-
-  if (
-
-    new Date(last.time).getTime() -
-    new Date(prev.time).getTime() !== 300000
-
-  ) {
-
-    return null;
-
-  }
+if (
+  !firstIndexCandle &&
+  new Date(last.time).getTime() -
+  new Date(prev.time).getTime() !== 300000
+) {
+  return null;
+}
 
   // ---------- STOCK DAILY EMA ----------
 
@@ -2016,7 +2014,17 @@ function createLiveAlert(result) {
     
 // ---------- MAIN LIVE SCANNER ----------
 
-async function scanAll(mode = 'ALL') {
+ async function scanAll(mode = 'INDEX') {
+  if (mode === 'ALL') {
+    const index = await runScanner('INDEX');
+    const stock = await runScanner('STOCK');
+
+    return {
+      status: 'ALL_SCAN_FINISHED',
+      index,
+      stock
+    };
+  }
 
   state.scanLocks ??= {
     INDEX: false,
@@ -3035,7 +3043,7 @@ const server = http.createServer(async (req, res) => {
 
               url.searchParams.get('mode') ||
 
-              'ALL'
+              'INDEX'
 
             ).toUpperCase();
 
