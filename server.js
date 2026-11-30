@@ -1096,8 +1096,11 @@ if (
 
   }
 
-  const cross =
-    detectEMACross(emaCloses);
+  
+const cross = isIndex
+  ? detectRecentIndexCross(candles)
+  : detectEMACross(emaCloses);
+  
 
   // ---------- ATR ----------
 
