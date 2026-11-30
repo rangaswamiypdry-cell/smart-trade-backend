@@ -441,7 +441,14 @@ function getIndexFutureKey(item) {
     )
 
   );
-
+console.log('[FUTURE SELECTED]', {
+  symbol: item.name || item.symbol,
+  contracts: futures.map(x => ({
+    key: x.instrument_key,
+    symbol: x.trading_symbol,
+    expiry: expiryOf(x.expiry)
+  }))
+});
   return futures[0]?.instrument_key || null;
 }
 
