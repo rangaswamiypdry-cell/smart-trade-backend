@@ -2862,19 +2862,6 @@ const server = http.createServer(async (req, res) => {
 
     }
 
-    // ---------- PROTECTED ROUTES ----------
-
-    if (!authorized(req)) {
-
-      return send(401, {
-
-        status: 'ERROR',
-
-        message: 'INVALID OR MISSING API KEY'
-
-      });
-
-    }
 
     // ---------- LIVE INDEX PRICES ----------
 
