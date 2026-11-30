@@ -934,6 +934,37 @@ function detectEMACross(closes) {
   return 'NONE';
 }
 
+function detectRecentIndexCross(candles) {
+  const last = candles.at(-1);
+  if (!last) return 'NONE';
+
+  const today = istDate(new Date(last.time));
+  const closes = candles.map(c => c.close);
+
+  if (!closes.every(Number.isFinite)) return 'NONE';
+
+  for (let offset = 0; offset < 3; offset++) {
+    const end = candles.length - 1 - offset;
+
+    if (end < 29) break;
+
+    const candle = candles[end];
+
+    if (istDate(new Date(candle.time)) !== today) break;
+
+    if (new Date(last.time) - new Date(candle.time)
+        !== offset * 300000) break;
+
+    const cross = detectEMACross(
+      closes.slice(0, end + 1)
+    );
+
+    if (cross !== 'NONE') return cross;
+  }
+
+  return 'NONE';
+}
+
 // ---------- SIGNAL ENGINE ----------
 
 function analyseInstrument(
