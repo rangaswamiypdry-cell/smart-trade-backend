@@ -1,4 +1,3 @@
-
 'use strict';
 
 const http = require('http');
@@ -55,11 +54,11 @@ const state = {
   running: false
 };
 
+ 
 // ---------- API ----------
 
 const sleep = ms =>
   new Promise(resolve => setTimeout(resolve, ms));
-
 
 let nextApiTime = 0;
 
@@ -130,7 +129,6 @@ function waitForApiSlot() {
   });
 }
 
-
 async function api(path) {
 
   if (!TOKEN) {
@@ -163,18 +161,22 @@ async function api(path) {
 
       const backoff = [30000, 60000, 120000];
 
-const delay = retryAfter === null
-  ? backoff[attempt]
-  : Number.isFinite(seconds)
-    ? seconds * 1000
-    : Date.parse(retryAfter) - Date.now();
+      const delay = retryAfter === null
+        ? backoff[attempt]
+        : Number.isFinite(seconds)
+          ? seconds * 1000
+          : Date.parse(retryAfter) - Date.now();
 
-const wait = Math.max(
-  backoff[attempt],
-  Number.isFinite(delay) ? delay : 0
-);
+      const wait = Math.max(
+        backoff[attempt],
+        Number.isFinite(delay) ? delay : 0
+      );
 
-console.log('[API BACKOFF]', wait / 1000, 'seconds');
+      console.log(
+        '[API BACKOFF]',
+        wait / 1000,
+        'seconds'
+      );
 
       nextApiTime = Math.max(
         nextApiTime,
@@ -228,10 +230,7 @@ function expiryOf(value) {
   }
 
   return String(value || '').slice(0, 10);
-}
-
-
-// ---------- PART 2 START ----------
+  }
 
 // ---------- INSTRUMENT MASTER ----------
 
@@ -446,8 +445,6 @@ function getIndexFutureKey(item) {
   return futures[0]?.instrument_key || null;
 }
 
-// ---------- PART 3 START ----------
-
 // ---------- COMPLETED CANDLES ----------
 
 function normalizeCandles(rows) {
@@ -491,7 +488,6 @@ function normalizeCandles(rows) {
 
 // ---------- 5 MINUTE CANDLES ----------
 
-
 const historicalCandleCache = new Map();
 
 async function getCandles(instrumentKey) {
@@ -528,11 +524,17 @@ async function getCandles(instrumentKey) {
       historicalCandleCache.set(instrumentKey, cached);
     }
 
-    console.log('[HISTORY CACHE LOADED]', instrumentKey);
+    console.log(
+      '[HISTORY CACHE LOADED]',
+      instrumentKey
+    );
 
   } else {
 
-    console.log('[HISTORY CACHE HIT]', instrumentKey);
+    console.log(
+      '[HISTORY CACHE HIT]',
+      instrumentKey
+    );
 
   }
 
@@ -545,7 +547,6 @@ async function getCandles(instrumentKey) {
     ...(intraday.data?.candles || [])
   ]).slice(-250);
 }
-
 
 // ---------- STOCK DAILY CANDLES ----------
 
@@ -760,11 +761,8 @@ async function getIndexCandles(item) {
     };
 
   });
-}
-
-
-// ---------- PART 4 START ----------
-
+      }
+    
 // ---------- EMA ----------
 
 function EMA(values, period) {
@@ -885,14 +883,12 @@ function detectEMACross(closes) {
 
 // ---------- SIGNAL ENGINE ----------
 
-
 function analyseInstrument(
   item,
   candles,
   dailyCandles = [],
   spotCandles = []
 ) {
-  
 
   if (!candles || candles.length < 30) {
 
@@ -998,31 +994,38 @@ function analyseInstrument(
 
   // ---------- INDEX 5 MIN / STOCK DAILY ----------
 
-  
+  let emaCloses = closes;
 
-let emaCloses = closes;
+  if (isStock) {
 
-if (isStock) {
+    const spotLast = spotCandles.at(-1);
 
-  const spotLast = spotCandles.at(-1);
+    if (
 
-  if (
-    !spotLast ||
-    !Number.isFinite(spotLast.close) ||
-    spotLast.close <= 0 ||
-    new Date(spotLast.time).getTime() !==
-    new Date(last.time).getTime()
-  ) {
-    return null;
+      !spotLast ||
+
+      !Number.isFinite(spotLast.close) ||
+
+      spotLast.close <= 0 ||
+
+      new Date(spotLast.time).getTime() !==
+      new Date(last.time).getTime()
+
+    ) {
+
+      return null;
+
+    }
+
+    emaCloses = [
+
+      ...dailyCandles.map(c => c.close),
+
+      spotLast.close
+
+    ];
+
   }
-
-  emaCloses = [
-    ...dailyCandles.map(c => c.close),
-    spotLast.close
-  ];
-}
-  
-  
 
   const ema9 =
     EMA(emaCloses, CONFIG.EMA_FAST);
@@ -1162,65 +1165,69 @@ if (isStock) {
 
       : null;
 
-  
-// ---------- INDEX TREND FILTER ----------
+  // ---------- INDEX TREND FILTER ----------
 
-const bullishTrend =
-  ema9 > ema15 &&
-  last.close > ema9 &&
-  last.close > ema15;
+  const bullishTrend =
 
-const bearishTrend =
-  ema9 < ema15 &&
-  last.close < ema9 &&
-  last.close < ema15;
+    ema9 > ema15 &&
 
-// ---------- BULLISH CONDITIONS ----------
+    last.close > ema9 &&
 
-const buy = {
+    last.close > ema15;
 
-  emaCross:
-  isIndex
-    ? cross === 'UP' && bullishTrend
-    : cross === 'UP' && ema9 > ema15,
+  const bearishTrend =
 
-  priceIncrease:
-    priceChange > 0,
+    ema9 < ema15 &&
 
-  volumeIncrease:
-    volumeIncrease,
+    last.close < ema9 &&
 
-  oiIncrease:
-    oiIncrease,
+    last.close < ema15;
 
-  bullishCandle:
-    last.close > last.open
+  // ---------- BULLISH CONDITIONS ----------
 
-};
+  const buy = {
 
-// ---------- BEARISH CONDITIONS ----------
+    emaCross:
+      isIndex
+        ? cross === 'UP' && bullishTrend
+        : cross === 'UP' && ema9 > ema15,
 
-const sell = {
+    priceIncrease:
+      priceChange > 0,
 
-  emaCross:
-  isIndex
-    ? cross === 'DOWN' && bearishTrend
-    : cross === 'DOWN' && ema9 < ema15,
+    volumeIncrease:
+      volumeIncrease,
 
-  priceDecrease:
-    priceChange < 0,
+    oiIncrease:
+      oiIncrease,
 
-  volumeIncrease:
-    volumeIncrease,
+    bullishCandle:
+      last.close > last.open
 
-  oiIncrease:
-    oiIncrease,
+  };
 
-  bearishCandle:
-    last.close < last.open
+  // ---------- BEARISH CONDITIONS ----------
 
-};
-  
+  const sell = {
+
+    emaCross:
+      isIndex
+        ? cross === 'DOWN' && bearishTrend
+        : cross === 'DOWN' && ema9 < ema15,
+
+    priceDecrease:
+      priceChange < 0,
+
+    volumeIncrease:
+      volumeIncrease,
+
+    oiIncrease:
+      oiIncrease,
+
+    bearishCandle:
+      last.close < last.open
+
+  };
 
   const buyCount =
     Object.values(buy)
@@ -1289,20 +1296,31 @@ const sell = {
 
   let signal = 'WAIT';
 
-if (
-  isIndex
-    ? buyCount === 5 && bullishTrend
-    : buyCount === CONFIG.MIN_CONDITIONS
-) {
-  signal = 'VERY_STRONG_BUY';
+  if (
 
-} else if (
-  isIndex
-    ? sellCount === 5 && bearishTrend
-    : sellCount === CONFIG.MIN_CONDITIONS
-) {
-  signal = 'VERY_STRONG_SELL';
-          }
+    isIndex
+
+      ? buyCount === 5 && bullishTrend
+
+      : buyCount === CONFIG.MIN_CONDITIONS
+
+  ) {
+
+    signal = 'VERY_STRONG_BUY';
+
+  } else if (
+
+    isIndex
+
+      ? sellCount === 5 && bearishTrend
+
+      : sellCount === CONFIG.MIN_CONDITIONS
+
+  ) {
+
+    signal = 'VERY_STRONG_SELL';
+
+  }
 
   if (signal === 'WAIT') {
 
@@ -1333,9 +1351,11 @@ if (
   const isBuy =
     signal === 'VERY_STRONG_BUY';
 
- const action = isIndex
-  ? (isBuy ? 'SELL PE' : 'SELL CE')
-  : (isBuy ? 'BUY CE' : 'BUY PE');
+  const action = isIndex
+
+    ? (isBuy ? 'SELL PE' : 'SELL CE')
+
+    : (isBuy ? 'BUY CE' : 'BUY PE');
 
   // ---------- ENTRY / SL / TARGET ----------
 
@@ -1434,11 +1454,8 @@ if (
     candleClosed: true
 
   };
-}
-
-
-// ---------- PART 5 START ----------
-
+    }
+        
 // ---------- AUTOMATIC OPTION SELECTION ----------
 
 async function selectStrike(signal) {
@@ -1553,8 +1570,11 @@ async function selectStrike(signal) {
     if (isIndex) {
 
       if (
+
         !Number.isFinite(spot) ||
+
         spot <= 0
+
       ) {
 
         return null;
@@ -1794,70 +1814,94 @@ function calculateOptionRisk(option, marketType) {
     : entry - risk;
 
   const round2 = value =>
-  Math.round((value + 1e-9) * 100) / 100;
+    Math.round((value + 1e-9) * 100) / 100;
 
-return {
+  return {
 
-  optionEntry: round2(entry),
+    optionEntry: round2(entry),
 
-  optionSL: round2(sl),
+    optionSL: round2(sl),
 
-  optionTarget1: round2(
-    isSell
-      ? entry - risk * CONFIG.TARGET1_RR
-      : entry + risk * CONFIG.TARGET1_RR
-  ),
+    optionTarget1: round2(
 
-  optionTarget2: round2(
-    isSell
-      ? entry - risk * CONFIG.TARGET2_RR
-      : entry + risk * CONFIG.TARGET2_RR
-  ),
+      isSell
 
-  riskPerUnit: risk,
+        ? entry - risk * CONFIG.TARGET1_RR
 
-  riskPerLot:
-    risk * Number(option.lotSize || 0)
+        : entry + risk * CONFIG.TARGET1_RR
 
-};
+    ),
+
+    optionTarget2: round2(
+
+      isSell
+
+        ? entry - risk * CONFIG.TARGET2_RR
+
+        : entry + risk * CONFIG.TARGET2_RR
+
+    ),
+
+    riskPerUnit: risk,
+
+    riskPerLot:
+      risk * Number(option.lotSize || 0)
+
+  };
 }
 
 // ---------- DUPLICATE SIGNAL PROTECTION ----------
 
-
 function getSignalTime(signal) {
+
   return signal.marketType === 'STOCK'
+
     ? istDate(new Date(signal.candleTime))
+
     : new Date(signal.candleTime).toISOString();
+
 }
 
 function getSignalKey(signal) {
+
   return [
+
     signal.marketType,
+
     signal.symbol,
+
     signal.signal,
+
     getSignalTime(signal)
+
   ].join('_');
+
 }
 
 function isNewSignal(signal) {
+
   const key = getSignalKey(signal);
 
   if (state.lastAlerts.has(key)) {
+
     console.log('[DUPLICATE SIGNAL BLOCKED]', {
+
       symbol: signal.symbol,
+
       signal: signal.signal,
+
       candleTime: signal.candleTime
+
     });
 
     return false;
+
   }
 
   state.lastAlerts.set(key, Date.now());
 
   return true;
 }
-
 
 // ---------- LIVE ALERT ----------
 
@@ -1968,44 +2012,51 @@ function createLiveAlert(result) {
     dataSource: 'UPSTOX'
 
   };
-}
-
-
-// ---------- PART 6 START ----------
-
+    }
+    
 // ---------- MAIN LIVE SCANNER ----------
 
 async function scanAll(mode = 'ALL') {
 
   state.scanLocks ??= {
-  INDEX: false,
-  STOCK: false,
-  ALL: false
-};
-
-const locks = state.scanLocks;
-
-if (
-  locks.ALL ||
-  locks[mode] ||
-  (mode === 'ALL' &&
-    (locks.INDEX || locks.STOCK))
-) {
-  return {
-    status: 'SCAN_ALREADY_RUNNING'
+    INDEX: false,
+    STOCK: false,
+    ALL: false
   };
-}
 
-locks[mode] = true;
-state.running = true;
+  const locks = state.scanLocks;
 
-const scanErrors = [];
+  if (
+
+    locks.ALL ||
+
+    locks[mode] ||
+
+    (mode === 'ALL' &&
+      (locks.INDEX || locks.STOCK))
+
+  ) {
+
+    return {
+      status: 'SCAN_ALREADY_RUNNING'
+    };
+
+  }
+
+  locks[mode] = true;
+
+  state.running = true;
+
+  const scanErrors = [];
 
   try {
 
     if (
+
       !state.stocks.length ||
+
       !state.indexes.length
+
     ) {
 
       await loadInstruments();
@@ -2044,10 +2095,13 @@ const scanErrors = [];
 
       }))
 
-   ].filter(item =>
-  mode === 'ALL' ||
-  item.marketType === mode
-);
+    ].filter(item =>
+
+      mode === 'ALL' ||
+
+      item.marketType === mode
+
+    );
 
     const output = [];
 
@@ -2058,16 +2112,23 @@ const scanErrors = [];
       while (cursor < universe.length) {
 
         const item = universe[cursor++];
-console.log(
-  '[SCAN PROGRESS]',
-  cursor + '/' + universe.length,
-  item.symbol
-);
+
+        console.log(
+
+          '[SCAN PROGRESS]',
+
+          cursor + '/' + universe.length,
+
+          item.symbol
+
+        );
+
         try {
 
           // ---------- LIVE CANDLES ----------
 
           const candles =
+
             item.marketType === 'INDEX'
 
               ? await getIndexCandles(item)
@@ -2075,16 +2136,21 @@ console.log(
               : await getCandles(
                   item.instrumentKey
                 );
-          
-const spotCandles =
-  item.marketType === 'STOCK'
-    ? await getCandles(item.underlyingKey)
-    : [];
-          
+
+          const spotCandles =
+
+            item.marketType === 'STOCK'
+
+              ? await getCandles(
+                  item.underlyingKey
+                )
+
+              : [];
 
           // ---------- STOCK DAILY EMA ----------
 
           const dailyCandles =
+
             item.marketType === 'STOCK'
 
               ? await getDailyCandles(
@@ -2095,14 +2161,17 @@ const spotCandles =
 
           // ---------- SIGNAL ANALYSIS ----------
 
-        
-const result = analyseInstrument(
-  item,
-  candles,
-  dailyCandles,
-  spotCandles
-);
-          
+          const result = analyseInstrument(
+
+            item,
+
+            candles,
+
+            dailyCandles,
+
+            spotCandles
+
+          );
 
           if (!result) {
 
@@ -2155,19 +2224,23 @@ const result = analyseInstrument(
 
           // ---------- DUPLICATE CHECK ----------
 
-          
-const alertKey = getSignalKey(result);
+          const alertKey = getSignalKey(result);
 
-if (state.lastAlerts.has(alertKey)) {
-  console.log(
-    '[DUPLICATE SIGNAL BLOCKED]',
-    result.symbol,
-    result.signal
-  );
+          if (state.lastAlerts.has(alertKey)) {
 
-  continue;
-}
-          
+            console.log(
+
+              '[DUPLICATE SIGNAL BLOCKED]',
+
+              result.symbol,
+
+              result.signal
+
+            );
+
+            continue;
+
+          }
 
           // ---------- AUTOMATIC STRIKE ----------
 
@@ -2217,68 +2290,72 @@ if (state.lastAlerts.has(alertKey)) {
             continue;
 
           }
-          // ---------- CAPITAL RISK MANAGEMENT ----------
 
-const CAPITAL = 120000;
-const MAX_TRADE_RISK = CAPITAL * 0.01;
+          // ---------- RISK FILTER DISABLED ----------
 
-const riskPerLot = Number(
-  result.optionRisk.riskPerLot
-);
+          // No capital-based signal rejection.
+          // Entry, SL, targets and riskPerLot retained.
 
-if (
-  !Number.isFinite(riskPerLot) ||
-  riskPerLot <= 0 ||
-  riskPerLot > MAX_TRADE_RISK
-) {
-  console.log('[RISK REJECT]', {
-    symbol: item.symbol,
-    riskPerLot,
-    maxRisk: MAX_TRADE_RISK
-  });
+          console.log(
 
-  continue;
-}
+            '[RISK FILTER DISABLED]',
 
-const maxLots = Math.floor(
-  MAX_TRADE_RISK / riskPerLot
-);
+            JSON.stringify({
 
-result.riskManagement = {
-  capital: CAPITAL,
-  maxTradeRisk: MAX_TRADE_RISK,
-  riskPerLot,
-  maxLots,
-  maxQuantity: maxLots * option.lotSize
-};
+              symbol: item.symbol,
+
+              riskPerLot:
+                result.optionRisk.riskPerLot,
+
+              riskFilterEnabled: false
+
+            })
+
+          );
 
           // ---------- SIGNAL FRESHNESS ----------
 
-const candleEnd =
-  new Date(result.candleTime).getTime()
-  + 300000;
+          const candleEnd =
 
-const age = Date.now() - candleEnd;
+            new Date(result.candleTime).getTime()
 
-if (
-  !Number.isFinite(age) ||
-  age < 0 ||
-  age >= 300000
-) {
-  console.log('[SIGNAL EXPIRED]', {
-    symbol: result.symbol,
-    candleTime: result.candleTime,
-    ageSeconds: Math.round(age / 1000),
-    reason: 'STALE CANDLE OR API DELAY'
-  });
+            + 300000;
 
-  continue;
-}
+          const age = Date.now() - candleEnd;
 
-console.log('[SIGNAL FRESHNESS OK]', {
-  symbol: result.symbol,
-  ageSeconds: Math.round(age / 1000)
-});
+          if (
+
+            !Number.isFinite(age) ||
+
+            age < 0 ||
+
+            age >= 300000
+
+          ) {
+
+            console.log('[SIGNAL EXPIRED]', {
+
+              symbol: result.symbol,
+
+              candleTime: result.candleTime,
+
+              ageSeconds: Math.round(age / 1000),
+
+              reason: 'STALE CANDLE OR API DELAY'
+
+            });
+
+            continue;
+
+          }
+
+          console.log('[SIGNAL FRESHNESS OK]', {
+
+            symbol: result.symbol,
+
+            ageSeconds: Math.round(age / 1000)
+
+          });
 
           // ---------- LIVE SIGNAL ----------
 
@@ -2399,166 +2476,321 @@ console.log('[SIGNAL FRESHNESS OK]', {
     };
 
   } finally {
-state.errors = [
-  ...scanErrors,
-  ...state.errors
-].slice(0, 100);
-  locks[mode] = false;
 
-  state.running =
-    locks.INDEX ||
-    locks.STOCK ||
-    locks.ALL;
+    state.errors = [
 
+      ...scanErrors,
+
+      ...state.errors
+
+    ].slice(0, 100);
+
+    locks[mode] = false;
+
+    state.running =
+
+      locks.INDEX ||
+
+      locks.STOCK ||
+
+      locks.ALL;
+
+  }
+
+                           }
+            
+// ---------- MARKET TIME IST ----------
+
+function getMarketTime() {
+
+  const parts = new Intl.DateTimeFormat('en-GB', {
+
+    timeZone: 'Asia/Kolkata',
+
+    weekday: 'short',
+
+    hour: '2-digit',
+
+    minute: '2-digit',
+
+    second: '2-digit',
+
+    hourCycle: 'h23'
+
+  }).formatToParts(new Date());
+
+  const values = Object.fromEntries(
+
+    parts.map(p => [p.type, p.value])
+
+  );
+
+  return {
+
+    day: values.weekday,
+
+    hour: Number(values.hour),
+
+    minute: Number(values.minute),
+
+    second: Number(values.second)
+
+  };
 }
 
+function isMarketOpen() {
+
+  const t = getMarketTime();
+
+  if (['Sat', 'Sun'].includes(t.day)) {
+
+    return false;
+
+  }
+
+  const minutes =
+    t.hour * 60 + t.minute;
+
+  return minutes >= 555 &&
+         minutes < 930;
 }
 
-// ---------- INDEX LIVE SPOT PRICES ----------
+// ---------- LIVE INDEX SPOT PRICE ----------
 
-async function getIndexSpotPrices() {
+async function getLiveIndexPrices() {
+
+  if (!state.indexes.length) return [];
 
   const keys = state.indexes
 
     .map(x => x.instrument_key)
 
-    .filter(Boolean);
-
-  if (!keys.length) return [];
+    .join(',');
 
   const response = await api(
 
     `/v3/market-quote/ltp?instrument_key=${
-      encodeURIComponent(keys.join(','))
+      encodeURIComponent(keys)
     }`
 
   );
 
-  return Object.entries(
+  return Object.entries(response.data || {})
 
-    response.data || {}
+    .map(([symbol, quote]) => ({
 
-  ).map(([key, q]) => ({
+      symbol,
 
-    instrumentKey:
-      q.instrument_token || key,
+      instrumentKey: quote.instrument_token,
 
-    lastPrice: Number(q.last_price),
+      price: Number(quote.last_price),
 
-    change: q.cp != null
+      updatedAt: new Date().toISOString()
 
-      ? Number(q.last_price) - Number(q.cp)
+    }))
 
-      : null
-
-  }));
+    .filter(x => Number.isFinite(x.price));
 
 }
 
-// ---------- DASHBOARD SECURITY ----------
+// ---------- SCANNER PRIORITY ----------
 
-const DASHBOARD_ORIGIN = (
+function runScanner(mode) {
 
-  process.env.DASHBOARD_ORIGIN || ''
+  return scanContext.run(
 
-).trim().replace(/\/+$/, '');
-const SCANNER_API_KEY =
-  (process.env.SCANNER_API_KEY || '').trim();
+    mode === 'INDEX' ? 'INDEX' : 'STOCK',
 
-const crypto = require('crypto');
+    () => scanAll(mode)
 
-function isAuthorized(req) {
-  const provided = req.headers['x-api-key'];
-
-  if (
-    !SCANNER_API_KEY ||
-    typeof provided !== 'string'
-  ) {
-    return false;
-  }
-
-  const expected = Buffer.from(SCANNER_API_KEY);
-  const received = Buffer.from(provided);
-
-  return expected.length === received.length &&
-    crypto.timingSafeEqual(expected, received);
+  );
 }
-// ---------- HTTP SERVER ----------
 
-const server = http.createServer(
+// ---------- AUTO 5 MINUTE SCANNER ----------
 
-  async (req, res) => {
+let lastAutoSlot = '';
 
-    const origin = req.headers.origin;
+let autoScannerTimer = null;
 
-    res.setHeader('Vary', 'Origin');
+function startAutoScanner() {
 
-    if (origin) {
+  if (autoScannerTimer) return;
 
-      if (
+  console.log('[AUTO 5-MIN SCANNER STARTED]');
 
-        !DASHBOARD_ORIGIN ||
+  autoScannerTimer = setInterval(async () => {
 
-        origin !== DASHBOARD_ORIGIN
+    const t = getMarketTime();
 
-      ) {
+    if (!isMarketOpen()) return;
 
-        res.writeHead(403, {
+    const minutes =
+      t.hour * 60 + t.minute;
 
-          'Content-Type': 'application/json'
+    if (minutes < 560) return;
 
-        });
+    if (t.minute % 5 !== 0) return;
 
-        return res.end(JSON.stringify({
+    if (t.second < 15) return;
 
-          error:
-            'CORS blocked: Origin not allowed'
+    const slot = [
 
-        }));
+      istDate(),
 
-      }
+      t.hour,
 
-      res.setHeader(
+      t.minute
 
-        'Access-Control-Allow-Origin',
+    ].join('_');
 
-        DASHBOARD_ORIGIN
+    if (lastAutoSlot === slot) return;
+
+    lastAutoSlot = slot;
+
+    console.log('[AUTO SCAN START]', slot);
+
+    // Index scanner gets first priority.
+
+    try {
+
+      const result = await runScanner('INDEX');
+
+      console.log(
+
+        '[INDEX AUTO SCAN RESULT]',
+
+        result.status
+
+      );
+
+    } catch (error) {
+
+      console.error(
+
+        '[INDEX AUTO SCAN ERROR]',
+
+        error.message
 
       );
 
     }
 
-    res.setHeader(
+    // Stock scan runs independently.
 
-      'Access-Control-Allow-Methods',
+    runScanner('STOCK')
 
-      'GET, OPTIONS'
+      .then(result => {
 
-    );
+        console.log(
 
-    res.setHeader(
+          '[STOCK AUTO SCAN RESULT]',
 
-      'Access-Control-Allow-Headers',
+          result.status
 
-      'Content-Type, Accept, X-API-Key'
+        );
 
-    );
+      })
 
-    res.setHeader(
+      .catch(error => {
 
-      'Cache-Control',
+        console.error(
 
-      'no-store'
+          '[STOCK AUTO SCAN ERROR]',
 
-    );
+          error.message
 
-    if (req.method === 'OPTIONS') {
+        );
 
-      res.writeHead(204);
+      });
 
-      return res.end();
+  }, 5000);
 
-    }
+}
+
+// ---------- API KEY SECURITY ----------
+
+const SERVER_API_KEY =
+  process.env.SCANNER_API_KEY || '';
+
+const crypto = require('crypto');
+
+function authorized(req) {
+
+  if (!SERVER_API_KEY) return false;
+
+  const supplied = Buffer.from(
+
+    String(req.headers['x-api-key'] || '')
+
+  );
+
+  const expected = Buffer.from(SERVER_API_KEY);
+
+  return supplied.length === expected.length &&
+
+    crypto.timingSafeEqual(supplied, expected);
+
+}
+
+// ---------- DASHBOARD API ----------
+
+const server = http.createServer(async (req, res) => {
+
+  res.setHeader(
+
+    'Access-Control-Allow-Origin',
+
+    process.env.DASHBOARD_ORIGIN || '*'
+
+  );
+
+  res.setHeader(
+
+    'Access-Control-Allow-Methods',
+
+    'GET, POST, OPTIONS'
+
+  );
+
+  res.setHeader(
+
+    'Access-Control-Allow-Headers',
+
+    'Content-Type, X-API-Key'
+
+  );
+
+  res.setHeader(
+
+    'Cache-Control',
+
+    'no-store'
+
+  );
+
+  if (req.method === 'OPTIONS') {
+
+    res.writeHead(204);
+
+    return res.end();
+
+  }
+
+  function send(status, data) {
+
+    res.writeHead(status, {
+
+      'Content-Type':
+
+        'application/json; charset=utf-8'
+
+    });
+
+    res.end(JSON.stringify(data));
+
+  }
+
+  try {
 
     const url = new URL(
 
@@ -2568,500 +2800,375 @@ const server = http.createServer(
 
     );
 
-    function send(status, data) {
+    const path = url.pathname;
 
-      res.writeHead(status, {
+    // ---------- SERVER HEALTH ----------
 
-        'Content-Type': 'application/json'
+    if (path === '/' || path === '/health') {
+
+      return send(200, {
+
+        status: 'OK',
+
+        version: CONFIG.VERSION,
+
+        tokenConfigured: Boolean(TOKEN),
+
+        running: state.running,
+
+        marketOpen: isMarketOpen(),
+
+        uptime: Math.floor(process.uptime()),
+
+        time: new Date().toISOString()
 
       });
 
-      res.end(JSON.stringify(data));
+    }
+
+    // ---------- SCANNER STATUS ----------
+
+    if (path === '/api/status') {
+
+      return send(200, {
+
+        status: 'OK',
+
+        version: CONFIG.VERSION,
+
+        stocks: state.stocks.length,
+
+        indexes: state.indexes.length,
+
+        options: state.options.length,
+
+        totalSignals: state.signals.length,
+
+        running: state.running,
+
+        lastScan: state.lastScan,
+
+        marketOpen: isMarketOpen(),
+
+        riskFilterEnabled: false,
+
+        rsiEnabled: false,
+
+        vwapEnabled: false,
+
+        autoScanner: Boolean(autoScannerTimer)
+
+      });
 
     }
 
-    try {
-// ---------- API AUTHENTICATION ----------
+    // ---------- PROTECTED ROUTES ----------
 
-if (url.pathname.startsWith('/api/')) {
+    if (!authorized(req)) {
 
-  if (!SCANNER_API_KEY) {
-    return send(503, {
-      status: 'ERROR',
-      message: 'API security not configured'
-    });
-  }
+      return send(401, {
 
-  if (!isAuthorized(req)) {
-    return send(401, {
-      status: 'UNAUTHORIZED',
-      message: 'Invalid or missing API key'
-    });
-  }
+        status: 'ERROR',
 
-  if (req.method !== 'GET') {
-    return send(405, {
-      status: 'METHOD_NOT_ALLOWED'
-    });
-  }
-}
-      // ---------- HOME ----------
+        message: 'INVALID OR MISSING API KEY'
 
-      if (url.pathname === '/') {
+      });
 
-        return send(200, {
+    }
 
-          status: 'ONLINE',
+    // ---------- LIVE INDEX PRICES ----------
 
-          version: CONFIG.VERSION,
+    if (path === '/api/index-prices') {
 
-          dataSource: 'UPSTOX',
+      const prices = await scanContext.run(
 
-          timeframe: '5min',
+        'INDEX',
 
-          strategy:
-            'EMA 9/15 + OI + VOLUME + PRICE',
+        () => getLiveIndexPrices()
 
-          confirmation: '5/5',
+      );
 
-          endpoints: [
+      return send(200, {
 
-            '/health',
+        status: 'OK',
 
-            '/api/market/instruments',
+        indexes: prices
 
-            '/api/market/scan',
+      });
 
-            '/api/market/signals',
+    }
 
-            '/api/market/alerts',
+    // ---------- INSTRUMENTS ----------
 
-            '/api/market/status'
+    if (path === '/api/market/instruments') {
 
-          ]
+      return send(200, {
 
-        });
+        stocks: state.stocks.length,
 
-      }
+        indexes: state.indexes,
 
-      // ---------- HEALTH ----------
+        options: state.options.length
 
-      if (url.pathname === '/health') {
+      });
 
-        return send(200, {
+    }
 
-          status: 'OK',
+    // ---------- F&O STOCK LIST ----------
 
-          version: CONFIG.VERSION,
+    if (path === '/api/fno-stocks') {
 
-          tokenConfigured: Boolean(TOKEN),
+      return send(200, {
 
-          stocks: state.stocks.length,
+        count: state.stocks.length,
 
-          indexes: state.indexes.length,
+        stocks: state.stocks.map(x => ({
 
-          options: state.options.length,
+          symbol: x.underlying_symbol,
 
-          running: state.running,
+          instrumentKey: x.instrument_key
 
-          lastScan: state.lastScan,
+        }))
 
-          strategy: {
+      });
 
-            emaFast: CONFIG.EMA_FAST,
+    }
 
-            emaSlow: CONFIG.EMA_SLOW,
+    // ---------- LIVE SIGNALS ----------
 
-            volumeMultiplier:
-              CONFIG.VOLUME_MULTIPLIER,
+    if (
 
-            confirmation: '5/5',
+      path === '/api/signals' ||
 
-            timeframe: '5min'
+      path === '/api/market/signals'
 
-          }
+    ) {
 
-        });
+      return send(200, {
 
-      }
+        status: 'OK',
 
-      // ---------- MARKET INSTRUMENTS ----------
+        count: state.signals.length,
 
-      if (
+        signals: state.signals
 
-        url.pathname ===
-        '/api/market/instruments'
+      });
 
-      ) {
+    }
 
-        let spotPrices = [];
+    // ---------- LIVE ALERTS ----------
 
-        try {
+    if (path === '/api/alerts') {
 
-          spotPrices =
-            await getIndexSpotPrices();
+      return send(200, {
 
-        } catch (error) {
+        count: state.signals.length,
 
-          console.error(
-
-            'SPOT PRICE ERROR:',
-
-            error.message
-
-          );
-
-        }
-
-        return send(200, {
-
-          stocks: state.stocks.length,
-
-          indexes: state.indexes,
-
-          options: state.options.length,
-
-          spotPrices
-
-        });
-
-      }
-
-      // ---------- MANUAL SCAN ----------
-
-      if (
-
-        url.pathname ===
-        '/api/market/scan'
-
-      ) {
-
-        return send(
-
-          200,
-
-          await scanAll()
-
-        );
-
-      }
-
-      // ---------- LIVE SIGNALS ----------
-
-      if (
-
-        url.pathname ===
-        '/api/market/signals'
-
-      ) {
-
-        const type = url.searchParams
-
-          .get('type')?.toUpperCase();
-
-        const signals = state.signals.filter(x =>
-
-          type === 'BUY'
-
-            ? x.signal === 'VERY_STRONG_BUY'
-
-            : type === 'SELL'
-
-              ? x.signal === 'VERY_STRONG_SELL'
-
-              : true
-
-        );
-
-        return send(200, {
-
-          status: 'SUCCESS',
-
-          count: signals.length,
-
-          lastScan: state.lastScan,
-
-          signals
-
-        });
-
-      }
-
-      // ---------- LIVE ALERTS ----------
-
-      if (
-
-        url.pathname ===
-        '/api/market/alerts'
-
-      ) {
-
-        const alerts = state.signals
+        alerts: state.signals
 
           .map(x => x.alert)
 
-          .filter(Boolean);
-
-        return send(200, {
-
-          status: 'SUCCESS',
-
-          count: alerts.length,
-
-          alerts
-
-        });
-
-      }
-
-      // ---------- SCANNER STATUS ----------
-
-      if (
-
-        url.pathname ===
-        '/api/market/status'
-
-      ) {
-
-        return send(200, {
-
-          status: 'SUCCESS',
-
-          version: CONFIG.VERSION,
-
-          running: state.running,
-
-          stocks: state.stocks.length,
-
-          indexes: state.indexes.length,
-
-          options: state.options.length,
-
-          signals: state.signals.length,
-
-          lastScan: state.lastScan,
-
-          errors: state.errors.slice(0, 30),
-
-          settings: {
-
-            emaFast: 9,
-
-            emaSlow: 15,
-
-            oiIncrease: true,
-
-            changeInOI: true,
-
-            volumeIncrease: true,
-
-            volumeChange: true,
-
-            priceConfirmation: true,
-
-            exactEMACross: true,
-
-            volumeMultiplier:
-              CONFIG.VOLUME_MULTIPLIER,
-
-            confirmation: '5/5',
-
-            indexTimeframe: '5min',
-
-            stockTimeframe: '1D',
-
-            confirmationTimeframe: '5min',
-
-            indexOptionMode: 'SELL',
-
-            stockOptionMode: 'BUY',
-
-            indexMinDelta:
-              CONFIG.INDEX_MIN_DELTA,
-
-            indexMaxDelta:
-              CONFIG.INDEX_MAX_DELTA,
-
-            maxSpread: CONFIG.MAX_SPREAD,
-
-            rsiEnabled: false,
-
-            vwapEnabled: false,
-
-            autoScanner: true,
-
-            dataSource: 'UPSTOX'
-
-          }
-
-        });
-
-      }
-
-      return send(404, {
-
-        error: 'Route not found'
-
-      });
-
-    } catch (error) {
-
-      console.error(
-
-        '[SERVER ERROR]',
-
-        error.message
-
-      );
-
-      return send(500, {
-
-        error: error.message
+          .filter(Boolean)
 
       });
 
     }
 
-  }
+    // ---------- BULLISH SIGNALS ----------
 
-);
+    if (path === '/api/bullish') {
 
-// ---------- AUTO 5 MINUTE SCANNER ----------
+      const signals = state.signals.filter(x =>
 
-const lastScanSlots = {
-  INDEX: '',
-  STOCK: ''
-};
+        x.signal === 'VERY_STRONG_BUY'
 
-function startAutoScanner() {
+      );
 
-  setInterval(() => {
+      return send(200, {
 
-    const now = new Date();
+        count: signals.length,
 
-    const parts = new Intl.DateTimeFormat(
-      'en-GB', {
-        timeZone: 'Asia/Kolkata',
-        weekday: 'short',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-        hourCycle: 'h23'
-      }
-    ).formatToParts(now);
+        signals
 
-    const p = Object.fromEntries(
-      parts.map(x => [x.type, x.value])
-    );
+      });
 
-    const weekday = [
-      'Mon', 'Tue', 'Wed', 'Thu', 'Fri'
-    ].includes(p.weekday);
+    }
 
-    const hour = Number(p.hour);
-    const minute = Number(p.minute);
-    const second = Number(p.second);
+    // ---------- BEARISH SIGNALS ----------
 
-    const totalMinutes = hour * 60 + minute;
+    if (path === '/api/bearish') {
+
+      const signals = state.signals.filter(x =>
+
+        x.signal === 'VERY_STRONG_SELL'
+
+      );
+
+      return send(200, {
+
+        count: signals.length,
+
+        signals
+
+      });
+
+    }
+
+    // ---------- MANUAL SCAN ----------
 
     if (
-      !TOKEN ||
-      !weekday ||
-      totalMinutes < 560 ||
-      totalMinutes > 930 ||
-      second < 10
-    ) return;
 
-    const slot =
-      `${istDate(now)}_${hour}_${Math.floor(minute / 5) * 5}`;
+      path === '/api/scan' ||
 
-    for (const mode of ['INDEX', 'STOCK']) {
+      path === '/api/index-sell-scan' ||
 
-      const locks = state.scanLocks || {};
+      path === '/api/market/scan'
 
-      if (
-        locks.ALL ||
-        locks[mode] ||
-        lastScanSlots[mode] === slot
-      ) continue;
+    ) {
 
-      lastScanSlots[mode] = slot;
+      if (!isMarketOpen()) {
 
-      console.log(
-        '[AUTO SCAN START]', mode, slot
-      );
+        return send(200, {
 
-      
-scanContext.run(mode, () =>
-  scanAll(mode)
-).then(result => {
-  
+          status: 'MARKET_CLOSED',
 
-        console.log(
-          '[AUTO SCAN RESULT]',
-          JSON.stringify({
-            mode,
-            status: result.status,
-            scanned: result.scanned,
-            buy: result.buy?.length || 0,
-            sell: result.sell?.length || 0,
-            alerts: result.alerts?.length || 0
-          })
-        );
+          signals: state.signals
 
-      }).catch(error => {
+        });
 
-        console.error(
-          '[AUTO SCAN ERROR]',
-          mode,
-          error.message
-        );
+      }
+
+      const mode =
+
+        path === '/api/index-sell-scan'
+
+          ? 'INDEX'
+
+          : String(
+
+              url.searchParams.get('mode') ||
+
+              'ALL'
+
+            ).toUpperCase();
+
+      if (!['ALL', 'INDEX', 'STOCK'].includes(mode)) {
+
+        return send(400, {
+
+          status: 'INVALID_SCAN_MODE'
+
+        });
+
+      }
+
+      const result = await runScanner(mode);
+
+      return send(200, result);
+
+    }
+
+    // ---------- ERROR LOG ----------
+
+    if (path === '/api/errors') {
+
+      return send(200, {
+
+        errors: state.errors
 
       });
 
     }
 
-  }, 10000);
+    return send(404, {
 
-  console.log(
-    'SEPARATE INDEX AND STOCK SCANNER STARTED'
-  );
+      status: 'NOT_FOUND'
 
-}
-// ---------- SERVER START ----------
-
-async function start() {
-
-  try {
-
-    if (TOKEN) {
-
-      const instruments =
-        await loadInstruments();
-
-      console.log(
-
-        'INSTRUMENTS:',
-
-        instruments
-
-      );
-
-    } else {
-
-      console.error(
-
-        'UPSTOX_ACCESS_TOKEN missing'
-
-      );
-
-    }
+    });
 
   } catch (error) {
 
     console.error(
 
-      'STARTUP ERROR:',
+      '[SERVER ERROR]',
+
+      error.message
+
+    );
+
+    return send(500, {
+
+      status: 'ERROR',
+
+      message: 'SERVER REQUEST FAILED'
+
+    });
+
+  }
+
+});
+
+// ---------- SERVER START ----------
+
+server.listen(CONFIG.PORT, '0.0.0.0', async () => {
+
+  console.log('================================');
+
+  console.log(CONFIG.VERSION + ' STARTED');
+
+  console.log('[PORT]', CONFIG.PORT);
+
+  console.log('[EMA 9/15 EXACT CROSS ONLY]');
+
+  console.log('[INDEX 5-MIN EMA]');
+
+  console.log('[STOCK DAILY EMA]');
+
+  console.log('[OI INCREASE REQUIRED]');
+
+  console.log('[POSITIVE CHANGE IN OI REQUIRED]');
+
+  console.log('[VOLUME INCREASE 1.5X]');
+
+  console.log('[ALL 5 CONDITIONS REQUIRED]');
+
+  console.log('[MARKET UP = PE SELL]');
+
+  console.log('[MARKET DOWN = CE SELL]');
+
+  console.log('[INDEX OTM STRIKE ONLY]');
+
+  console.log('[INDEX DELTA 0.30 - 0.40]');
+
+  console.log('[RSI DISABLED]');
+
+  console.log('[VWAP DISABLED]');
+
+  console.log('[1200 RISK FILTER DISABLED]');
+
+  console.log('[RISK PER LOT DISPLAY ENABLED]');
+
+  console.log('[LIVE UPSTOX DATA ONLY]');
+
+  console.log('[NO AUTO ORDER]');
+
+  console.log('================================');
+
+  try {
+
+    const instruments = await loadInstruments();
+
+    console.log('[INSTRUMENTS]', instruments);
+
+    startAutoScanner();
+
+    console.log('[SCANNER READY]');
+
+  } catch (error) {
+
+    console.error(
+
+      '[STARTUP ERROR]',
 
       error.message
 
@@ -3069,136 +3176,5 @@ async function start() {
 
   }
 
-  server.listen(
-
-    CONFIG.PORT,
-
-    '0.0.0.0',
-
-    () => {
-
-      console.log(
-
-        CONFIG.VERSION,
-
-        'STARTED'
-
-      );
-
-      console.log(
-
-        'PORT:', CONFIG.PORT
-
-      );
-
-      console.log(
-
-        'EMA 9/15 EXACT CROSS ONLY'
-
-      );
-
-      console.log(
-
-        'INDEX 5 MINUTE EMA'
-
-      );
-
-      console.log(
-
-        'STOCK DAILY EMA'
-
-      );
-
-      console.log(
-
-        'OI INCREASE REQUIRED'
-
-      );
-
-      console.log(
-
-        'POSITIVE CHANGE IN OI REQUIRED'
-
-      );
-
-      console.log(
-
-        'VOLUME INCREASE 1.5X'
-
-      );
-
-      console.log(
-
-        'PRICE INCREASE / DECREASE'
-
-      );
-
-      console.log(
-
-        'ALL 5 CONDITIONS REQUIRED'
-
-      );
-
-      console.log(
-
-        'MARKET UP = PE SELL'
-
-      );
-
-      console.log(
-
-        'MARKET DOWN = CE SELL'
-
-      );
-
-      console.log(
-
-        'INDEX OTM STRIKE ONLY'
-
-      );
-
-      console.log(
-
-        'INDEX DELTA 0.30 TO 0.40'
-
-      );
-
-      console.log('RSI DISABLED');
-
-      console.log('VWAP DISABLED');
-
-      console.log(
-
-        'NIFTY BANKNIFTY FINNIFTY SENSEX'
-
-      );
-
-      console.log(
-
-        'ALL NSE F&O STOCKS'
-
-      );
-
-      console.log(
-
-        'LIVE UPSTOX DATA ONLY'
-
-      );
-
-      console.log(
-
-        'LIVE ALERTS ENABLED'
-
-      );
-
-      startAutoScanner();
-
-    }
-
-  );
-
-}
-
-start();
-
-
+});
+    
