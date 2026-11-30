@@ -2289,9 +2289,9 @@ function createLiveAlert(result) {
 
                   candleCount: candles.length,
 
-                  emaCross: detectEMACross(
-                    candles.map(c => c.close)
-                  ),
+                  
+emaCross: detectRecentIndexCross(candles),
+                  
 
                   price: last?.close,
 
