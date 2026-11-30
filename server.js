@@ -129,28 +129,53 @@ function waitForApiSlot() {
   });
 }
 
+
 async function api(path) {
 
   if (!TOKEN) {
-    throw new Error(
-      'UPSTOX_ACCESS_TOKEN missing'
-    );
+    throw new Error('UPSTOX_ACCESS_TOKEN missing');
   }
+
+  const backoff = [30000, 60000, 120000];
 
   for (let attempt = 0; attempt < 3; attempt++) {
 
     await waitForApiSlot();
 
-    const response = await fetch(BASE + path, {
+    let response;
 
-      headers: {
-        Authorization: `Bearer ${TOKEN}`,
-        Accept: 'application/json'
-      },
+    try {
 
-      signal: AbortSignal.timeout(20000)
+      response = await fetch(BASE + path, {
+        headers: {
+          Authorization: `Bearer ${TOKEN}`,
+          Accept: 'application/json'
+        },
+        signal: AbortSignal.timeout(20000)
+      });
 
-    });
+    } catch (error) {
+
+      console.error('[API NETWORK ERROR]', {
+        attempt: attempt + 1,
+        message: error.message,
+        cause: error.cause?.code || error.name
+      });
+
+      if (attempt === 2) {
+        throw new Error(
+          `API FETCH FAILED: ${error.message}`
+        );
+      }
+
+      const delay = (attempt + 1) * 2000;
+
+      console.log('[API NETWORK RETRY]', delay);
+
+      await sleep(delay);
+
+      continue;
+    }
 
     if (response.status === 429) {
 
@@ -158,8 +183,6 @@ async function api(path) {
         response.headers.get('retry-after');
 
       const seconds = Number(retryAfter);
-
-      const backoff = [30000, 60000, 120000];
 
       const delay = retryAfter === null
         ? backoff[attempt]
@@ -172,39 +195,62 @@ async function api(path) {
         Number.isFinite(delay) ? delay : 0
       );
 
-      console.log(
-        '[API BACKOFF]',
-        wait / 1000,
-        'seconds'
-      );
-
       nextApiTime = Math.max(
         nextApiTime,
         Date.now() + wait
       );
 
-      console.log('[API RATE LIMIT] RETRY');
+      console.log(
+        '[API RATE LIMIT]',
+        wait / 1000,
+        'seconds'
+      );
+
+      if (attempt === 2) {
+        throw new Error('API RATE LIMIT RETRY FAILED');
+      }
 
       continue;
+    }
+
+    if (response.status >= 500) {
+
+      console.log(
+        '[API SERVER ERROR]',
+        response.status
+      );
+
+      if (attempt === 2) {
+        throw new Error(
+          `UPSTOX SERVER ERROR ${response.status}`
+        );
+      }
+
+      await sleep((attempt + 1) * 2000);
+
+      continue;
+    }
+
+    if (response.status === 401 ||
+        response.status === 403) {
+
+      throw new Error(
+        `UPSTOX AUTH ERROR ${response.status}`
+      );
     }
 
     const data = await response.json();
 
     if (!response.ok || data.status === 'error') {
-
-      throw new Error(
-        JSON.stringify(data)
-      );
-
+      throw new Error(JSON.stringify(data));
     }
 
     return data;
   }
 
-  throw new Error(
-    'API RATE LIMIT RETRY FAILED'
-  );
+  throw new Error('API RETRY FAILED');
 }
+
 
 // ---------- DATE ----------
 
