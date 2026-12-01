@@ -1,17 +1,22 @@
+
 {
-  "name": "smart-trade-india-v14",
+  "name": "smart-trade-india",
   "version": "14.0.0",
-  "description": "Smart Trade India V14 Live Scanner",
+  "description": "Smart Trade India V14 Low RAM Live Market Scanner",
   "main": "server.js",
+  "private": true,
+  "type": "commonjs",
   "scripts": {
-    "start": "node server.js",
-    "check": "node --check server.js && node --check live-market.js"
+    "start": "node --max-old-space-size=192 server.js",
+    "check": "node --check server.js",
+    "dev": "node --max-old-space-size=192 server.js"
   },
   "engines": {
-    "node": ">=20"
+    "node": "22.x"
   },
   "dependencies": {
     "ws": "^8.18.0",
-    "protobufjs": "^7.4.0"
-  }
+    "protobufjs": "^7.5.0"
+  },
+  "license": "UNLICENSED"
 }
