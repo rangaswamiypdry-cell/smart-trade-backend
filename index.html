@@ -373,6 +373,78 @@ N/A
 
 </div>
 
+<!-- REAL TIME INDEX DASHBOARD V14 -->
+
+<div class="card" style="margin-top:12px">
+
+ <h3 class="green">
+  REAL TIME MARKET DATA
+ </h3>
+
+ <p id="liveConnection" class="yellow">
+  CONNECTING LIVE FEED...
+ </p>
+
+ <div class="index-list">
+
+  <div class="index">
+
+   <strong>NIFTY 50</strong>
+
+   <p class="number" id="liveNIFTY">
+    --
+   </p>
+
+   <p id="changeNIFTY">--</p>
+
+  </div>
+
+  <div class="index">
+
+   <strong>BANKNIFTY</strong>
+
+   <p class="number" id="liveBANKNIFTY">
+    --
+   </p>
+
+   <p id="changeBANKNIFTY">--</p>
+
+  </div>
+
+  <div class="index">
+
+   <strong>SENSEX</strong>
+
+   <p class="number" id="liveSENSEX">
+    --
+   </p>
+
+   <p id="changeSENSEX">--</p>
+
+  </div>
+
+  <div class="index">
+
+   <strong>FINNIFTY</strong>
+
+   <p class="number" id="liveFINNIFTY">
+    --
+   </p>
+
+   <p id="changeFINNIFTY">--</p>
+
+  </div>
+
+ </div>
+
+ <p id="liveUpdated" class="muted">
+  Waiting for market data...
+ </p>
+
+</div>
+
+<!-- REAL TIME INDEX DASHBOARD END -->
+ 
 <!-- =================================== -->
 <!-- SCANNER CONTROL -->
 <!-- =================================== -->
@@ -2267,6 +2339,245 @@ loadDashboard();
 
 </script>
 
+<script>
+
+(() => {
+
+ const LIVE_API =
+ "https://smart-trade-backend-ig6l.onrender.com";
+
+ const INDEX_KEYS = {
+  NIFTY: "NSE_INDEX|Nifty 50",
+  BANKNIFTY: "NSE_INDEX|Nifty Bank",
+  SENSEX: "BSE_INDEX|SENSEX",
+  FINNIFTY: "NSE_INDEX|Nifty Fin Service"
+ };
+
+ let failures = 0;
+
+ function show(id,value,color){
+
+  const node = document.getElementById(id);
+
+  if(!node) return;
+
+  node.textContent = value;
+
+  if(color) node.className = color;
+
+ }
+
+ function format(value){
+
+  return Number(value).toLocaleString("en-IN",{
+
+   minimumFractionDigits:2,
+   maximumFractionDigits:2
+
+  });
+
+ }
+
+ async function updateLivePrices(){
+
+  const controller = new AbortController();
+
+  const timer = setTimeout(
+
+   () => controller.abort(),8000
+
+  );
+
+  try{
+
+   const response = await fetch(
+
+    LIVE_API + "/api/live-prices",
+
+    {
+     cache:"no-store",
+     signal:controller.signal
+    }
+
+   );
+
+   if(!response.ok){
+
+    throw new Error("HTTP " + response.status);
+
+   }
+
+   const data = await response.json();
+
+   const quotes = Array.isArray(data.indexes)
+    ? data.indexes : [];
+
+   let liveCount = 0;
+
+   for(const [name,key] of Object.entries(INDEX_KEYS)){
+
+    const q = quotes.find(
+
+     x => x.instrumentKey === key
+
+    );
+
+    const price = Number(q?.price);
+
+    const close = Number(q?.previousClose);
+
+    const age = Date.now() -
+
+     new Date(q?.updatedAt).getTime();
+
+    const fresh =
+
+     data.connected === true &&
+     age >= 0 &&
+     age <= 15000;
+
+    if(!q || !Number.isFinite(price) || price <= 0){
+
+     show("live"+name,"N/A","number yellow");
+
+     show("change"+name,"NO DATA","yellow");
+
+     continue;
+
+    }
+
+    if(fresh) liveCount++;
+
+    const validClose =
+
+     Number.isFinite(close) && close > 0;
+
+    const change = price - close;
+
+    const percent = validClose
+
+     ? change / close * 100 : 0;
+
+    const color = !fresh || !validClose
+
+     ? "yellow"
+
+     : change >= 0 ? "green" : "red";
+
+    const sign = change >= 0 ? "+" : "";
+
+    show(
+
+     "live"+name,
+
+     format(price),
+
+     "number "+color
+
+    );
+
+    show(
+
+     "change"+name,
+
+     validClose
+
+      ? sign + format(change) +
+
+        " (" + sign + percent.toFixed(2) + "%)" +
+
+        (fresh ? "" : " | LAST PRICE")
+
+      : "CHANGE UNAVAILABLE",
+
+     color
+
+    );
+
+   }
+
+   failures = 0;
+
+   show(
+
+    "liveConnection",
+
+    liveCount === 4
+
+     ? "LIVE UPSTOX DATA"
+
+     : "WAITING / STALE DATA "+liveCount+"/4",
+
+    liveCount === 4 ? "green" : "yellow"
+
+   );
+
+   show(
+
+    "liveUpdated",
+
+    "Dashboard checked: " +
+
+    new Date().toLocaleTimeString("en-IN",{
+
+     timeZone:"Asia/Kolkata",
+
+     hour12:true
+
+    }),
+
+    "muted"
+
+   );
+
+  }catch(error){
+
+   failures++;
+
+   show(
+
+    "liveConnection",
+
+    "LIVE FEED ERROR: "+error.message,
+
+    "red"
+
+   );
+
+   for(const name of Object.keys(INDEX_KEYS)){
+
+    show("live"+name,"N/A","number yellow");
+
+    show("change"+name,"NOT LIVE","yellow");
+
+   }
+
+  }finally{
+
+   clearTimeout(timer);
+
+   setTimeout(
+
+    updateLivePrices,
+
+    failures
+
+     ? Math.min(30000,1000 * 2 ** Math.min(failures,5))
+
+     : 1000
+
+   );
+
+  }
+
+ }
+
+ updateLivePrices();
+
+})();
+
+</script>
+ 
 </body>
 
 </html>
