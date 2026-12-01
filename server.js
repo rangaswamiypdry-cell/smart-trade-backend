@@ -7352,7 +7352,7 @@ function isAuthorized(req) {
 
   if (!SERVER_API_KEY) {
 
-    return true;
+    return false;
   }
 
   const auth = String(
