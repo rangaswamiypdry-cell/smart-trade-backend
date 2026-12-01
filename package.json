@@ -1,7 +1,6 @@
-
-{
+\n{
   "name": "smart-trade-india-backend",
-  "version": "1.0.0",
+  "version": "14.0.0",
   "type": "commonjs",
   "main": "server.js",
   "scripts": {
@@ -9,5 +8,9 @@
   },
   "engines": {
     "node": "20.x"
+  },
+  "dependencies": {
+    "ws": "^8.18.0",
+    "protobufjs": "^7.4.0"
   }
 }
