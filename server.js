@@ -4251,13 +4251,6 @@ function getScannerStatus() {
   };
 
 }
-    JSON.stringify(signal)
-
-  );
-
-  return signal;
-
-}
 
 // ========================================
 // PART 7 - SERVER + LIVE API + SECURITY
