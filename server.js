@@ -1,4 +1,3 @@
-
 'use strict';
 
 const http = require('http');
@@ -7,7 +6,7 @@ const zlib = require('zlib');
 const { AsyncLocalStorage } = require('async_hooks');
 
 const CONFIG = {
-  VERSION: 'SMART_TRADE_INDIA_V14_LOW_RAM',
+  VERSION: 'SMART_TRADE_INDIA_V15_LOW_RAM',
 
   PORT: process.env.PORT || 10000,
 
@@ -145,6 +144,7 @@ function cleanupMemory() {
   const now = Date.now();
 
   for (const [key, time] of state.lastAlerts) {
+
     if (now - time > 86400000) {
       state.lastAlerts.delete(key);
     }
@@ -172,6 +172,7 @@ function cleanupMemory() {
   }
 
   if (state.ramMB > CONFIG.RAM_WARNING_MB) {
+
     console.warn('[HIGH RAM WARNING]');
   }
 }
@@ -196,7 +197,6 @@ console.log('[LIVE MARKET DASHBOARD]');
 console.log('[ALL NSE F&O STOCKS]');
 console.log('[MANUAL TRADE ONLY]');
 console.log('================================');
-
 
 // ========== PART 2 START ==========
 
@@ -654,7 +654,69 @@ function compactInstrument(x, expiry) {
   };
 }
 
+// ---------- DAILY INSTRUMENT REFRESH ----------
+
 let instrumentLoading = null;
+let masterDate = '';
+let masterRefresh = null;
+let nextMasterRetry = 0;
+
+async function ensureDailyMaster() {
+
+  if (masterDate === istDate()) return true;
+
+  if (masterRefresh) return masterRefresh;
+
+  if (
+    Date.now() < nextMasterRetry ||
+    state.scanLocks.INDEX ||
+    state.scanLocks.STOCK ||
+    state.scanLocks.ALL
+  ) return false;
+
+  masterRefresh = (async () => {
+
+    try {
+
+      await loadInstruments();
+
+      state.historicalCache.clear();
+      state.dailyCache.clear();
+      state.indexConfirmation.clear();
+      state.stockConfirmation.clear();
+
+      console.log(
+        '[DAILY INSTRUMENT REFRESH SUCCESS]',
+        masterDate
+      );
+
+      return masterDate === istDate();
+
+    } catch (error) {
+
+      nextMasterRetry = Date.now() + 60000;
+
+      console.error(
+        '[DAILY INSTRUMENT REFRESH FAILED]',
+        error.message
+      );
+
+      return false;
+    }
+
+  })();
+
+  try {
+
+    return await masterRefresh;
+
+  } finally {
+
+    masterRefresh = null;
+  }
+}
+
+// ---------- SAFE INSTRUMENT LOADING ----------
 
 async function loadInstruments() {
 
@@ -729,6 +791,8 @@ async function loadMasterInternal() {
 
     const expiry = expiryOf(x.expiry);
 
+    // ---------- EXPIRED CONTRACT REMOVAL ----------
+
     if (expiry < today) return;
 
     const isIndex = INDEX_KEYS.has(
@@ -776,6 +840,8 @@ async function loadMasterInternal() {
       x.instrument_type;
 
     let group = nearestOptions.get(key);
+
+    // ---------- NEAREST EXPIRY UPDATE ----------
 
     if (!group || expiry < group.expiry) {
 
@@ -827,6 +893,13 @@ async function loadMasterInternal() {
     }
   }
 
+  if (!options.length) {
+
+    throw new Error(
+      'OPTION CONTRACT LOADING FAILED'
+    );
+  }
+
   state.indexes = [...indexes.values()];
 
   state.stocks = [...nearestStocks.values()];
@@ -837,6 +910,8 @@ async function loadMasterInternal() {
   ];
 
   state.options = options;
+
+  masterDate = today;
 
   state.ready = true;
 
@@ -899,21 +974,103 @@ function getIndexFutureKey(item) {
   return future?.instrument_key || null;
 }
 
-
 // ========== PART 3 START ==========
+
+// ---------- CANDLE RETRY SETTINGS ----------
+
+const CANDLE_RETRY_COUNT = 2;
+
+const CANDLE_RETRY_DELAY_MS = 2000;
+
+// ---------- IST MARKET TIME ----------
+
+function getCandleMarketTime() {
+
+  const parts = new Intl.DateTimeFormat(
+    'en-GB',
+    {
+      timeZone: 'Asia/Kolkata',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hourCycle: 'h23'
+    }
+  ).formatToParts(new Date());
+
+  const values = Object.fromEntries(
+    parts.map(x => [x.type, x.value])
+  );
+
+  return {
+
+    hour: Number(values.hour),
+
+    minute: Number(values.minute),
+
+    second: Number(values.second)
+
+  };
+}
+
+// ---------- EXPECTED COMPLETED CANDLE ----------
+
+function expectedCompletedCandle() {
+
+  const now = Date.now();
+
+  const marketTime =
+    getCandleMarketTime();
+
+  const minutes =
+
+    marketTime.hour * 60 +
+
+    marketTime.minute;
+
+  // Before first completed candle
+
+  if (minutes < 560) {
+
+    return null;
+  }
+
+  // Market close protection
+
+  if (minutes >= 930) {
+
+    return new Date(
+
+      `${istDate()}T15:25:00+05:30`
+
+    ).getTime();
+  }
+
+  return (
+
+    Math.floor(now / 300000) *
+
+    300000 - 300000
+
+  );
+}
 
 // ---------- COMPLETED CANDLES ----------
 
 function normalizeCandles(rows) {
 
   const now = Date.now();
+
   const unique = new Map();
 
   for (const c of rows || []) {
 
+    if (!Array.isArray(c)) continue;
+
     const time = new Date(c[0]).getTime();
 
     if (!Number.isFinite(time)) continue;
+
+    // Ignore running candle
 
     if (time + 300000 > now) continue;
 
@@ -922,25 +1079,42 @@ function normalizeCandles(rows) {
       time: c[0],
 
       open: Number(c[1]),
+
       high: Number(c[2]),
+
       low: Number(c[3]),
+
       close: Number(c[4]),
 
       volume: c[5] == null
+
         ? null : Number(c[5]),
 
       oi: c[6] == null
+
         ? null : Number(c[6])
 
     };
 
     if (
+
       ![
         candle.open,
         candle.high,
         candle.low,
         candle.close
       ].every(Number.isFinite)
+
+    ) continue;
+
+    if (
+
+      candle.open <= 0 ||
+
+      candle.close <= 0 ||
+
+      candle.high < candle.low
+
     ) continue;
 
     unique.set(time, candle);
@@ -949,10 +1123,126 @@ function normalizeCandles(rows) {
   return [...unique.values()]
 
     .sort((a, b) =>
-      new Date(a.time) - new Date(b.time)
+
+      new Date(a.time) -
+
+      new Date(b.time)
+
     )
 
     .slice(-CONFIG.MAX_CANDLES);
+}
+
+// ---------- INTRADAY CANDLE RETRY ----------
+
+async function getIntradayWithRetry(
+
+  instrumentKey,
+
+  historical = []
+
+) {
+
+  const key = encodeURIComponent(
+
+    instrumentKey
+
+  );
+
+  const expected =
+
+    expectedCompletedCandle();
+
+  let latestCandles = [];
+
+  for (
+
+    let attempt = 0;
+
+    attempt <= CANDLE_RETRY_COUNT;
+
+    attempt++
+
+  ) {
+
+    const response = await api(
+
+      `/v3/historical-candle/intraday/${key}/minutes/5`
+
+    );
+
+    latestCandles = normalizeCandles([
+
+      ...historical,
+
+      ...(response.data?.candles || [])
+
+    ]);
+
+    const last = latestCandles.at(-1);
+
+    if (expected === null) {
+
+      return latestCandles;
+    }
+
+    const lastTime = last
+
+      ? new Date(last.time).getTime()
+
+      : 0;
+
+    if (lastTime >= expected) {
+
+      if (attempt > 0) {
+
+        console.log(
+
+          '[CANDLE RETRY SUCCESS]',
+
+          instrumentKey,
+
+          last.time
+
+        );
+      }
+
+      return latestCandles;
+    }
+
+    if (attempt < CANDLE_RETRY_COUNT) {
+
+      console.log(
+
+        '[CANDLE DELAY RETRY]',
+
+        instrumentKey,
+
+        attempt + 1
+
+      );
+
+      await sleep(
+
+        CANDLE_RETRY_DELAY_MS *
+
+        (attempt + 1)
+
+      );
+    }
+  }
+
+  console.warn(
+
+    '[LATEST CANDLE NOT AVAILABLE]',
+
+    instrumentKey
+
+  );
+
+  // Part 4 freshness check rejects stale data
+
+  return latestCandles;
 }
 
 // ---------- HISTORICAL 5 MIN CANDLES ----------
@@ -962,10 +1252,13 @@ async function getCandles(instrumentKey) {
   const today = istDate();
 
   const key = encodeURIComponent(
+
     instrumentKey
+
   );
 
   let cached =
+
     state.historicalCache.get(instrumentKey);
 
   if (!cached || cached.date !== today) {
@@ -973,7 +1266,9 @@ async function getCandles(instrumentKey) {
     const from = istDate(
 
       new Date(
+
         Date.now() - 25 * 86400000
+
       )
 
     );
@@ -981,7 +1276,9 @@ async function getCandles(instrumentKey) {
     const yesterday = istDate(
 
       new Date(
+
         Date.now() - 86400000
+
       )
 
     );
@@ -993,15 +1290,23 @@ async function getCandles(instrumentKey) {
     );
 
     const candles = (
+
       response.data?.candles || []
+
     )
 
       .filter(c =>
+
         istDate(new Date(c[0])) < today
+
       )
 
       .sort((a, b) =>
-        new Date(b[0]) - new Date(a[0])
+
+        new Date(b[0]) -
+
+        new Date(a[0])
+
       )
 
       .slice(0, CONFIG.MAX_CANDLES);
@@ -1017,35 +1322,38 @@ async function getCandles(instrumentKey) {
     if (candles.length >= 30) {
 
       state.historicalCache.set(
+
         instrumentKey,
+
         cached
+
       );
 
       trimMap(
+
         state.historicalCache,
+
         CONFIG.MAX_HISTORY_CACHE
+
       );
     }
 
     console.log(
+
       '[HISTORY CACHE LOADED]',
+
       instrumentKey
+
     );
   }
 
-  const intraday = await api(
+  return getIntradayWithRetry(
 
-    `/v3/historical-candle/intraday/${key}/minutes/5`
+    instrumentKey,
+
+    cached.candles
 
   );
-
-  return normalizeCandles([
-
-    ...cached.candles,
-
-    ...(intraday.data?.candles || [])
-
-  ]);
 }
 
 // ---------- STOCK DAILY CANDLES ----------
@@ -1055,6 +1363,7 @@ async function getDailyCandles(instrumentKey) {
   const today = istDate();
 
   const cached =
+
     state.dailyCache.get(instrumentKey);
 
   if (cached?.date === today) {
@@ -1063,13 +1372,17 @@ async function getDailyCandles(instrumentKey) {
   }
 
   const key = encodeURIComponent(
+
     instrumentKey
+
   );
 
   const from = istDate(
 
     new Date(
+
       Date.now() - 150 * 86400000
+
     )
 
   );
@@ -1077,7 +1390,9 @@ async function getDailyCandles(instrumentKey) {
   const yesterday = istDate(
 
     new Date(
+
       Date.now() - 86400000
+
     )
 
   );
@@ -1089,7 +1404,9 @@ async function getDailyCandles(instrumentKey) {
   );
 
   const candles = (
+
     response.data?.candles || []
+
   )
 
     .map(c => ({
@@ -1113,6 +1430,7 @@ async function getDailyCandles(instrumentKey) {
     .sort((a, b) =>
 
       new Date(a.time) -
+
       new Date(b.time)
 
     );
@@ -1120,14 +1438,26 @@ async function getDailyCandles(instrumentKey) {
   if (candles.length >= 30) {
 
     state.dailyCache.set(
+
       instrumentKey,
+
       {
+
         date: today,
+
         candles
+
       }
+
     );
 
-    trimMap(state.dailyCache, 240);
+    trimMap(
+
+      state.dailyCache,
+
+      240
+
+    );
   }
 
   return candles;
@@ -1138,16 +1468,20 @@ async function getDailyCandles(instrumentKey) {
 async function getIndexCandles(item) {
 
   const futureKey =
+
     getIndexFutureKey(item);
 
   if (!futureKey) {
 
     throw new Error(
+
       'INDEX FUTURE NOT AVAILABLE'
+
     );
   }
 
   const [spotCandles, futureCandles] =
+
     await Promise.all([
 
       getCandles(item.instrumentKey),
@@ -1197,9 +1531,11 @@ async function getIndexCandles(item) {
       ...c,
 
       volume: validVolume
+
         ? future.volume : null,
 
       oi: validOI
+
         ? future.oi : null
 
     };
@@ -1207,23 +1543,31 @@ async function getIndexCandles(item) {
 
   const last = candles.at(-1);
 
-  console.log('[INDEX OI CHECK]', {
+  console.log(
 
-    symbol: item.symbol,
+    '[INDEX OI CHECK]',
 
-    futureKey,
+    {
 
-    candleTime: last?.time,
+      symbol: item.symbol,
 
-    oi: last?.oi,
+      futureKey,
 
-    volume: last?.volume,
+      candleTime: last?.time,
 
-    oiAvailable:
-      Number.isFinite(last?.oi) &&
-      last.oi > 0
+      oi: last?.oi,
 
-  });
+      volume: last?.volume,
+
+      oiAvailable:
+
+        Number.isFinite(last?.oi) &&
+
+        last.oi > 0
+
+    }
+
+  );
 
   return candles;
 }
@@ -1232,7 +1576,15 @@ async function getIndexCandles(item) {
 
 function EMA(values, period) {
 
-  if (values.length < period) {
+  if (
+
+    !Array.isArray(values) ||
+
+    values.length < period ||
+
+    !values.every(Number.isFinite)
+
+  ) {
 
     return null;
   }
@@ -1248,9 +1600,13 @@ function EMA(values, period) {
     / period;
 
   for (
+
     let i = period;
+
     i < values.length;
+
     i++
+
   ) {
 
     result =
@@ -1270,7 +1626,11 @@ function average(values) {
   return values.length
 
     ? values.reduce(
-        (a, b) => a + b, 0
+
+        (a, b) => a + b,
+
+        0
+
       ) / values.length
 
     : 0;
@@ -1283,12 +1643,17 @@ function ATR(candles, period = 14) {
   const ranges = [];
 
   for (
+
     let i = 1;
+
     i < candles.length;
+
     i++
+
   ) {
 
     const c = candles[i];
+
     const p = candles[i - 1];
 
     ranges.push(
@@ -1317,29 +1682,35 @@ function ATR(candles, period = 14) {
 
 function detectEMACross(closes) {
 
-  if (closes.length < 30) {
+  if (
 
-    return 'NONE';
-  }
+    closes.length < 30 ||
 
-  if (!closes.every(Number.isFinite)) {
+    !closes.every(Number.isFinite)
+
+  ) {
 
     return 'NONE';
   }
 
   const previousCloses =
+
     closes.slice(0, -1);
 
   const currentFast =
+
     EMA(closes, CONFIG.EMA_FAST);
 
   const currentSlow =
+
     EMA(closes, CONFIG.EMA_SLOW);
 
   const previousFast =
+
     EMA(previousCloses, CONFIG.EMA_FAST);
 
   const previousSlow =
+
     EMA(previousCloses, CONFIG.EMA_SLOW);
 
   if (
@@ -1376,9 +1747,11 @@ function detectRecentIndexCross(candles) {
   if (!last) return 'NONE';
 
   const today =
+
     istDate(new Date(last.time));
 
   const closes =
+
     candles.map(c => c.close);
 
   if (!closes.every(Number.isFinite)) {
@@ -1397,6 +1770,7 @@ function detectRecentIndexCross(candles) {
   ) {
 
     const end =
+
       candles.length - 1 - offset;
 
     if (end < 29) break;
@@ -1406,6 +1780,7 @@ function detectRecentIndexCross(candles) {
     if (
 
       istDate(new Date(candle.time))
+
       !== today
 
     ) break;
@@ -1413,6 +1788,7 @@ function detectRecentIndexCross(candles) {
     if (
 
       new Date(last.time) -
+
       new Date(candle.time)
 
       !== offset * 300000
@@ -1439,8 +1815,11 @@ function detectRecentIndexCross(candles) {
 function calculateMarketConfirmation(candles) {
 
   if (
+
     !candles ||
+
     candles.length < 30
+
   ) return null;
 
   const last = candles.at(-1);
@@ -1450,15 +1829,21 @@ function calculateMarketConfirmation(candles) {
   const volumeHistory = candles
 
     .slice(
+
       -(CONFIG.VOLUME_PERIOD + 1),
+
       -1
+
     )
 
     .map(c => c.volume);
 
+  // ---------- VOLUME VALIDATION ----------
+
   if (
 
     volumeHistory.length !==
+
       CONFIG.VOLUME_PERIOD ||
 
     !volumeHistory.every(x =>
@@ -1477,6 +1862,8 @@ function calculateMarketConfirmation(candles) {
 
   ) return null;
 
+  // ---------- OI VALIDATION ----------
+
   if (
 
     !Number.isFinite(last.oi) ||
@@ -1489,6 +1876,8 @@ function calculateMarketConfirmation(candles) {
 
   ) return null;
 
+  // ---------- PRICE VALIDATION ----------
+
   if (
 
     !Number.isFinite(last.close) ||
@@ -1499,7 +1888,7 @@ function calculateMarketConfirmation(candles) {
 
   ) return null;
 
-  // ---------- PRICE ----------
+  // ---------- PRICE CONFIRMATION ----------
 
   const priceChange =
 
@@ -1510,14 +1899,17 @@ function calculateMarketConfirmation(candles) {
     priceChange / prev.close * 100;
 
   const priceIncrease =
+
     priceChange > 0;
 
   const priceDecrease =
+
     priceChange < 0;
 
-  // ---------- VOLUME ----------
+  // ---------- VOLUME CONFIRMATION ----------
 
   const volumeAverage =
+
     average(volumeHistory);
 
   if (volumeAverage <= 0) {
@@ -1538,6 +1930,7 @@ function calculateMarketConfirmation(candles) {
     prev.volume > 0
 
       ? volumeChange /
+
         prev.volume * 100
 
       : null;
@@ -1547,6 +1940,7 @@ function calculateMarketConfirmation(candles) {
     last.volume > prev.volume &&
 
     volumeRatio >=
+
       CONFIG.VOLUME_MULTIPLIER;
 
   // ---------- OPEN INTEREST ----------
@@ -1577,7 +1971,7 @@ function calculateMarketConfirmation(candles) {
 
     last.close < last.open;
 
-  // ---------- RESULT ----------
+  // ---------- FINAL CONFIRMATION ----------
 
   return {
 
@@ -1620,6 +2014,7 @@ function calculateMarketConfirmation(candles) {
     oiIncrease,
 
     positiveOIChange:
+
       oiChangeValue > 0,
 
     bullishCandle,
@@ -1635,6 +2030,13 @@ function calculateMarketConfirmation(candles) {
   };
 }
 
+console.log('[CANDLE DELAY RETRY ENABLED]');
+console.log('[COMPLETED 5 MIN CANDLE ONLY]');
+console.log('[INDEX RECENT 3 CANDLE CROSS]');
+console.log('[STOCK DAILY EMA ENABLED]');
+console.log('[FUTURES OI CONFIRMATION READY]');
+console.log('[VOLUME 1.5X CONFIRMATION READY]');
+console.log('[PRICE CONFIRMATION READY]');
 
 // ========== PART 4 START ==========
 
@@ -1645,6 +2047,7 @@ function isFreshCandle(candle) {
   if (!candle?.time) return false;
 
   const start =
+
     new Date(candle.time).getTime();
 
   if (!Number.isFinite(start)) {
@@ -1656,9 +2059,20 @@ function isFreshCandle(candle) {
 
   const age = Date.now() - end;
 
+  const expected =
+
+    expectedCompletedCandle();
+
+  if (expected === null) {
+
+    return false;
+  }
+
   return (
 
     istDate(new Date(start)) === istDate() &&
+
+    start === expected &&
 
     age >= 0 &&
 
@@ -1694,12 +2108,13 @@ function saveConfirmation(item, data) {
     map,
 
     item.marketType === 'INDEX'
+
       ? 4 : 250
 
   );
 }
 
-// ---------- SIGNAL ENGINE ----------
+// ---------- MAIN SIGNAL ENGINE ----------
 
 function analyseInstrument(
 
@@ -1714,10 +2129,14 @@ function analyseInstrument(
 ) {
 
   const isIndex =
+
     item.marketType === 'INDEX';
 
   const isStock =
+
     item.marketType === 'STOCK';
+
+  // ---------- REJECTION PROTECTION ----------
 
   function reject(reason) {
 
@@ -1735,12 +2154,42 @@ function analyseInstrument(
 
     });
 
+    console.log(
+
+      '[SIGNAL WAIT]',
+
+      item.symbol,
+
+      reason
+
+    );
+
     return null;
+  }
+
+  // ---------- MARKET VALIDATION ----------
+
+  if (!isIndex && !isStock) {
+
+    return reject('INVALID MARKET TYPE');
   }
 
   if (
 
-    !candles ||
+    isIndex &&
+
+    !INDEX_NAMES.includes(item.symbol)
+
+  ) {
+
+    return reject('INDEX NOT ALLOWED');
+  }
+
+  // ---------- CANDLE VALIDATION ----------
+
+  if (
+
+    !Array.isArray(candles) ||
 
     candles.length < 30
 
@@ -1756,9 +2205,11 @@ function analyseInstrument(
   const today = istDate();
 
   const lastDate =
+
     istDate(new Date(last.time));
 
   const prevDate =
+
     istDate(new Date(prev.time));
 
   // ---------- FIRST INDEX CANDLE ----------
@@ -1775,22 +2226,33 @@ function analyseInstrument(
 
     prev.time.slice(11, 16) === '15:25';
 
+  // ---------- OLD CANDLE PROTECTION ----------
+
   if (
 
     lastDate !== today ||
 
-    (!firstIndexCandle &&
-      prevDate !== today)
+    (
+
+      !firstIndexCandle &&
+
+      prevDate !== today
+
+    )
 
   ) {
 
     return reject('OLD CANDLE');
   }
 
+  // ---------- FRESH CANDLE REQUIRED ----------
+
   if (!isFreshCandle(last)) {
 
     return reject('STALE CANDLE');
   }
+
+  // ---------- CANDLE GAP PROTECTION ----------
 
   if (
 
@@ -1810,14 +2272,25 @@ function analyseInstrument(
   // ---------- EMA DATA ----------
 
   let emaCloses =
+
     candles.map(c => c.close);
+
+  // ---------- STOCK DAILY EMA ----------
 
   if (isStock) {
 
-    if (dailyCandles.length < 30) {
+    if (
+
+      !Array.isArray(dailyCandles) ||
+
+      dailyCandles.length < 30
+
+    ) {
 
       return reject(
+
         'DAILY EMA DATA MISSING'
+
       );
     }
 
@@ -1838,7 +2311,9 @@ function analyseInstrument(
       istDate(
 
         new Date(
+
           dailyCandles.at(-1).time
+
         )
 
       ) !== istDate(
@@ -1852,7 +2327,10 @@ function analyseInstrument(
       return reject('DAILY CANDLE MISMATCH');
     }
 
+    // ---------- STOCK SPOT PRICE ----------
+
     const spotLast =
+
       spotCandles.at(-1);
 
     if (
@@ -1870,7 +2348,9 @@ function analyseInstrument(
     ) {
 
       return reject(
+
         'SPOT FUTURE TIME MISMATCH'
+
       );
     }
 
@@ -1882,6 +2362,8 @@ function analyseInstrument(
 
     ];
   }
+
+  // ---------- EMA VALIDATION ----------
 
   if (!emaCloses.every(Number.isFinite)) {
 
@@ -1928,16 +2410,19 @@ function analyseInstrument(
   // ---------- MARKET CONFIRMATION ----------
 
   const market =
+
     calculateMarketConfirmation(candles);
 
   if (!market) {
 
     return reject(
+
       'OI VOLUME PRICE DATA MISSING'
+
     );
   }
 
-  // ---------- ATR ----------
+  // ---------- ATR CALCULATION ----------
 
   const atr = ATR(
 
@@ -1958,7 +2443,7 @@ function analyseInstrument(
     return reject('ATR NOT AVAILABLE');
   }
 
-  // ---------- TREND FILTER ----------
+  // ---------- BULLISH TREND ----------
 
   const bullishTrend =
 
@@ -1977,6 +2462,8 @@ function analyseInstrument(
       )
 
     );
+
+  // ---------- BEARISH TREND ----------
 
   const bearishTrend =
 
@@ -2107,7 +2594,7 @@ function analyseInstrument(
 
       : 'NEUTRAL';
 
-  // ---------- DASHBOARD DATA ----------
+  // ---------- DASHBOARD CONFIRMATION ----------
 
   const confirmationData = {
 
@@ -2228,6 +2715,17 @@ function analyseInstrument(
     return null;
   }
 
+  // ---------- FINAL FRESHNESS CHECK ----------
+
+  if (!isFreshCandle(last)) {
+
+    return reject(
+
+      'SIGNAL CANDLE EXPIRED'
+
+    );
+  }
+
   // ---------- TRADE DIRECTION ----------
 
   const isBuy =
@@ -2256,19 +2754,25 @@ function analyseInstrument(
 
       );
 
-  // ---------- ENTRY SL TARGET ----------
+  // ---------- ENTRY PRICE ----------
 
   const entry = last.close;
+
+  // ---------- ATR RISK ----------
 
   const risk =
 
     atr * CONFIG.SL_ATR;
+
+  // ---------- STOP LOSS ----------
 
   const stopLoss = isBuy
 
     ? entry - risk
 
     : entry + risk;
+
+  // ---------- TARGET 1 ----------
 
   const target1 = isBuy
 
@@ -2280,6 +2784,8 @@ function analyseInstrument(
 
       risk * CONFIG.TARGET1_RR;
 
+  // ---------- TARGET 2 ----------
+
   const target2 = isBuy
 
     ? entry +
@@ -2290,7 +2796,78 @@ function analyseInstrument(
 
       risk * CONFIG.TARGET2_RR;
 
-  // ---------- FINAL RESULT ----------
+  // ---------- ENTRY VALIDATION ----------
+
+  if (
+
+    ![
+
+      entry,
+
+      stopLoss,
+
+      target1,
+
+      target2
+
+    ].every(Number.isFinite) ||
+
+    entry <= 0 ||
+
+    stopLoss <= 0 ||
+
+    target1 <= 0 ||
+
+    target2 <= 0
+
+  ) {
+
+    return reject('INVALID TRADE LEVELS');
+  }
+
+  // ---------- 5/5 SIGNAL LOG ----------
+
+  console.log(
+
+    '[5/5 CONFIRMATION SUCCESS]',
+
+    JSON.stringify({
+
+      symbol: item.symbol,
+
+      marketType: item.marketType,
+
+      signal,
+
+      action,
+
+      confirmation: '5/5',
+
+      ema9,
+
+      ema15,
+
+      cross,
+
+      price: market.price,
+
+      priceChange: market.priceChange,
+
+      volume: market.volume,
+
+      volumeRatio: market.volumeRatio,
+
+      oi: market.oi,
+
+      oiChange: market.oiChangeValue,
+
+      candleTime: last.time
+
+    })
+
+  );
+
+  // ---------- FINAL SIGNAL RESULT ----------
 
   return {
 
@@ -2355,7 +2932,9 @@ function getDashboardConfirmations() {
 
       age < 0 ||
 
-      age >= 300000;
+      age >= 300000 ||
+
+      data.dataAvailable === false;
 
     return {
 
@@ -2399,6 +2978,27 @@ function getDashboardConfirmations() {
   };
 }
 
+// ---------- SIGNAL ENGINE STARTUP LOG ----------
+
+console.log('[5/5 SIGNAL ENGINE READY]');
+console.log('[CANDLE FRESHNESS PROTECTION]');
+console.log('[OLD CANDLE REJECTION ENABLED]');
+console.log('[CANDLE GAP PROTECTION ENABLED]');
+console.log('[INDEX RECENT 3 CANDLE CROSS]');
+console.log('[STOCK DAILY EMA EXACT CROSS]');
+console.log('[NIFTY ENABLED]');
+console.log('[BANKNIFTY ENABLED]');
+console.log('[SENSEX ENABLED]');
+console.log('[FINNIFTY ENABLED]');
+console.log('[NSE F&O STOCK SIGNAL ENGINE]');
+console.log('[MARKET UP = PE SELL]');
+console.log('[MARKET DOWN = CE SELL]');
+console.log('[STOCK UP = CE BUY]');
+console.log('[STOCK DOWN = PE BUY]');
+console.log('[RSI DISABLED]');
+console.log('[VWAP DISABLED]');
+console.log('[AUTO ORDER DISABLED]');
+console.log('[MANUAL TRADE ONLY]');
 
 // ========== PART 5 START ==========
 
@@ -2572,7 +3172,9 @@ async function selectStrike(signal) {
         lotSize
       ].every(Number.isFinite) ||
 
-      ltp <= 0 ||
+      ltp < 5 ||
+
+      ltp > 1000 ||
 
       bid <= 0 ||
 
@@ -3133,7 +3735,7 @@ function createLiveAlert(result) {
 
     title:
 
-      'SMART TRADE INDIA V14 LIVE ALERT',
+      'SMART TRADE INDIA V15 LIVE ALERT',
 
     symbol: result.symbol,
 
@@ -3258,7 +3860,23 @@ function createLiveAlert(result) {
   };
 }
 
+// ---------- PART 5 STARTUP LOG ----------
 
+console.log('[AUTOMATIC STRIKE SELECTION READY]');
+console.log('[NEAREST EXPIRY PROTECTION]');
+console.log('[INDEX OTM STRIKE ONLY]');
+console.log('[INDEX DELTA 0.30 - 0.40]');
+console.log('[STOCK DELTA 0.50 - 0.80]');
+console.log('[MAX SPREAD 2 PERCENT]');
+console.log('[PREMIUM 5 - 1000]');
+console.log('[OPTION STOP LOSS 20 PERCENT]');
+console.log('[OPTION TARGET 1 - 30 PERCENT]');
+console.log('[OPTION TARGET 2 - 50 PERCENT]');
+console.log('[RISK PER LOT DISPLAY ENABLED]');
+console.log('[LIVE OPTION PNL READY]');
+console.log('[DUPLICATE SIGNAL PROTECTION READY]');
+console.log('[AUTO ORDER DISABLED]');
+console.log('[MANUAL TRADE ONLY]');
 
 // ========== PART 6A START ==========
 
@@ -3353,7 +3971,6 @@ console.log(
 console.log(
   '[LIVE OPTION TRACKING ENABLED]'
 );
-
 
 // ========== PART 6B START ==========
 
@@ -3883,7 +4500,6 @@ console.log(
 
 );
 
-
 // ========== PART 6C START ==========
 
 // ---------- CLEAR OLD LIVE CACHE ----------
@@ -4376,7 +4992,6 @@ console.log(
   '[LOW RAM LIVE ENGINE READY]'
 
 );
-
 
 // ========== PART 6D START ==========
 
@@ -5034,7 +5649,6 @@ console.log('[STOP LOSS TRACKING ENABLED]');
 console.log('[DUPLICATE EXIT PROTECTION]');
 
 console.log('[MANUAL TRADE ONLY]');
-
 
 // ========== PART 6E START ==========
 
@@ -5842,7 +6456,6 @@ console.log('[LOW RAM DASHBOARD READY]');
 
 console.log('[PART 6 COMPLETED]');
 
-
 // ========== PART 7A START ==========
 
 // ---------- IST MARKET TIME ----------
@@ -6232,7 +6845,7 @@ async function scanSingleStock(item) {
 
       getDailyCandles(item.underlyingKey),
 
-      getCandles(item.underlyingKey)
+      getIntradayWithRetry(item.underlyingKey)
 
     ]);
 
@@ -6265,6 +6878,14 @@ async function scanSingleStock(item) {
 // ---------- INDEX AUTO SCANNER ----------
 
 async function scanIndexes() {
+
+  if (
+
+    masterRefresh ||
+
+    masterDate !== istDate()
+
+  ) return;
 
   if (
 
@@ -6356,6 +6977,14 @@ async function scanStocks() {
 
   if (
 
+    masterRefresh ||
+
+    masterDate !== istDate()
+
+  ) return;
+
+  if (
+
     !state.ready ||
 
     state.scanLocks.STOCK ||
@@ -6390,66 +7019,85 @@ async function scanStocks() {
 
       async () => {
 
-        for (const item of items) {
+        let cursor = 0;
 
-          if (!isScanTime()) break;
-
-          // ---------- INDEX PRIORITY ----------
+        async function worker() {
 
           while (
 
-            state.scanLocks.INDEX &&
+            cursor < items.length &&
 
             isScanTime()
 
           ) {
 
-            await sleep(500);
+            // ---------- INDEX PRIORITY ----------
+
+            while (
+
+              state.scanLocks.INDEX &&
+
+              isScanTime()
+
+            ) {
+
+              await sleep(250);
+            }
+
+            if (!isScanTime()) break;
+
+            const item = items[cursor++];
+
+            const signal =
+
+              await scanSingleStock(item);
+
+            scanned++;
+
+            if (
+
+              signal?.signal ===
+
+              'VERY_STRONG_BUY'
+
+            ) bullish++;
+
+            if (
+
+              signal?.signal ===
+
+              'VERY_STRONG_SELL'
+
+            ) bearish++;
+
+            console.log(
+
+              '[SCAN PROGRESS]',
+
+              `${scanned}/${items.length}`,
+
+              item.symbol
+
+            );
+
+            // ---------- LOW RAM CLEANUP ----------
+
+            if (scanned % 20 === 0) {
+
+              cleanupMemory();
+            }
           }
-
-          if (!isScanTime()) break;
-
-          console.log(
-
-            '[SCAN PROGRESS]',
-
-            `${scanned + 1}/${items.length}`,
-
-            item.symbol
-
-          );
-
-          const signal =
-
-            await scanSingleStock(item);
-
-          scanned++;
-
-          if (
-
-            signal?.signal ===
-
-            'VERY_STRONG_BUY'
-
-          ) bullish++;
-
-          if (
-
-            signal?.signal ===
-
-            'VERY_STRONG_SELL'
-
-          ) bearish++;
-
-          // ---------- LOW RAM CLEANUP ----------
-
-          if (scanned % 20 === 0) {
-
-            cleanupMemory();
-          }
-
-          await sleep(100);
         }
+
+        await Promise.all(
+
+          Array.from({
+
+            length: CONFIG.CONCURRENCY
+
+          }, worker)
+
+        );
       }
 
     );
@@ -6514,7 +7162,22 @@ function startAutoScanner() {
 
   );
 
-  autoScannerTimer = setInterval(() => {
+  autoScannerTimer = setInterval(async () => {
+
+    // ---------- DAILY INSTRUMENT REFRESH ----------
+
+    if (
+
+      state.ready &&
+
+      masterDate !== istDate()
+
+    ) {
+
+      await ensureDailyMaster();
+
+      return;
+    }
 
     if (
 
@@ -6621,7 +7284,6 @@ console.log('[MARKET DOWN = CE SELL]');
 console.log('[AUTO ORDER DISABLED]');
 
 console.log('[MANUAL TRADE ONLY]');
-
 
 // ========== PART 7B START ==========
 
@@ -6933,7 +7595,15 @@ function handleManualScan(
 
 ) {
 
-  if (!state.ready) {
+  if (
+
+    !state.ready ||
+
+    masterRefresh ||
+
+    masterDate !== istDate()
+
+  ) {
 
     return sendJSON(res, 503, {
 
@@ -6950,7 +7620,9 @@ function handleManualScan(
 
       status: 'WAIT',
 
-      message: 'MARKET CLOSED OR SCAN TIME NOT STARTED'
+      message:
+
+        'MARKET CLOSED OR SCAN TIME NOT STARTED'
 
     });
   }
@@ -7501,9 +8173,7 @@ console.log('[SERVER TIMEOUT PROTECTION]');
 
 console.log('[MANUAL SCAN API READY]');
 
-console.log('[PART 7B COMPLETED]');
-
-
+console.log('[PART ]');
 // ========== PART 7C START ==========
 
 // ---------- SERVER STARTUP STATE ----------
@@ -7747,7 +8417,7 @@ async function initializeScanner() {
 
     console.log(
 
-      '[V14 SCANNER READY]'
+      '[V15 SCANNER READY]'
 
     );
 
@@ -8107,5 +8777,4 @@ server.listen(
     initializeScanner();
   }
 );
-
 
