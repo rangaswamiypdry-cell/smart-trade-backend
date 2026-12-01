@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -8,11 +7,13 @@
 <meta name="viewport"
 content="width=device-width, initial-scale=1.0">
 
-<title>SMART TRADE INDIA V12 PRO</title>
+<title>SMART TRADE INDIA V13 PRO</title>
 
 <style>
 
-*{box-sizing:border-box}
+*{
+ box-sizing:border-box;
+}
 
 body{
  margin:0;
@@ -23,7 +24,7 @@ body{
 
 header{
  background:#151f32;
- padding:18px;
+ padding:20px 12px;
  text-align:center;
  border-bottom:2px solid #263751;
 }
@@ -31,6 +32,7 @@ header{
 header h2{
  margin:0;
  color:#00e5a0;
+ font-size:23px;
 }
 
 header p{
@@ -46,7 +48,7 @@ header p{
 
 .grid{
  display:grid;
- grid-template-columns:repeat(2,1fr);
+ grid-template-columns:repeat(2,minmax(0,1fr));
  gap:12px;
 }
 
@@ -55,57 +57,53 @@ header p{
  padding:16px;
  border-radius:12px;
  border:1px solid #293a55;
+ overflow-wrap:anywhere;
 }
 
 .card h3{
  margin:0 0 10px;
  color:#a9bad3;
- font-size:14px;
+ font-size:13px;
 }
 
 .number{
- font-size:25px;
+ font-size:23px;
  font-weight:bold;
 }
 
 .green{color:#00e5a0}
 .red{color:#ff5268}
 .yellow{color:#ffc857}
+.muted{color:#9aabc3}
 .error{color:#ff5268}
 
 .index-list{
  display:grid;
- grid-template-columns:repeat(2,1fr);
+ grid-template-columns:repeat(2,minmax(0,1fr));
  gap:10px;
- margin-top:15px;
 }
 
 .index{
  background:#172338;
- padding:13px;
+ padding:14px;
  border-radius:10px;
  border:1px solid #293a55;
  overflow-wrap:anywhere;
 }
 
 .index small{
- color:#9aabc3;
  display:block;
- margin-top:5px;
-}
-
-.status{
- font-size:12px;
- margin-top:7px;
+ margin-top:8px;
+ color:#9aabc3;
 }
 
 button{
  border:0;
- padding:13px 18px;
+ padding:13px 15px;
  border-radius:8px;
  font-weight:bold;
  cursor:pointer;
- margin:5px 3px;
+ margin:5px 2px;
 }
 
 button:disabled{
@@ -143,21 +141,78 @@ h3.section{
 
 .signal p{
  font-size:13px;
- color:#c5d1e2;
+ line-height:1.5;
+ margin:8px 0;
 }
 
 .signal strong{
- font-size:16px;
+ font-size:17px;
 }
 
-.signal p.red{color:#ff5268}
-.signal p.green{color:#00e5a0}
+.trade-grid{
+ display:grid;
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ gap:8px;
+ margin:12px 0;
+}
 
-footer{
- text-align:center;
- padding:25px;
- color:#8394ad;
+.trade-box{
+ background:#0e192b;
+ padding:12px;
+ border-radius:8px;
+}
+
+.trade-box small{
+ display:block;
+ color:#a9bad3;
+ margin-bottom:7px;
+}
+
+.trade-box b{
+ font-size:20px;
+}
+
+.warning{
+ background:#3a2026;
+ color:#ff8b98;
+ padding:12px;
+ border-radius:8px;
+ margin-top:12px;
+ font-size:13px;
+}
+
+.tag{
+ display:inline-block;
+ padding:6px 9px;
+ border-radius:6px;
+ background:#243750;
  font-size:12px;
+ margin:5px 0;
+}
+
+.progress{
+ background:#0b1220;
+ height:10px;
+ border-radius:8px;
+ overflow:hidden;
+ margin-top:12px;
+}
+
+.progress div{
+ height:100%;
+ background:#00d99a;
+ width:0%;
+}
+
+details{
+ margin-top:12px;
+}
+
+summary{
+ color:#9aabc3;
+ cursor:pointer;
+ font-size:13px;
+ padding:8px 0;
 }
 
 hr{
@@ -165,9 +220,19 @@ hr{
  border-top:1px solid #344965;
 }
 
+footer{
+ text-align:center;
+ padding:25px;
+ color:#8394ad;
+ font-size:12px;
+ line-height:1.8;
+}
+
 @media(max-width:380px){
 
- .number{font-size:20px}
+ .number{
+  font-size:19px;
+ }
 
  .index-list{
   grid-template-columns:1fr;
@@ -176,15 +241,16 @@ hr{
 }
 
 </style>
+
 </head>
 
 <body>
 
 <header>
 
-<h2>SMART TRADE INDIA V12 PRO</h2>
+<h2>SMART TRADE INDIA V13 PRO</h2>
 
-<p>LIVE NSE F&O + INDEX OPTIONS SCANNER</p>
+<p>LOW RAM LIVE UPSTOX SCANNER</p>
 
 <div id="connection" class="yellow">
 
@@ -194,67 +260,92 @@ CONNECTING BACKEND...
 
 </header>
 
+<!-- =================================== -->
+<!-- PART 2 - DASHBOARD DISPLAY -->
+<!-- =================================== -->
+
 <div class="container">
 
 <div class="grid">
 
 <div class="card">
-
 <h3>SERVER HEALTH</h3>
-
 <div class="number yellow" id="health">
-
 CHECKING
-
 </div>
-
 </div>
 
 <div class="card">
-
 <h3>MARKET STATUS</h3>
-
 <div class="number yellow" id="market">
-
 CHECKING
-
 </div>
-
 </div>
 
 <div class="card">
-
 <h3>NSE F&O STOCKS</h3>
-
 <div class="number green" id="stocks">0</div>
-
 </div>
 
 <div class="card">
-
 <h3>INDEXES</h3>
-
-<div class="number yellow" id="indexes">0</div>
-
+<div class="number green" id="indexes">0</div>
 </div>
 
 <div class="card">
-
-<h3>OPTIONS CONTRACTS</h3>
-
+<h3>OPTION CONTRACTS</h3>
 <div class="number" id="options">0</div>
+</div>
 
+<div class="card">
+<h3>TOTAL SIGNALS</h3>
+<div class="number green" id="totalSignals">0</div>
+</div>
+
+<div class="card">
+<h3>LIVE BUY SIGNALS</h3>
+<div class="number green" id="buyCount">0</div>
+</div>
+
+<div class="card">
+<h3>LIVE SELL SIGNALS</h3>
+<div class="number red" id="sellCount">0</div>
 </div>
 
 <div class="card">
 
-<h3>TOTAL SIGNALS</h3>
+<h3>RAM USAGE</h3>
 
-<div class="number green" id="totalSignals">0</div>
+<div class="number green" id="ram">
+N/A
+</div>
 
+<div class="progress">
+<div id="ramBar"></div>
 </div>
 
 </div>
+
+<div class="card">
+<h3>HEAP MEMORY</h3>
+<div class="number green" id="heap">N/A</div>
+</div>
+
+<div class="card">
+<h3>STOCK SCANNED</h3>
+<div class="number green" id="stockScanned">0</div>
+</div>
+
+<div class="card">
+<h3>SCANNER ERRORS</h3>
+<div class="number" id="errorCount">0</div>
+</div>
+
+</div>
+
+<!-- =================================== -->
+<!-- INDEX MARKET -->
+<!-- =================================== -->
 
 <h3 class="section">INDEX MARKET</h3>
 
@@ -262,25 +353,29 @@ CHECKING
 
 <div class="index">
 <strong>NIFTY 50</strong>
-<div class="status yellow">Checking...</div>
+<p class="yellow">Checking...</p>
 </div>
 
 <div class="index">
 <strong>BANKNIFTY</strong>
-<div class="status yellow">Checking...</div>
+<p class="yellow">Checking...</p>
 </div>
 
 <div class="index">
 <strong>FINNIFTY</strong>
-<div class="status yellow">Checking...</div>
+<p class="yellow">Checking...</p>
 </div>
 
 <div class="index">
 <strong>SENSEX</strong>
-<div class="status yellow">Checking...</div>
+<p class="yellow">Checking...</p>
 </div>
 
 </div>
+
+<!-- =================================== -->
+<!-- SCANNER CONTROL -->
+<!-- =================================== -->
 
 <h3 class="section">SCANNER CONTROL</h3>
 
@@ -288,13 +383,19 @@ CHECKING
 
 <div id="scanStatus" class="yellow">
 
-Scanner Ready
+CHECKING SCANNER
 
 </div>
 
-<p id="lastScan" style="font-size:12px">
+<p id="lastScan" class="muted">
 
 Last Scan: Waiting
+
+</p>
+
+<p id="lastIndexScan" class="muted">
+
+Index Scan: Waiting
 
 </p>
 
@@ -304,14 +405,16 @@ AUTO SCANNER: CHECKING
 
 </p>
 
-<button class="scan" id="scanButton"
+<button class="scan"
+id="scanButton"
 onclick="runScan('ALL')">
 
 START SCAN
 
 </button>
 
-<button class="scan" id="indexButton"
+<button class="scan"
+id="indexButton"
 onclick="runScan('INDEX')">
 
 INDEX SCAN
@@ -325,15 +428,26 @@ REFRESH
 
 </button>
 
-<p style="font-size:12px;color:#9aabc3">
+<details>
 
-Index: 5 Minute EMA 9/15 Cross<br>
+<summary>SCANNER SETTINGS</summary>
 
-Stock: Live Daily EMA 9/15 Cross<br>
+<p class="muted"
+style="font-size:13px;line-height:1.9">
 
-Confirmation: 5 Minute Closed Candle<br>
+Index First Priority<br>
 
-OI Increase + Change in OI<br>
+Index: 5 Minute EMA 9/15<br>
+
+Index Recent Cross: 3 Candles<br>
+
+Stock: Daily EMA 9/15<br>
+
+Completed Candle Confirmation<br>
+
+OI Increase Required<br>
+
+Positive Change OI Required<br>
 
 Volume Increase: 1.5x<br>
 
@@ -345,39 +459,127 @@ Market UP: PE SELL<br>
 
 Market DOWN: CE SELL<br>
 
-Stock: CE BUY / PE BUY<br>
+Stock UP: CE BUY<br>
+
+Stock DOWN: PE BUY<br>
+
+Index OTM Strike Only<br>
 
 Index Delta: 0.30 - 0.40<br>
 
+Stock Delta: 0.50 - 0.80<br>
+
 Maximum Spread: 2%<br>
 
-RSI: Disabled | VWAP: Disabled<br>
+RSI: Disabled<br>
+
+VWAP: Disabled<br>
 
 Risk Filter: Disabled<br>
 
-Risk Per Lot: Display Enabled<br>
+Risk Per Lot: Enabled<br>
 
-Auto Order: Disabled
+Stop Loss: 20%<br>
+
+Target 1: 30%<br>
+
+Target 2: 50%<br>
+
+Auto Order: Disabled<br>
+
+Manual Trade Only
 
 </p>
 
+</details>
+
 </div>
 
-<h3 class="section">VERY STRONG BUY</h3>
+<!-- =================================== -->
+<!-- LIVE BUY SIGNALS -->
+<!-- =================================== -->
+
+<h3 class="section">
+
+LIVE VERY STRONG BUY
+
+</h3>
 
 <div id="buySignals">
 
-No BUY signals
+No live BUY signals
 
 </div>
 
-<h3 class="section">VERY STRONG SELL</h3>
+<!-- =================================== -->
+<!-- LIVE SELL SIGNALS -->
+<!-- =================================== -->
+
+<h3 class="section">
+
+LIVE VERY STRONG SELL
+
+</h3>
 
 <div id="sellSignals">
 
-No SELL signals
+No live SELL signals
 
 </div>
+
+<!-- =================================== -->
+<!-- SIGNAL HISTORY -->
+<!-- =================================== -->
+
+<h3 class="section">SIGNAL HISTORY</h3>
+
+<div class="card">
+
+<p class="muted">
+
+Historical signals are not live entry
+recommendations.
+
+</p>
+
+<button class="refresh"
+onclick="changeHistory('ALL')">
+
+ALL
+
+</button>
+
+<button class="refresh"
+onclick="changeHistory('BUY')">
+
+BUY
+
+</button>
+
+<button class="refresh"
+onclick="changeHistory('SELL')">
+
+SELL
+
+</button>
+
+<div id="historyCount" class="yellow">
+
+History: 0
+
+</div>
+
+</div>
+
+<div id="historySignals">
+
+No signal history
+
+</div>
+
+<!-- =================================== -->
+<!-- BACKEND ERRORS -->
+<!-- =================================== -->
 
 <h3 class="section">BACKEND ERRORS</h3>
 
@@ -389,11 +591,17 @@ No errors
 
 </div>
 
+<!-- =================================== -->
+<!-- FOOTER -->
+<!-- =================================== -->
+
 <footer>
 
-SMART TRADE INDIA V12 PRO<br>
+SMART TRADE INDIA V13 PRO<br>
 
-LIVE UPSTOX SCANNER<br>
+LOW RAM LIVE UPSTOX SCANNER<br>
+
+INDEX FIRST PRIORITY<br>
 
 5 MIN CLOSED CANDLE CONFIRMATION<br>
 
@@ -403,16 +611,26 @@ MANUAL TRADE ONLY
 
 <script>
 
-// ---------- BACKEND URL ----------
+// ========================================
+// PART 3 - BACKEND CONNECTION
+// ========================================
 
 const API =
  "https://smart-trade-backend-ig6l.onrender.com";
+
+const REFRESH_MS = 30000;
 
 let dashboardLoading = false;
 
 let manualScanRunning = false;
 
-// ---------- HELPERS ----------
+let historyData = [];
+
+let historyFilter = "ALL";
+
+// ========================================
+// HELPER FUNCTIONS
+// ========================================
 
 const el = id =>
  document.getElementById(id);
@@ -420,35 +638,62 @@ const el = id =>
 function escapeHTML(value){
 
  return String(value ?? "").replace(
+
   /[&<>"']/g,
+
   c => ({
 
    "&":"&amp;",
+
    "<":"&lt;",
+
    ">":"&gt;",
+
    '"':"&quot;",
+
    "'":"&#39;"
 
   })[c]
+
  );
 
 }
 
 function num(value){
 
- return value != null &&
-  value !== "" &&
-  Number.isFinite(Number(value))
+ if(
 
-  ? Number(value).toFixed(2)
+  value == null ||
 
-  : "N/A";
+  value === "" ||
+
+  !Number.isFinite(Number(value))
+
+ ){
+
+  return "N/A";
+
+ }
+
+ return Number(value).toLocaleString(
+
+  "en-IN",
+
+  {
+
+   minimumFractionDigits:2,
+
+   maximumFractionDigits:2
+
+  }
+
+ );
 
 }
 
 function formatTime(value){
 
- if(!value) return "Not scanned";
+ if(!value) return "Waiting";
 
  const date = new Date(value);
 
@@ -468,75 +713,223 @@ function formatTime(value){
 
 }
 
-// ---------- PUBLIC API ----------
+function setText(id,value,className){
 
-async function getAPI(path, timeout = 30000){
+ const node = el(id);
 
- const response = await fetch(API + path,{
+ if(!node) return;
 
-  method:"GET",
+ node.textContent = value;
 
-  headers:{
+ if(className){
 
-   "Accept":"application/json"
-
-  },
-
-  cache:"no-store",
-
-  signal:AbortSignal.timeout(timeout)
-
- });
-
- if(response.status === 401){
-
-  throw new Error(
-
-   "Backend API security is still enabled"
-
-  );
+  node.className = className;
 
  }
-
- if(!response.ok){
-
-  throw new Error(
-
-   "HTTP " + response.status + " " + path
-
-  );
-
- }
-
- return response.json();
 
 }
 
-// ---------- INDEX NAME ----------
+// ========================================
+// BACKEND API CONNECTION
+// ========================================
 
-function normalizeIndexName(value){
+async function getAPI(path,timeout=65000){
+
+ const controller = new AbortController();
+
+ const timer = setTimeout(
+
+  () => controller.abort(),
+
+  timeout
+
+ );
+
+ try{
+
+  const response = await fetch(
+
+   API + path,
+
+   {
+
+    method:"GET",
+
+    headers:{
+
+     "Accept":"application/json"
+
+    },
+
+    cache:"no-store",
+
+    signal:controller.signal
+
+   }
+
+  );
+
+  if(response.status === 401){
+
+   throw new Error(
+
+    "HTTP 401: API SECURITY ENABLED"
+
+   );
+
+  }
+
+  if(response.status === 403){
+
+   throw new Error(
+
+    "HTTP 403: ACCESS DENIED"
+
+   );
+
+  }
+
+  if(response.status === 429){
+
+   throw new Error(
+
+    "HTTP 429: RATE LIMIT"
+
+   );
+
+  }
+
+  if(!response.ok){
+
+   throw new Error(
+
+    "HTTP " + response.status + " " + path
+
+   );
+
+  }
+
+  return await response.json();
+
+ }catch(error){
+
+  if(error.name === "AbortError"){
+
+   throw new Error(
+
+    "BACKEND TIMEOUT: " + path
+
+   );
+
+  }
+
+  throw error;
+
+ }finally{
+
+  clearTimeout(timer);
+
+ }
+
+}
+
+// ========================================
+// OPTIONAL API PROTECTION
+// ========================================
+
+async function optionalAPI(path){
+
+ try{
+
+  return await getAPI(path);
+
+ }catch(error){
+
+  return {
+
+   unavailable:true,
+
+   error:error.message
+
+  };
+
+ }
+
+}
+
+// ========================================
+// NORMALIZE SIGNAL DATA
+// ========================================
+
+function getSignals(data){
+
+ if(Array.isArray(data)){
+
+  return data;
+
+ }
+
+ if(Array.isArray(data?.signals)){
+
+  return data.signals;
+
+ }
+
+ if(Array.isArray(data?.data)){
+
+  return data.data;
+
+ }
+
+ return [];
+
+}
+
+function normalizeName(value){
 
  return String(value || "")
 
-  .toUpperCase()
+ .toUpperCase()
 
-  .replace(/[^A-Z0-9]/g,"");
+ .replace(/[^A-Z0-9]/g,"");
 
 }
 
-// ---------- INDEX DISPLAY ----------
+// ========================================
+// SIGNAL FRESHNESS PROTECTION
+// ========================================
 
-function renderIndexes(instruments,priceData){
+function isFresh(x){
 
- const indexes = Array.isArray(instruments.indexes)
+ const time = new Date(
 
-  ? instruments.indexes : [];
+  x.candleTime
 
- const prices = Array.isArray(priceData.indexes)
+ ).getTime();
 
-  ? priceData.indexes : [];
+ const age = Date.now() -
 
- const indexNames = [
+  (time + 300000);
+
+ return (
+
+  Number.isFinite(age) &&
+
+  age >= 0 &&
+
+  age < 300000
+
+ );
+
+}
+
+// ========================================
+// FOUR INDEXES DISPLAY
+// ========================================
+
+function renderIndexes(status,priceData){
+
+ const names = [
 
   {
 
@@ -588,47 +981,67 @@ function renderIndexes(instruments,priceData){
 
  ];
 
- el("indexes").textContent = indexes.length;
+ const loaded = Array.isArray(status.indexes)
 
- el("indexList").innerHTML = indexNames.map(item => {
+  ? status.indexes : [];
 
-  const found = indexes.find(x => {
+ const prices = Array.isArray(priceData?.indexes)
 
-   const name = normalizeIndexName(
+  ? priceData.indexes : [];
 
-    x.trading_symbol ||
+ const indexCount = Array.isArray(status.indexes)
 
-    x.symbol ||
+  ? status.indexes.length
 
-    x.name
+  : status.indexes ?? "N/A";
 
-   );
+ setText("indexes",indexCount);
 
-   return item.aliases.includes(name) ||
+ el("indexList").innerHTML = names.map(item => {
 
-    (x.instrument_key || x.key) === item.key;
+  const found = loaded.some(x => {
+
+   const name = typeof x === "string"
+
+    ? x
+
+    : x?.symbol ||
+
+      x?.name ||
+
+      x?.trading_symbol;
+
+   return item.aliases.includes(
+
+    normalizeName(name)
+
+   ) ||
+
+   x?.instrument_key === item.key ||
+
+   x?.instrumentKey === item.key ||
+
+   x?.key === item.key;
 
   });
 
-  const key = found
-
-   ? (found.instrument_key || found.key)
-
-   : item.key;
-
   const spot = prices.find(q =>
 
-   q.instrumentKey === key ||
+   q.instrumentKey === item.key ||
+
+   q.instrument_key === item.key ||
 
    item.aliases.includes(
 
-    normalizeIndexName(q.symbol)
+    normalizeName(q.symbol)
 
    )
 
   );
 
-  const price = spot?.price ?? spot?.lastPrice;
+  const price =
+
+   spot?.price ?? spot?.lastPrice;
 
   const validPrice =
 
@@ -638,36 +1051,49 @@ function renderIndexes(instruments,priceData){
 
    Number(price) > 0;
 
+  const label = found
+
+   ? "INDEX LOADED"
+
+   : Array.isArray(status.indexes)
+
+    ? "NOT CONFIRMED"
+
+    : "STATUS UNAVAILABLE";
+
   return `
 
    <div class="index">
 
     <strong>${item.label}</strong>
 
-    <div class="status ${found ? "green":"red"}">
+    <p class="${found ? "green":"yellow"}">
 
-     ${found ? "INDEX LOADED":"NOT LOADED"}
+     ${label}
+
+    </p>
+
+    <div class="number green">
+
+     ${validPrice ? num(price) : "N/A"}
 
     </div>
 
-    <small>${escapeHTML(key)}</small>
-
-    <div class="number green"
-         style="margin-top:10px">
+    <small>
 
      ${validPrice
 
-      ? Number(price).toLocaleString("en-IN",{
+      ? "Reported Index Price"
 
-         minimumFractionDigits:2,
+      : "Live Price Unavailable"}
 
-         maximumFractionDigits:2
+    </small>
 
-        })
+    <small>
 
-      : "Price unavailable"}
+     ${escapeHTML(item.key)}
 
-    </div>
+    </small>
 
     <small>
 
@@ -675,7 +1101,7 @@ function renderIndexes(instruments,priceData){
 
       ? "Updated: " +
 
-        escapeHTML(formatTime(spot.updatedAt))
+       escapeHTML(formatTime(spot.updatedAt))
 
       : ""}
 
@@ -699,63 +1125,184 @@ function renderIndexes(instruments,priceData){
 
 }
 
-// ---------- SIGNAL DISPLAY ----------
+// ========================================
+// RAM AND HEAP MEMORY DISPLAY
+// ========================================
 
-function renderSignals(signals){
+function renderRAM(status,ramData){
 
- signals = Array.isArray(signals)
+ const ram = status.ram ||
 
-  ? signals : [];
+  ramData?.memory || {};
 
- const buys = signals.filter(x =>
+ const rss = Number(ram.rss);
 
-  x.signal === "VERY_STRONG_BUY"
+ const heap = Number(ram.heapUsed);
+
+ if(
+
+  ram.rss != null &&
+
+  Number.isFinite(rss)
+
+ ){
+
+  setText(
+
+   "ram",
+
+   rss + " MB",
+
+   rss >= 420
+
+    ? "number red"
+
+    : rss >= 350
+
+     ? "number yellow"
+
+     : "number green"
+
+  );
+
+  const percent = Math.min(
+
+   100,
+
+   Math.max(0,rss / 512 * 100)
+
+  );
+
+  el("ramBar").style.width =
+
+   percent + "%";
+
+  el("ramBar").style.background =
+
+   rss >= 420
+
+    ? "#ff5268"
+
+    : rss >= 350
+
+     ? "#ffc857"
+
+     : "#00d99a";
+
+ }else{
+
+  setText("ram","N/A");
+
+  el("ramBar").style.width = "0%";
+
+ }
+
+ setText(
+
+  "heap",
+
+  ram.heapUsed != null &&
+
+  Number.isFinite(heap)
+
+   ? heap + " MB"
+
+   : "N/A"
 
  );
-
- const sells = signals.filter(x =>
-
-  x.signal === "VERY_STRONG_SELL"
-
- );
-
- el("totalSignals").textContent = signals.length;
-
- el("buySignals").innerHTML = buys.length
-
-  ? buys.map(x => signalCard(x,false)).join("")
-
-  : "No VERY STRONG BUY signals";
-
- el("sellSignals").innerHTML = sells.length
-
-  ? sells.map(x => signalCard(x,true)).join("")
-
-  : "No VERY STRONG SELL signals";
 
 }
 
-// ---------- SIGNAL CARD ----------
+// ========================================
+// PART 4 - SIGNAL CARD DISPLAY
+// ========================================
 
-function signalCard(x,isSell){
+function signalCard(x,history=false){
 
- const option = x.option || {};
+ const isSell =
+  x.signal === "VERY_STRONG_SELL";
 
- const risk = x.optionRisk || {};
+ const oldOption = x.option || {};
 
- const candleEnd =
+ const oldRisk = x.optionRisk || {};
 
-  new Date(x.candleTime).getTime() + 300000;
+ const option = {
 
- const age = Date.now() - candleEnd;
+  symbol:x.optionSymbol ?? oldOption.symbol,
 
- const fresh =
+  strike:x.strike ?? oldOption.strike,
 
-  Number.isFinite(age) &&
+  side:x.side ?? oldOption.side,
 
-  age >= 0 &&
+  expiry:x.expiry ?? oldOption.expiry,
 
-  age < 300000;
+  ltp:x.premium ?? oldOption.ltp,
+
+  bid:x.bid ?? oldOption.bid,
+
+  ask:x.ask ?? oldOption.ask,
+
+  delta:x.delta ?? oldOption.delta,
+
+  spread:x.spread ?? oldOption.spread,
+
+  oi:x.optionOI ?? oldOption.oi,
+
+  volume:x.optionVolume ?? oldOption.volume,
+
+  lotSize:x.lotSize ?? oldOption.lotSize
+
+ };
+
+ const risk = {
+
+  entry:x.optionEntry ?? oldRisk.optionEntry,
+
+  sl:x.optionSL ?? oldRisk.optionSL,
+
+  target1:x.optionTarget1 ?? oldRisk.optionTarget1,
+
+  target2:x.optionTarget2 ?? oldRisk.optionTarget2,
+
+  perLot:x.riskPerLot ?? oldRisk.riskPerLot,
+
+  maxRisk:x.maxRisk ?? oldRisk.maxRisk ?? 1200,
+
+  maxLots:x.maxLots ?? oldRisk.maxLots,
+
+  warning:x.riskWarning ?? oldRisk.riskWarning
+
+ };
+
+ // ======================================
+ // RISK WARNING
+ // ======================================
+
+ const riskWarning =
+
+  risk.warning === true ||
+
+  (
+
+   risk.perLot != null &&
+
+   Number(risk.perLot) > Number(risk.maxRisk)
+
+  );
+
+ const fresh = !history && isFresh(x);
+
+ const alertTime =
+
+  x.signalTime ||
+
+  x.alert?.alertTime ||
+
+  x.alertTime;
+
+ // ======================================
+ // SIGNAL CARD HTML
+ // ======================================
 
  return `
 
@@ -763,161 +1310,225 @@ function signalCard(x,isSell){
 
   <strong>${escapeHTML(x.symbol)}</strong>
 
-  <span class="${isSell ? "red":"green"}">
+  <p class="${isSell ? "red":"green"}">
 
    ${escapeHTML(x.signal)}
 
-  </span>
+  </p>
 
-  <p class="${fresh ? "green":"yellow"}">
+  <div class="tag ${fresh ? "green":"yellow"}">
 
    ${fresh
 
     ? "RECENT SIGNAL"
 
-    : "HISTORICAL SIGNAL - NOT LIVE ENTRY"}
+    : "HISTORY - NOT LIVE ENTRY"}
 
-  </p>
+  </div>
 
   <p>Market: ${escapeHTML(x.marketType)}</p>
 
-  <p>Action:
+  <p class="yellow">
 
-   <strong class="yellow">
-
-    ${escapeHTML(x.action || "N/A")}
-
-   </strong>
+   <strong>${escapeHTML(x.action || "N/A")}</strong>
 
   </p>
 
-  <p>EMA Cross: ${escapeHTML(x.cross)}</p>
-
-  <p>Timeframe: ${escapeHTML(x.timeframe)}</p>
-
-  <p>Confirmation:
-
-   ${escapeHTML(x.confirmation)}
-
-  </p>
-
-  <p>EMA 9: ${num(x.ema9)}</p>
-
-  <p>EMA 15: ${num(x.ema15)}</p>
-
-  <p>Underlying Entry: ${num(x.entry)}</p>
-
-  <p>Underlying SL: ${num(x.stopLoss)}</p>
-
-  <p>Underlying Target 1: ${num(x.target1)}</p>
-
-  <p>Underlying Target 2: ${num(x.target2)}</p>
-
-  <hr>
-
-  <p>Option:
+  <p>
 
    ${escapeHTML(option.symbol || "N/A")}
 
   </p>
 
-  <p>Strike: ${num(option.strike)}</p>
+  <p>
 
-  <p>Option Side:
+   Strike: ${num(option.strike)}
 
-   ${escapeHTML(option.side || "N/A")}
-
-  </p>
-
-  <p>Expiry:
-
-   ${escapeHTML(option.expiry || "N/A")}
+   ${escapeHTML(option.side || "")}
 
   </p>
 
-  <p>Option Premium: ₹${num(option.ltp)}</p>
+  <p>
 
-  <p>Option Entry: ₹${num(risk.optionEntry)}</p>
-
-  <p class="red">
-
-   Option SL: ₹${num(risk.optionSL)}
+   Expiry: ${escapeHTML(option.expiry || "N/A")}
 
   </p>
 
   <p class="green">
 
-   Option Target 1: ₹${num(risk.optionTarget1)}
+   Confirmation:
+
+   ${escapeHTML(x.confirmation || "N/A")}
 
   </p>
 
-  <p class="green">
+  <div class="trade-grid">
 
-   Option Target 2: ₹${num(risk.optionTarget2)}
+   <div class="trade-box">
+
+    <small>OPTION ENTRY</small>
+
+    <b>₹${num(risk.entry)}</b>
+
+   </div>
+
+   <div class="trade-box">
+
+    <small>STOP LOSS</small>
+
+    <b class="red">₹${num(risk.sl)}</b>
+
+   </div>
+
+   <div class="trade-box">
+
+    <small>TARGET 1</small>
+
+    <b class="green">₹${num(risk.target1)}</b>
+
+   </div>
+
+   <div class="trade-box">
+
+    <small>TARGET 2</small>
+
+    <b class="green">₹${num(risk.target2)}</b>
+
+   </div>
+
+  </div>
+
+  <p>
+
+   Signal Premium: ₹${num(option.ltp)}
 
   </p>
 
-  <p>Delta: ${num(option.delta)}</p>
+  <p>
 
-  <p>Bid: ${num(option.bid)}</p>
+   Lot Size: ${num(option.lotSize)}
 
-  <p>Ask: ${num(option.ask)}</p>
+  </p>
 
-  <p>Spread: ${num(option.spread)}%</p>
-
-  <p>Option OI: ${num(option.oi)}</p>
-
-  <p>Option Volume: ${num(option.volume)}</p>
-
-  <hr>
-
-  <p>Volume Ratio: ${num(x.volumeRatio)}x</p>
-
-  <p>Volume: ${num(x.volume)}</p>
-
-  <p>Previous Volume: ${num(x.previousVolume)}</p>
-
-  <p>Volume Change: ${num(x.volumeChange)}</p>
-
-  <p>Volume Change %: ${num(x.volumeChangePct)}%</p>
-
-  <p>OI: ${num(x.oi)}</p>
-
-  <p>Previous OI: ${num(x.previousOI)}</p>
-
-  <p>OI Change: ${num(x.oiChange)}%</p>
-
-  <p>Change in OI: ${num(x.oiChangeValue)}</p>
-
-  <p>Price Change: ${num(x.priceChange)}</p>
-
-  <p>Price Change %: ${num(x.priceChangePct)}%</p>
-
-  <hr>
-
-  <p>Lot Size: ${num(option.lotSize)}</p>
-
-  <p class="yellow">
+  <p class="${riskWarning ? "red":"yellow"}">
 
    Estimated SL Risk Per Lot:
 
-   ₹${num(risk.riskPerLot)}
+   ₹${num(risk.perLot)}
 
   </p>
 
-  <p>Risk Filter: DISABLED</p>
+  <p>
 
-  <p>Signal Candle Time:
+   Risk Limit: ₹${num(risk.maxRisk)}
+
+  </p>
+
+  <p>
+
+   Maximum Lots: ${num(risk.maxLots)}
+
+  </p>
+
+  ${riskWarning ? `
+
+   <div class="warning">
+
+    RISK LIMIT EXCEEDED.<br>
+
+    Trade exceeds planned risk budget.
+
+   </div>
+
+  ` : ""}
+
+  <p>
+
+   Signal Time:
+
+   ${escapeHTML(formatTime(alertTime))}
+
+  </p>
+
+  <p>
+
+   Candle Time:
 
    ${escapeHTML(formatTime(x.candleTime))}
 
   </p>
 
-  <p>Alert Time:
+  <details>
 
-   ${escapeHTML(formatTime(x.alert?.alertTime))}
+   <summary>FULL TECHNICAL DETAILS</summary>
 
-  </p>
+   <p>Timeframe: ${escapeHTML(x.timeframe)}</p>
+
+   <p>EMA Cross: ${escapeHTML(x.cross)}</p>
+
+   <p>EMA 9: ${num(x.ema9)}</p>
+
+   <p>EMA 15: ${num(x.ema15)}</p>
+
+   <p>Underlying Entry: ${num(x.entry)}</p>
+
+   <p>Underlying SL: ${num(x.stopLoss)}</p>
+
+   <p>Underlying Target 1: ${num(x.target1)}</p>
+
+   <p>Underlying Target 2: ${num(x.target2)}</p>
+
+   <hr>
+
+   <p>Delta: ${num(option.delta)}</p>
+
+   <p>Bid: ${num(option.bid)}</p>
+
+   <p>Ask: ${num(option.ask)}</p>
+
+   <p>Spread: ${num(option.spread)}%</p>
+
+   <p>Option OI: ${num(option.oi)}</p>
+
+   <p>Option Volume: ${num(option.volume)}</p>
+
+   <hr>
+
+   <p>Volume: ${num(x.volume)}</p>
+
+   <p>Previous Volume: ${num(x.previousVolume)}</p>
+
+   <p>Volume Ratio: ${num(x.volumeRatio)}x</p>
+
+   <p>Volume Change: ${num(x.volumeChange)}</p>
+
+   <p>Volume Change %: ${num(x.volumeChangePct)}%</p>
+
+   <p>Futures OI: ${num(x.oi)}</p>
+
+   <p>Previous OI: ${num(x.previousOI)}</p>
+
+   <p>Change in OI: ${num(x.oiChangeValue)}</p>
+
+   <p>OI Change: ${num(x.oiChange)}%</p>
+
+   <p>Price Change: ${num(x.priceChange)}</p>
+
+   <p>Price Change %: ${num(x.priceChangePct)}%</p>
+
+   <p>
+
+    Data Source:
+
+    ${escapeHTML(x.dataSource || "N/A")}
+
+   </p>
+
+   <p>Auto Order: DISABLED</p>
+
+   <p>Manual Trade Only</p>
+
+  </details>
 
  </div>
 
@@ -925,7 +1536,115 @@ function signalCard(x,isSell){
 
 }
 
-// ---------- LOAD DASHBOARD ----------
+// ========================================
+// LIVE BUY / SELL SIGNALS
+// ========================================
+
+function renderSignals(signals){
+
+ signals = Array.isArray(signals)
+
+  ? signals : [];
+
+ const freshSignals =
+
+  signals.filter(isFresh);
+
+ const buys = freshSignals.filter(x =>
+
+  x.signal === "VERY_STRONG_BUY"
+
+ );
+
+ const sells = freshSignals.filter(x =>
+
+  x.signal === "VERY_STRONG_SELL"
+
+ );
+
+ setText("buyCount",buys.length);
+
+ setText("sellCount",sells.length);
+
+ el("buySignals").innerHTML = buys.length
+
+  ? buys.map(x => signalCard(x)).join("")
+
+  : "No live BUY signals";
+
+ el("sellSignals").innerHTML = sells.length
+
+  ? sells.map(x => signalCard(x)).join("")
+
+  : "No live SELL signals";
+
+}
+
+// ========================================
+// SIGNAL HISTORY FILTER
+// ========================================
+
+function changeHistory(mode){
+
+ historyFilter = mode;
+
+ renderHistory();
+
+}
+
+// ========================================
+// SIGNAL HISTORY DISPLAY
+// ========================================
+
+function renderHistory(){
+
+ let signals = [...historyData];
+
+ if(historyFilter === "BUY"){
+
+  signals = signals.filter(x =>
+
+   x.signal === "VERY_STRONG_BUY"
+
+  );
+
+ }
+
+ if(historyFilter === "SELL"){
+
+  signals = signals.filter(x =>
+
+   x.signal === "VERY_STRONG_SELL"
+
+  );
+
+ }
+
+ setText(
+
+  "historyCount",
+
+  "History: " + signals.length
+
+ );
+
+ el("historySignals").innerHTML =
+
+  signals.length
+
+   ? signals.slice(0,200)
+
+     .map(x => signalCard(x,true))
+
+     .join("")
+
+   : "No signal history";
+
+}
+
+// ========================================
+// PART 5 - FINAL DASHBOARD CONNECTION
+// ========================================
 
 async function loadDashboard(){
 
@@ -943,111 +1662,374 @@ async function loadDashboard(){
 
   ]);
 
-  el("health").textContent =
+  const online = health.status === "OK";
 
-   health.status === "OK" ? "ONLINE":"ERROR";
+  // ======================================
+  // SERVER HEALTH
+  // ======================================
 
-  el("health").className =
+  setText(
 
-   health.status === "OK"
+   "health",
+
+   online ? "ONLINE":"CHECK",
+
+   online
 
     ? "number green"
 
-    : "number red";
+    : "number yellow"
 
-  el("market").textContent =
+  );
 
-   status.marketOpen ? "OPEN":"CLOSED";
+  setText(
 
-  el("market").className =
+   "connection",
+
+   "BACKEND CONNECTED",
+
+   "green"
+
+  );
+
+  // ======================================
+  // MARKET STATUS
+  // ======================================
+
+  setText(
+
+   "market",
+
+   status.marketOpen === true
+
+    ? "OPEN"
+
+    : status.marketOpen === false
+
+     ? "CLOSED"
+
+     : "UNKNOWN",
 
    status.marketOpen
 
     ? "number green"
 
-    : "number yellow";
+    : "number yellow"
 
-  el("stocks").textContent = status.stocks ?? 0;
+  );
 
-  el("indexes").textContent = status.indexes ?? 0;
+  // ======================================
+  // STOCKS AND OPTIONS
+  // ======================================
 
-  el("options").textContent = status.options ?? 0;
+  setText(
 
-  el("totalSignals").textContent =
+   "stocks",
 
-   status.totalSignals ?? 0;
+   Array.isArray(status.stocks)
 
-  el("autoStatus").textContent =
+    ? status.stocks.length
 
-   status.autoScanner
+    : status.stocks ?? 0
 
-    ? "AUTO 5-MIN SCANNER: ON"
+  );
 
-    : "AUTO SCANNER: OFF";
+  setText(
 
-  el("autoStatus").className =
+   "options",
 
-   status.autoScanner ? "green":"red";
+   status.options ?? 0
+
+  );
+
+  setText(
+
+   "totalSignals",
+
+   status.totalSignals ?? 0
+
+  );
+
+  setText(
+
+   "stockScanned",
+
+   status.stockScanned ?? "N/A"
+
+  );
+
+  setText(
+
+   "errorCount",
+
+   typeof status.errors === "number"
+
+    ? status.errors
+
+    : Array.isArray(status.errors)
+
+     ? status.errors.length
+
+     : "N/A"
+
+  );
+
+  // ======================================
+  // AUTOMATIC SCANNER STATUS
+  // ======================================
+
+  const auto =
+
+   status.autoScanner ?? status.ready;
+
+  setText(
+
+   "autoStatus",
+
+   auto === true
+
+    ? "AUTO SCANNER ENABLED"
+
+    : auto === false
+
+     ? "AUTO SCANNER OFF"
+
+     : "SCANNER STATUS UNKNOWN",
+
+   auto === true
+
+    ? "green"
+
+    : "yellow"
+
+  );
+
+  // ======================================
+  // SCANNER RUNNING STATUS
+  // ======================================
 
   if(!manualScanRunning){
 
-   el("scanStatus").textContent =
+   setText(
 
-    status.running
+    "scanStatus",
 
-     ? "SCANNER RUNNING"
+    status.indexScanRunning
 
-     : "SCANNER READY";
+     ? "INDEX SCANNING..."
+
+     : status.stockScanRunning
+
+      ? "STOCK SCANNING..."
+
+      : status.running
+
+       ? "SCANNER RUNNING"
+
+       : status.ready === false
+
+        ? "INITIALIZING"
+
+        : "SCANNER READY",
+
+    "yellow"
+
+   );
 
   }
 
-  el("lastScan").textContent =
+  setText(
 
-   "Last Scan: " + formatTime(status.lastScan);
+   "lastScan",
+
+   "Last Scan: " +
+
+   formatTime(status.lastScan)
+
+  );
+
+  setText(
+
+   "lastIndexScan",
+
+   "Index Scan: " +
+
+   formatTime(status.lastIndexScan)
+
+  );
+
+  // ======================================
+  // RAM AND INDEX DISPLAY
+  // ======================================
+
+  renderRAM(status,{});
+
+  renderIndexes(status,{});
+
+  // ======================================
+  // SAFE OPTIONAL API REQUESTS
+  // ======================================
 
   const [
 
-   instruments,
-
    signalData,
 
+   history,
+
    errorData,
+
+   ramData,
 
    priceData
 
   ] = await Promise.all([
 
-   getAPI("/api/market/instruments"),
+   optionalAPI("/api/signals"),
 
-   getAPI("/api/signals"),
+   optionalAPI("/api/history"),
 
-   getAPI("/api/errors"),
+   optionalAPI("/api/errors"),
 
-   getAPI("/api/index-prices").catch(error => ({
+   optionalAPI("/api/ram"),
 
-    indexes:[],
-
-    priceError:error.message
-
-   }))
+   optionalAPI("/api/index-prices")
 
   ]);
 
-  renderIndexes(instruments,priceData);
+  renderRAM(status,ramData);
 
-  renderSignals(signalData.signals || []);
+  renderIndexes(status,priceData);
 
-  const errors = Array.isArray(errorData.errors)
+  // ======================================
+  // LIVE SIGNAL DISPLAY
+  // ======================================
 
-   ? [...errorData.errors] : [];
+  if(!signalData.unavailable){
 
-  if(priceData.priceError){
+   renderSignals(
 
-   errors.unshift({
+    getSignals(signalData)
 
-    symbol:"INDEX PRICES",
+   );
 
-    message:priceData.priceError
+  }else{
+
+   setText("buyCount","N/A");
+
+   setText("sellCount","N/A");
+
+   setText(
+
+    "buySignals",
+
+    "Live BUY signal API unavailable"
+
+   );
+
+   setText(
+
+    "sellSignals",
+
+    "Live SELL signal API unavailable"
+
+   );
+
+  }
+
+  // ======================================
+  // SIGNAL HISTORY DISPLAY
+  // ======================================
+
+  if(!history.unavailable){
+
+   historyData = getSignals(history);
+
+   renderHistory();
+
+  }else{
+
+   historyData = [];
+
+   setText(
+
+    "historyCount",
+
+    "History unavailable"
+
+   );
+
+   setText(
+
+    "historySignals",
+
+    "History API unavailable"
+
+   );
+
+  }
+
+  // ======================================
+  // BACKEND ERROR DISPLAY
+  // ======================================
+
+  const errors =
+
+   Array.isArray(errorData.errors)
+
+    ? [...errorData.errors]
+
+    : [];
+
+  for(const [name,result] of [
+
+   ["LIVE SIGNALS",signalData],
+
+   ["HISTORY",history],
+
+   ["ERRORS",errorData],
+
+   ["RAM",ramData],
+
+   ["INDEX PRICES",priceData]
+
+  ]){
+
+   if(result.unavailable){
+
+    // Missing optional index-price API
+    // must not break the dashboard.
+
+    if(
+
+     name === "INDEX PRICES" &&
+
+     result.error?.includes("HTTP 404")
+
+    ){
+
+     continue;
+
+    }
+
+    errors.push({
+
+     symbol:name,
+
+     message:result.error
+
+    });
+
+   }
+
+  }
+
+  if(status.lastStartupError){
+
+   errors.push({
+
+    symbol:"STARTUP",
+
+    message:status.lastStartupError
 
    });
 
@@ -1057,33 +2039,117 @@ async function loadDashboard(){
 
    ? errors.map(e => `
 
-    <p class="error">
+    <p class="yellow">
 
-     ${escapeHTML(e.symbol)}:
+     ${escapeHTML(e.symbol || "SERVER")}:
 
-     ${escapeHTML(e.message)}
+     ${escapeHTML(e.message || e.error || "")}
 
     </p>
 
    `).join("")
 
-   : "No errors";
+   : "No errors reported";
 
-  el("connection").textContent =
+  // ======================================
+  // CONNECTION SUCCESS
+  // ======================================
 
-   "LIVE BACKEND CONNECTED";
+  setText(
 
-  el("connection").className = "green";
+   "connection",
+
+   "LIVE BACKEND CONNECTED",
+
+   "green"
+
+  );
 
  }catch(error){
 
-  el("connection").textContent =
+  // ======================================
+  // CONNECTION ERROR PROTECTION
+  // ======================================
 
-   "BACKEND CONNECTION ERROR";
+  setText(
 
-  el("connection").className = "red";
+   "connection",
 
-  el("errors").textContent = error.message;
+   "BACKEND CONNECTION ERROR",
+
+   "red"
+
+  );
+
+  setText(
+
+   "health",
+
+   "ERROR",
+
+   "number red"
+
+  );
+
+  setText(
+
+   "market",
+
+   "UNKNOWN",
+
+   "number yellow"
+
+  );
+
+  setText("buyCount","N/A");
+
+  setText("sellCount","N/A");
+
+  setText(
+
+   "buySignals",
+
+   "Live connection unavailable"
+
+  );
+
+  setText(
+
+   "sellSignals",
+
+   "Live connection unavailable"
+
+  );
+
+  setText(
+
+   "scanStatus",
+
+   "BACKEND UNAVAILABLE",
+
+   "red"
+
+  );
+
+  setText(
+
+   "autoStatus",
+
+   "SCANNER STATUS UNKNOWN",
+
+   "yellow"
+
+  );
+
+  setText(
+
+   "errors",
+
+   error.message ||
+
+   "Check backend URL, CORS or API security"
+
+  );
 
  }finally{
 
@@ -1093,9 +2159,11 @@ async function loadDashboard(){
 
 }
 
-// ---------- MANUAL SCANNER ----------
+// ========================================
+// MANUAL SCANNER
+// ========================================
 
-async function runScan(mode = "ALL"){
+async function runScan(mode="ALL"){
 
  if(manualScanRunning) return;
 
@@ -1105,39 +2173,61 @@ async function runScan(mode = "ALL"){
 
  el("indexButton").disabled = true;
 
- el("scanStatus").textContent =
+ setText(
 
-  "SCANNING... PLEASE WAIT";
+  "scanStatus",
+
+  "REQUESTING SCAN...",
+
+  "yellow"
+
+ );
 
  try{
 
   const result = await getAPI(
 
-   "/api/scan?mode=" + encodeURIComponent(mode),
+   "/api/scan?refresh=true&mode=" +
 
-   120000
+   encodeURIComponent(mode),
+
+   65000
 
   );
 
-  if(result.status === "SUCCESS"){
+  setText(
 
-   el("scanStatus").textContent =
+   "scanStatus",
 
-    "SCAN COMPLETED";
+   result.marketOpen === false
 
-  }else{
+    ? "MARKET CLOSED"
 
-   el("scanStatus").textContent =
+    : result.running
 
-    result.status || "SCAN FAILED";
+     ? "SCAN RUNNING"
 
-  }
+     : result.status === "SUCCESS"
+
+      ? "SCAN REQUEST SENT"
+
+      : result.status || "CHECK SCANNER",
+
+   "yellow"
+
+  );
 
  }catch(error){
 
-  el("scanStatus").textContent =
+  setText(
 
-   "SCAN REQUEST ERROR: " + error.message;
+   "scanStatus",
+
+   "SCAN ERROR: " + error.message,
+
+   "red"
+
+  );
 
  }finally{
 
@@ -1153,15 +2243,30 @@ async function runScan(mode = "ALL"){
 
 }
 
-// ---------- AUTO REFRESH ----------
+// ========================================
+// AUTOMATIC 30 SECOND REFRESH
+// ========================================
 
-setInterval(loadDashboard,30000);
+setInterval(
 
-// ---------- FIRST LOAD ----------
+ loadDashboard,
+
+ REFRESH_MS
+
+);
+
+// ========================================
+// FIRST DASHBOARD CONNECTION
+// ========================================
 
 loadDashboard();
+
+// ========================================
+// PART 5 COMPLETE
+// ========================================
 
 </script>
 
 </body>
+
 </html>
