@@ -1,7 +1,5 @@
-
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
 
 <meta charset="UTF-8">
@@ -9,564 +7,444 @@
 <meta name="viewport"
 content="width=device-width, initial-scale=1.0">
 
-<meta name="theme-color" content="#080f1c">
+<meta name="theme-color" content="#0b1220">
 
-<title>SMART TRADE INDIA V14 PRO</title>
-
-<link rel="manifest" href="/manifest.json">
+<title>SMART TRADE INDIA V15 PRO</title>
 
 <style>
 
-/* ========== PART 1 START ========== */
-
-:root {
-
-  --bg: #080f1c;
-  --card: #111e32;
-  --border: #263750;
-  --green: #00e5a0;
-  --red: #ff5252;
-  --yellow: #ffd54f;
-  --blue: #38bdf8;
-  --muted: #91a4be;
-  --white: #ffffff;
-
+*{
+  box-sizing:border-box;
 }
 
-* {
-
-  box-sizing: border-box;
-
+:root{
+  --bg:#0b1220;
+  --card:#172338;
+  --border:#293a55;
+  --green:#00d9a0;
+  --red:#ff526b;
+  --yellow:#ffd166;
+  --muted:#9aabc3;
+  --white:#ffffff;
 }
 
-body {
-
-  margin: 0;
-  background: var(--bg);
-  color: var(--white);
-  font-family: Arial, sans-serif;
-  font-variant-numeric: tabular-nums;
-
+body{
+  margin:0;
+  background:var(--bg);
+  color:var(--white);
+  font-family:Arial,sans-serif;
 }
 
-/* ---------- HEADER ---------- */
-
-header {
-
-  background: #101b2c;
-  text-align: center;
-  padding: 20px 12px;
-  border-bottom: 2px solid var(--border);
-
+header{
+  background:#151f32;
+  padding:24px 12px;
+  text-align:center;
+  border-bottom:2px solid var(--border);
 }
 
-header h1 {
-
-  margin: 0;
-  color: var(--green);
-  font-size: 24px;
-
+header h1{
+  margin:0;
+  color:var(--green);
+  font-size:26px;
+  line-height:1.3;
 }
 
-header p {
-
-  color: var(--muted);
-  font-size: 12px;
-  margin: 8px 0;
-
+header p{
+  color:var(--muted);
+  font-size:13px;
+  margin:14px 0;
 }
 
-/* ---------- MAIN CONTAINER ---------- */
-
-.container {
-
-  max-width: 1400px;
-  margin: auto;
-  padding: 12px;
-
+.connection{
+  font-size:16px;
+  font-weight:bold;
+  margin-top:15px;
 }
 
-/* ---------- COLORS ---------- */
-
-.green {
-
-  color: var(--green);
-
+.container{
+  padding:14px;
+  max-width:1100px;
+  margin:auto;
 }
 
-.red {
-
-  color: var(--red);
-
+.grid{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px;
 }
 
-.yellow {
-
-  color: var(--yellow);
-
+.card{
+  background:var(--card);
+  border:1px solid var(--border);
+  border-radius:13px;
+  padding:16px;
+  min-width:0;
 }
 
-.blue {
-
-  color: var(--blue);
-
+.card h3{
+  margin:0 0 12px;
+  color:var(--muted);
+  font-size:14px;
 }
 
-.muted {
-
-  color: var(--muted);
-
+.number{
+  font-size:25px;
+  font-weight:bold;
+  overflow-wrap:anywhere;
 }
 
-.small {
-
-  font-size: 12px;
-
+.section-title{
+  color:var(--green);
+  font-size:21px;
+  font-weight:bold;
+  margin:28px 0 16px;
 }
 
-/* ---------- STATUS BAR ---------- */
-
-.status-bar {
-
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 12px;
-  margin-bottom: 15px;
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  font-size: 12px;
-
+.green{
+  color:var(--green);
 }
 
-.status-dot {
-
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: currentColor;
-
+.red{
+  color:var(--red);
 }
 
-/* ---------- GRID DESIGN ---------- */
-
-.grid {
-
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-
+.yellow{
+  color:var(--yellow);
 }
 
-.index-grid {
-
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-
+.muted{
+  color:var(--muted);
 }
 
-.summary-grid {
-
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-
+.white{
+  color:var(--white);
 }
 
-/* ---------- DASHBOARD CARDS ---------- */
-
-.card {
-
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 14px;
-  min-width: 0;
-
+.index-card{
+  background:var(--card);
+  border:1px solid var(--border);
+  border-radius:13px;
+  padding:16px;
+  margin-bottom:12px;
 }
 
-.card h3 {
-
-  margin: 0 0 10px;
-  color: var(--muted);
-  font-size: 13px;
-
+.index-header{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
 }
 
-.number {
-
-  font-size: 26px;
-  font-weight: bold;
-  overflow-wrap: anywhere;
-
+.index-name{
+  font-size:20px;
+  font-weight:bold;
 }
 
-.section-title {
-
-  margin: 24px 0 12px;
-  font-size: 17px;
-  font-weight: bold;
-
+.index-price{
+  font-size:30px;
+  font-weight:bold;
+  margin-top:16px;
+  font-variant-numeric:tabular-nums;
 }
 
-/* ---------- LIVE INDEX CARDS ---------- */
-
-.index-card {
-
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 12px;
-  min-width: 0;
-
+.index-change{
+  font-size:16px;
+  font-weight:bold;
+  margin-top:8px;
 }
 
-.index-name {
-
-  font-size: 15px;
-  font-weight: bold;
-  color: var(--white);
-
+.index-key{
+  font-size:12px;
+  color:var(--muted);
+  overflow-wrap:anywhere;
+  margin-top:8px;
 }
 
-.index-price {
-
-  font-size: clamp(20px, 5vw, 32px);
-  font-weight: bold;
-  margin: 12px 0 5px;
-
+.live-badge{
+  background:#103d35;
+  color:var(--green);
+  padding:5px 9px;
+  border-radius:6px;
+  font-size:11px;
+  font-weight:bold;
 }
 
-.index-change {
-
-  font-size: 13px;
-  font-weight: bold;
-  overflow-wrap: anywhere;
-
+.stale-badge{
+  background:#493c20;
+  color:var(--yellow);
+  padding:5px 9px;
+  border-radius:6px;
+  font-size:11px;
+  font-weight:bold;
 }
 
-.index-details {
-
-  margin-top: 12px;
-  padding-top: 8px;
-  border-top: 1px solid var(--border);
-
+.updated{
+  font-size:11px;
+  color:var(--muted);
+  margin-top:10px;
 }
 
-.detail-row {
-
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  margin: 9px 0;
-
+.divider{
+  height:1px;
+  background:var(--border);
+  margin:14px 0;
 }
 
-.detail-row span {
-
-  color: var(--muted);
-
+.detail-grid{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px;
 }
 
-.detail-row strong {
-
-  text-align: right;
-  overflow-wrap: anywhere;
-
+.detail{
+  background:#101b2c;
+  border-radius:8px;
+  padding:10px;
+  min-width:0;
 }
 
-/* ---------- SIGNAL BADGES ---------- */
-
-.badge {
-
-  display: inline-block;
-  padding: 6px 9px;
-  border-radius: 6px;
-  font-size: 11px;
-  font-weight: bold;
-
+.detail-label{
+  color:var(--muted);
+  font-size:11px;
+  margin-bottom:6px;
 }
 
-.badge-buy {
-
-  background: #064e3b;
-  color: #6ee7b7;
-
+.detail-value{
+  font-size:15px;
+  font-weight:bold;
+  overflow-wrap:anywhere;
 }
 
-.badge-sell {
-
-  background: #7f1d1d;
-  color: #fca5a5;
-
+.confirmation{
+  margin-top:14px;
+  padding:12px;
+  background:#101b2c;
+  border-radius:8px;
 }
 
-.badge-wait {
-
-  background: #334155;
-  color: #e2e8f0;
-
+.condition-row{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:10px;
+  font-size:13px;
+  padding:7px 0;
+  border-bottom:1px solid var(--border);
 }
 
-/* ---------- SIGNAL CARD DESIGN ---------- */
-
-.signal-card {
-
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 14px;
-  margin-bottom: 12px;
-
+.condition-row:last-child{
+  border-bottom:none;
 }
 
-.signal-buy {
-
-  border-left: 4px solid var(--green);
-
+.progress-track{
+  height:8px;
+  background:#293a55;
+  border-radius:10px;
+  overflow:hidden;
+  margin-top:10px;
 }
 
-.signal-sell {
-
-  border-left: 4px solid var(--red);
-
+.progress-fill{
+  height:100%;
+  background:var(--green);
+  width:0;
+  border-radius:10px;
+  transition:width .2s;
 }
 
-.signal-title {
-
-  font-size: 18px;
-  font-weight: bold;
-  margin-bottom: 12px;
-
+.buttons{
+  display:flex;
+  flex-wrap:wrap;
+  gap:10px;
+  margin:18px 0;
 }
 
-.signal-grid {
-
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-
+button{
+  border:none;
+  border-radius:9px;
+  padding:14px 18px;
+  font-size:13px;
+  font-weight:bold;
+  cursor:pointer;
+  color:#fff;
 }
 
-.signal-field {
-
-  background: #0a1424;
-  padding: 10px;
-  border-radius: 8px;
-  font-size: 11px;
-  color: var(--muted);
-
+button:disabled{
+  opacity:.5;
+  cursor:not-allowed;
 }
 
-.signal-field strong {
-
-  display: block;
-  margin-top: 6px;
-  font-size: 17px;
-  overflow-wrap: anywhere;
-
+.btn-scan{
+  background:var(--green);
+  color:#071b18;
 }
 
-/* ---------- CONFIRMATION STATUS ---------- */
-
-.confirmation-row {
-
-  display: flex;
-  justify-content: space-between;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--border);
-  font-size: 12px;
-
+.btn-refresh{
+  background:#344861;
 }
 
-.condition-pass {
-
-  color: var(--green);
-
+.btn-logout{
+  background:var(--red);
 }
 
-.condition-fail {
-
-  color: var(--red);
-
+.btn-index{
+  background:#2166b5;
 }
 
-.condition-wait {
-
-  color: var(--yellow);
-
+.strategy{
+  color:var(--muted);
+  font-size:13px;
+  line-height:1.7;
+  margin-top:18px;
 }
 
-/* ---------- RAM MONITOR ---------- */
-
-.memory-bar {
-
-  width: 100%;
-  height: 10px;
-  background: #263750;
-  border-radius: 8px;
-  overflow: hidden;
-  margin: 12px 0;
-
+.signal-card{
+  background:var(--card);
+  border:1px solid var(--border);
+  border-left:4px solid var(--green);
+  border-radius:12px;
+  padding:16px;
+  margin-bottom:12px;
 }
 
-.memory-fill {
-
-  height: 100%;
-  width: 0%;
-  background: var(--green);
-  border-radius: 8px;
-  transition: width 0.3s;
-
+.sell-card{
+  border-left-color:var(--red);
 }
 
-/* ---------- BUTTONS ---------- */
-
-button {
-
-  background: #00c98b;
-  color: #051810;
-  border: none;
-  border-radius: 8px;
-  padding: 13px 10px;
-  font-size: 13px;
-  font-weight: bold;
-  cursor: pointer;
-
+.signal-title{
+  font-size:19px;
+  font-weight:bold;
+  margin-bottom:10px;
 }
 
-button:disabled {
-
-  opacity: 0.5;
-  cursor: not-allowed;
-
+.signal-action{
+  font-size:17px;
+  font-weight:bold;
+  margin:10px 0;
 }
 
-.button-grid {
-
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  margin-top: 12px;
-
+.pnl-box{
+  background:#101b2c;
+  border-radius:10px;
+  padding:16px;
+  margin-top:14px;
+  text-align:center;
 }
 
-/* ---------- INPUT SECURITY ---------- */
-
-input {
-
-  width: 100%;
-  background: var(--bg);
-  color: var(--white);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 13px;
-  margin-top: 8px;
-  font-size: 16px;
-
+.pnl-value{
+  font-size:28px;
+  font-weight:bold;
+  margin-top:8px;
 }
 
-/* ---------- EMPTY SIGNAL ---------- */
-
-.empty {
-
-  background: var(--card);
-  border: 1px dashed var(--border);
-  border-radius: 10px;
-  text-align: center;
-  color: var(--muted);
-  padding: 25px 10px;
-  font-size: 13px;
-
+.status-box{
+  padding:10px;
+  margin-top:12px;
+  border-radius:7px;
+  background:#101b2c;
+  font-size:13px;
+  font-weight:bold;
 }
 
-/* ---------- FOOTER ---------- */
-
-footer {
-
-  text-align: center;
-  color: var(--muted);
-  padding: 25px 12px;
-  font-size: 12px;
-  line-height: 1.8;
-
+.empty{
+  color:var(--muted);
+  padding:15px 0;
+  font-size:14px;
 }
 
-/* ---------- MOBILE OPTIMIZATION ---------- */
+.error-card{
+  background:var(--card);
+  border:1px solid var(--border);
+  border-radius:12px;
+  padding:16px;
+  color:var(--red);
+  font-size:14px;
+  margin-bottom:10px;
+  overflow-wrap:anywhere;
+}
 
-@media (max-width: 380px) {
+.login-box{
+  max-width:380px;
+  margin:60px auto;
+  padding:24px;
+  background:var(--card);
+  border:1px solid var(--border);
+  border-radius:15px;
+}
 
-  .container {
+.login-box h2{
+  color:var(--green);
+  text-align:center;
+}
 
-    padding: 8px;
+input{
+  width:100%;
+  background:#101b2c;
+  color:white;
+  border:1px solid var(--border);
+  border-radius:8px;
+  padding:14px;
+  font-size:16px;
+  margin:10px 0;
+}
 
+.login-button{
+  width:100%;
+  background:var(--green);
+  color:#071b18;
+  margin-top:10px;
+}
+
+.hidden{
+  display:none !important;
+}
+
+footer{
+  color:var(--muted);
+  text-align:center;
+  padding:30px 12px;
+  font-size:12px;
+  line-height:1.7;
+}
+
+@media(min-width:768px){
+
+  header h1{
+    font-size:34px;
   }
 
-  .card,
-  .index-card {
-
-    padding: 10px;
-
+  .grid{
+    grid-template-columns:repeat(4,minmax(0,1fr));
   }
 
-  .number {
-
-    font-size: 22px;
-
+  .index-grid{
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:12px;
   }
 
-  .detail-row {
-
-    font-size: 10px;
-
-  }
-
-  header h1 {
-
-    font-size: 20px;
-
+  .index-card{
+    margin-bottom:0;
   }
 
 }
 
-/* ---------- TV AND DESKTOP ---------- */
+@media(max-width:360px){
 
-@media (min-width: 900px) {
-
-  .index-grid {
-
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-
+  .card{
+    padding:12px;
   }
 
-  .summary-grid {
-
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-
+  .number{
+    font-size:21px;
   }
 
-  .index-price {
-
-    font-size: 32px;
-
+  .index-price{
+    font-size:26px;
   }
 
-  .detail-row {
-
-    font-size: 14px;
-
-  }
-
-  header h1 {
-
-    font-size: 30px;
-
+  header h1{
+    font-size:22px;
   }
 
 }
@@ -575,1826 +453,102 @@ footer {
 
 </head>
 
+<!-- ========== PART 2 START ========== -->
+
 <body>
+
+<!-- ========== LOGIN SECTION ========== -->
+
+<div id="loginSection" class="login-box">
+
+  <h2>SMART TRADE INDIA V15</h2>
+
+  <p class="muted">
+    SECURE DASHBOARD LOGIN
+  </p>
+
+  <input
+    type="password"
+    id="apiKeyInput"
+    placeholder="Enter Scanner API Key"
+    autocomplete="off"
+  >
+
+  <button
+    class="login-button"
+    onclick="login()">
+    LOGIN
+  </button>
+
+  <p id="loginMessage" class="red"></p>
+
+</div>
+
+<!-- ========== MAIN DASHBOARD ========== -->
+
+<div id="dashboardSection" class="hidden">
 
 <header>
 
-  <h1>SMART TRADE INDIA V14 PRO</h1>
+  <h1>SMART TRADE INDIA V15 PRO</h1>
 
-  <p>LIVE UPSTOX MARKET DATA</p>
+  <p>
+    LIVE NSE F&O + INDEX OPTIONS SCANNER
+  </p>
 
-  <p>EMA 9/15 | OI | VOLUME | PRICE</p>
+  <div
+    id="backendConnection"
+    class="connection yellow">
 
-  <p class="green">
+    CONNECTING TO BACKEND...
 
-    AUTO SCANNER | MANUAL TRADE ONLY
+  </div>
 
+  <p id="lastUpdated">
+    Waiting for live data...
   </p>
 
 </header>
 
 <main class="container">
 
-<!-- ========== PART 1 END ========== -->
-  
-<!-- ========== PART 2 START ========== -->
+<!-- ========== SERVER STATUS ========== -->
 
-<!-- ---------- SERVER STATUS ---------- -->
+<div class="grid">
 
-<div class="status-bar">
+  <div class="card">
 
-  <span>
+    <h3>SERVER HEALTH</h3>
 
-    Server:
-
-    <strong id="serverStatus" class="yellow">
-
-      CONNECTING
-
-    </strong>
-
-  </span>
-
-  <span>
-
-    Market:
-
-    <strong id="marketStatus" class="yellow">
-
+    <div
+      id="serverHealth"
+      class="number yellow">
       WAIT
+    </div>
 
-    </strong>
+  </div>
 
-  </span>
+  <div class="card">
 
-  <span>
+    <h3>MARKET STATUS</h3>
 
-    WebSocket:
-
-    <strong id="wsStatus" class="yellow">
-
+    <div
+      id="marketStatus"
+      class="number yellow">
       WAIT
-
-    </strong>
-
-  </span>
-
-</div>
-
-<div class="status-bar">
-
-  <span>
-
-    Data Source:
-
-    <strong class="green">UPSTOX</strong>
-
-  </span>
-
-  <span>
-
-    Refresh: 1 SEC
-
-  </span>
-
-  <span>
-
-    Updated:
-
-    <strong id="lastUpdate">--</strong>
-
-  </span>
-
-</div>
-
-<!-- ---------- LIVE INDEX DASHBOARD ---------- -->
-
-<h2 class="section-title">
-
-  LIVE MARKET INDEXES
-
-</h2>
-
-<div class="index-grid" id="indexGrid">
-
-  <!-- ========== NIFTY ========== -->
-
-  <div class="index-card">
-
-    <div class="index-name">
-
-      NIFTY
-
-    </div>
-
-    <div class="index-price" id="NIFTY-price">
-
-      --
-
-    </div>
-
-    <div class="index-change" id="NIFTY-change">
-
-      -- (--%)
-
-    </div>
-
-    <div class="index-details">
-
-      <div class="detail-row">
-
-        <span>Futures OI</span>
-
-        <strong id="NIFTY-totalOI">--</strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>OI Change</span>
-
-        <strong id="NIFTY-oi">--</strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>OI Change %</span>
-
-        <strong id="NIFTY-oiPct">--</strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>Volume</span>
-
-        <strong id="NIFTY-totalVolume">--</strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>Volume Ratio</span>
-
-        <strong id="NIFTY-volume">--</strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>Volume Change %</span>
-
-        <strong id="NIFTY-volumePct">--</strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>5 Min Price Change</span>
-
-        <strong id="NIFTY-priceChange">--</strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>EMA 9</span>
-
-        <strong id="NIFTY-ema9">--</strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>EMA 15</span>
-
-        <strong id="NIFTY-ema15">--</strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>Confirmation</span>
-
-        <strong id="NIFTY-confirm">--</strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>Candle Time</span>
-
-        <strong id="NIFTY-candleTime">--</strong>
-
-      </div>
-
-    </div>
-
-    <span id="NIFTY-trend"
-
-    class="badge badge-wait">
-
-      WAITING
-
-    </span>
-
-  </div>
-
-  <!-- ========== BANKNIFTY ========== -->
-
-  <div class="index-card">
-
-    <div class="index-name">
-
-      BANKNIFTY
-
-    </div>
-
-    <div class="index-price" id="BANKNIFTY-price">
-
-      --
-
-    </div>
-
-    <div class="index-change" id="BANKNIFTY-change">
-
-      -- (--%)
-
-    </div>
-
-    <div class="index-details">
-
-      <div class="detail-row">
-
-        <span>Futures OI</span>
-
-        <strong id="BANKNIFTY-totalOI">--</strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>OI Change</span>
-
-        <strong id="BANKNIFTY-oi">--</strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>OI Change %</span>
-
-        <strong id="BANKNIFTY-oiPct">--</strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>Volume</span>
-
-        <strong id="BANKNIFTY-totalVolume">--</strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>Volume Ratio</span>
-
-        <strong id="BANKNIFTY-volume">--</strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>Volume Change %</span>
-
-        <strong id="BANKNIFTY-volumePct">--</strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>5 Min Price Change</span>
-
-        <strong id="BANKNIFTY-priceChange">--</strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>EMA 9</span>
-
-        <strong id="BANKNIFTY-ema9">--</strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>EMA 15</span>
-
-        <strong id="BANKNIFTY-ema15">--</strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>Confirmation</span>
-
-        <strong id="BANKNIFTY-confirm">--</strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>Candle Time</span>
-
-        <strong id="BANKNIFTY-candleTime">--</strong>
-
-      </div>
-
-    </div>
-
-    <span id="BANKNIFTY-trend"
-
-    class="badge badge-wait">
-
-      WAITING
-
-    </span>
-
-  </div>
-
-  <!-- ========== SENSEX ========== -->
-
-  <div class="index-card">
-
-    <div class="index-name">
-
-      SENSEX
-
-    </div>
-
-    <div class="index-price" id="SENSEX-price">
-
-      --
-
-    </div>
-
-    <div class="index-change" id="SENSEX-change">
-
-      -- (--%)
-
-    </div>
-
-    <div class="index-details">
-
-      <div class="detail-row">
-
-        <span>Futures OI</span>
-
-        <strong id="SENSEX-totalOI">--</strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>OI Change</span>
-
-        <strong id="SENSEX-oi">--</strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>OI Change %</span>
-
-        <strong id="SENSEX-oiPct">--</strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>Volume</span>
-
-        <strong id="SENSEX-totalVolume">--</strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>Volume Ratio</span>
-
-        <strong id="SENSEX-volume">--</strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>Volume Change %</span>
-
-        <strong id="SENSEX-volumePct">--</strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>5 Min Price Change</span>
-
-        <strong id="SENSEX-priceChange">--</strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>EMA 9</span>
-
-        <strong id="SENSEX-ema9">--</strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>EMA 15</span>
-
-        <strong id="SENSEX-ema15">--</strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>Confirmation</span>
-
-        <strong id="SENSEX-confirm">--</strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>Candle Time</span>
-
-        <strong id="SENSEX-candleTime">--</strong>
-
-      </div>
-
-    </div>
-
-    <span id="SENSEX-trend"
-
-    class="badge badge-wait">
-
-      WAITING
-
-    </span>
-
-  </div>
-
-  <!-- ========== FINNIFTY ========== -->
-
-  <div class="index-card">
-
-    <div class="index-name">
-
-      FINNIFTY
-
-    </div>
-
-    <div class="index-price" id="FINNIFTY-price">
-
-      --
-
-    </div>
-
-    <div class="index-change" id="FINNIFTY-change">
-
-      -- (--%)
-
-    </div>
-
-    <div class="index-details">
-
-      <div class="detail-row">
-
-        <span>Futures OI</span>
-
-        <strong id="FINNIFTY-totalOI">--</strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>OI Change</span>
-
-        <strong id="FINNIFTY-oi">--</strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>OI Change %</span>
-
-        <strong id="FINNIFTY-oiPct">--</strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>Volume</span>
-
-        <strong id="FINNIFTY-totalVolume">--</strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>Volume Ratio</span>
-
-        <strong id="FINNIFTY-volume">--</strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>Volume Change %</span>
-
-        <strong id="FINNIFTY-volumePct">--</strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>5 Min Price Change</span>
-
-        <strong id="FINNIFTY-priceChange">--</strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>EMA 9</span>
-
-        <strong id="FINNIFTY-ema9">--</strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>EMA 15</span>
-
-        <strong id="FINNIFTY-ema15">--</strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>Confirmation</span>
-
-        <strong id="FINNIFTY-confirm">--</strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>Candle Time</span>
-
-        <strong id="FINNIFTY-candleTime">--</strong>
-
-      </div>
-
-    </div>
-
-    <span id="FINNIFTY-trend"
-
-    class="badge badge-wait">
-
-      WAITING
-
-    </span>
-
-  </div>
-
-</div>
-
-<!-- ========== 5/5 CONFIRMATION PANEL ========== -->
-
-<h2 class="section-title">
-
-  LIVE 5/5 CONFIRMATION
-
-</h2>
-
-<div id="confirmationList">
-
-  <div class="empty">
-
-    Waiting for completed 5 minute candle
-
-  </div>
-
-</div>
-
-<template id="confirmationTemplate">
-
-  <div class="card">
-
-    <h3 data-field="symbol">--</h3>
-
-    <div class="confirmation-row">
-
-      <span>EMA 9/15 CROSS</span>
-
-      <strong data-field="emaCross"
-
-      class="condition-wait">WAIT</strong>
-
-    </div>
-
-    <div class="confirmation-row">
-
-      <span>OI INCREASE</span>
-
-      <strong data-field="oiIncrease"
-
-      class="condition-wait">WAIT</strong>
-
-    </div>
-
-    <div class="confirmation-row">
-
-      <span>POSITIVE CHANGE IN OI</span>
-
-      <strong data-field="positiveOI"
-
-      class="condition-wait">WAIT</strong>
-
-    </div>
-
-    <div class="confirmation-row">
-
-      <span>VOLUME INCREASE 1.5X</span>
-
-      <strong data-field="volumeIncrease"
-
-      class="condition-wait">WAIT</strong>
-
-    </div>
-
-    <div class="confirmation-row">
-
-      <span>PRICE DIRECTION</span>
-
-      <strong data-field="priceDirection"
-
-      class="condition-wait">WAIT</strong>
-
-    </div>
-
-    <div class="detail-row">
-
-      <span>Bullish Confirmation</span>
-
-      <strong data-field="buyCount"
-
-      class="green">--/5</strong>
-
-    </div>
-
-    <div class="detail-row">
-
-      <span>Bearish Confirmation</span>
-
-      <strong data-field="sellCount"
-
-      class="red">--/5</strong>
-
-    </div>
-
-    <div class="detail-row">
-
-      <span>Signal Status</span>
-
-      <strong data-field="signalStatus"
-
-      class="yellow">WAITING</strong>
-
-    </div>
-
-    <div class="detail-row">
-
-      <span>Candle Time</span>
-
-      <strong data-field="candleTime">--</strong>
-
     </div>
 
   </div>
-
-</template>
-
-<!-- ========== TODAY SIGNAL SUMMARY ========== -->
-
-<h2 class="section-title">
-
-  TODAY SIGNAL SUMMARY
-
-</h2>
-
-<div class="summary-grid">
-
-  <div class="card">
-
-    <h3>BULLISH SIGNALS</h3>
-
-    <div id="bullishCount"
-
-    class="number green">--</div>
-
-  </div>
-
-  <div class="card">
-
-    <h3>BEARISH SIGNALS</h3>
-
-    <div id="bearishCount"
-
-    class="number red">--</div>
-
-  </div>
-
-  <div class="card">
-
-    <h3>INDEX SIGNALS</h3>
-
-    <div id="indexSignalCount"
-
-    class="number blue">--</div>
-
-  </div>
-
-  <div class="card">
-
-    <h3>STOCK SIGNALS</h3>
-
-    <div id="stockSignalCount"
-
-    class="number blue">--</div>
-
-  </div>
-
-  <div class="card">
-
-    <h3>TOTAL SIGNALS</h3>
-
-    <div id="totalSignals"
-
-    class="number">--</div>
-
-  </div>
-
-  <div class="card">
-
-    <h3>ACTIVE SIGNALS</h3>
-
-    <div id="activeSignals"
-
-    class="number yellow">--</div>
-
-  </div>
-
-</div>
-
-<!-- ========== PART 2 END ========== -->
-  
-<!-- ========== PART 3 START ========== -->
-
-<!-- ========== LIVE INDEX SIGNALS ========== -->
-
-<h2 class="section-title blue">
-
-  LIVE INDEX SIGNALS
-
-</h2>
-
-<p class="small muted">
-
-  NIFTY | BANKNIFTY | SENSEX | FINNIFTY
-
-</p>
-
-<div id="indexSignalsList">
-
-  <div class="empty">
-
-    Waiting for Index 5/5 Confirmation
-
-  </div>
-
-</div>
-
-<!-- ========== BULLISH SIGNALS ========== -->
-
-<h2 class="section-title green">
-
-  VERY STRONG BULLISH SIGNALS
-
-</h2>
-
-<p class="small muted">
-
-  INDEX PE SELL | STOCK CE BUY
-
-</p>
-
-<div id="bullishSignalsList">
-
-  <div class="empty">
-
-    Waiting for Bullish Signals
-
-  </div>
-
-</div>
-
-<!-- ========== BEARISH SIGNALS ========== -->
-
-<h2 class="section-title red">
-
-  VERY STRONG BEARISH SIGNALS
-
-</h2>
-
-<p class="small muted">
-
-  INDEX CE SELL | STOCK PE BUY
-
-</p>
-
-<div id="bearishSignalsList">
-
-  <div class="empty">
-
-    Waiting for Bearish Signals
-
-  </div>
-
-</div>
-
-<!-- ========== NSE F&O STOCK SIGNALS ========== -->
-
-<h2 class="section-title blue">
-
-  NSE F&O STOCK SIGNALS
-
-</h2>
-
-<p class="small muted">
-
-  DAILY EMA 9/15 | FUTURES OI | VOLUME
-
-</p>
-
-<div id="stockSignalsList">
-
-  <div class="empty">
-
-    Waiting for Stock 5/5 Confirmation
-
-  </div>
-
-</div>
-
-<!-- ========== SIGNAL CARD TEMPLATE ========== -->
-
-<template id="signalCardTemplate">
-
-  <article class="signal-card">
-
-    <!-- ---------- SYMBOL AND STRIKE ---------- -->
-
-    <div class="signal-title">
-
-      <span data-field="symbol">--</span>
-
-      <span data-field="strike">--</span>
-
-      <span data-field="side">--</span>
-
-    </div>
-
-    <div class="detail-row">
-
-      <span data-field="action"
-
-      class="badge badge-wait">
-
-        WAIT
-
-      </span>
-
-      <strong data-field="signal">
-
-        WAITING
-
-      </strong>
-
-    </div>
-
-    <div class="detail-row">
-
-      <span>Market Type</span>
-
-      <strong data-field="marketType">
-
-        --
-
-      </strong>
-
-    </div>
-
-    <div class="detail-row">
-
-      <span>Signal Confirmation</span>
-
-      <strong data-field="confirmation"
-
-      class="green">
-
-        --/5
-
-      </strong>
-
-    </div>
-
-    <!-- ========== ENTRY SL TARGET ========== -->
-
-    <div class="signal-grid">
-
-      <div class="signal-field">
-
-        ENTRY PRICE
-
-        <strong data-field="entry"
-
-        class="blue">
-
-          --
-
-        </strong>
-
-      </div>
-
-      <div class="signal-field">
-
-        LIVE OPTION LTP
-
-        <strong data-field="optionLTP">
-
-          --
-
-        </strong>
-
-      </div>
-
-      <div class="signal-field">
-
-        STOP LOSS
-
-        <strong data-field="stopLoss"
-
-        class="red">
-
-          --
-
-        </strong>
-
-      </div>
-
-      <div class="signal-field">
-
-        TARGET 1
-
-        <strong data-field="target1"
-
-        class="green">
-
-          --
-
-        </strong>
-
-      </div>
-
-      <div class="signal-field">
-
-        TARGET 2
-
-        <strong data-field="target2"
-
-        class="green">
-
-          --
-
-        </strong>
-
-      </div>
-
-      <div class="signal-field">
-
-        RISK PER LOT
-
-        <strong data-field="riskPerLot"
-
-        class="yellow">
-
-          --
-
-        </strong>
-
-      </div>
-
-      <div class="signal-field">
-
-        ESTIMATED P&L / LOT
-
-        <strong data-field="pnlPerLot">
-
-          --
-
-        </strong>
-
-      </div>
-
-      <div class="signal-field">
-
-        PROFIT / LOSS %
-
-        <strong data-field="pnlPercent">
-
-          --
-
-        </strong>
-
-      </div>
-
-    </div>
-
-    <!-- ========== AUTOMATIC STRIKE DETAILS ========== -->
-
-    <div class="index-details">
-
-      <h3 class="small blue">
-
-        AUTOMATIC STRIKE SELECTION
-
-      </h3>
-
-      <div class="detail-row">
-
-        <span>Strike Price</span>
-
-        <strong data-field="strikePrice">
-
-          --
-
-        </strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>Option Type</span>
-
-        <strong data-field="optionType">
-
-          --
-
-        </strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>Expiry Date</span>
-
-        <strong data-field="expiry">
-
-          --
-
-        </strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>Lot Size</span>
-
-        <strong data-field="lotSize">
-
-          --
-
-        </strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>Delta</span>
-
-        <strong data-field="delta">
-
-          --
-
-        </strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>Bid Price</span>
-
-        <strong data-field="bid">
-
-          --
-
-        </strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>Ask Price</span>
-
-        <strong data-field="ask">
-
-          --
-
-        </strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>Bid Ask Spread %</span>
-
-        <strong data-field="spread">
-
-          --
-
-        </strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>Option OI</span>
-
-        <strong data-field="optionOI">
-
-          --
-
-        </strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>Option Volume</span>
-
-        <strong data-field="optionVolume">
-
-          --
-
-        </strong>
-
-      </div>
-
-    </div>
-
-    <!-- ========== TECHNICAL CONFIRMATION ========== -->
-
-    <div class="index-details">
-
-      <h3 class="small blue">
-
-        TECHNICAL CONFIRMATION
-
-      </h3>
-
-      <div class="detail-row">
-
-        <span>EMA 9</span>
-
-        <strong data-field="ema9">
-
-          --
-
-        </strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>EMA 15</span>
-
-        <strong data-field="ema15">
-
-          --
-
-        </strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>EMA Cross</span>
-
-        <strong data-field="emaCross">
-
-          --
-
-        </strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>Futures OI</span>
-
-        <strong data-field="oi">
-
-          --
-
-        </strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>Previous OI</span>
-
-        <strong data-field="previousOI">
-
-          --
-
-        </strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>OI Change</span>
-
-        <strong data-field="oiChange">
-
-          --
-
-        </strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>OI Change %</span>
-
-        <strong data-field="oiChangePct">
-
-          --
-
-        </strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>Futures Volume</span>
-
-        <strong data-field="volume">
-
-          --
-
-        </strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>Previous Volume</span>
-
-        <strong data-field="previousVolume">
-
-          --
-
-        </strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>Volume Ratio</span>
-
-        <strong data-field="volumeRatio">
-
-          --
-
-        </strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>Volume Change %</span>
-
-        <strong data-field="volumeChangePct">
-
-          --
-
-        </strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>Price Change</span>
-
-        <strong data-field="priceChange">
-
-          --
-
-        </strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>Price Change %</span>
-
-        <strong data-field="priceChangePct">
-
-          --
-
-        </strong>
-
-      </div>
-
-    </div>
-
-    <!-- ========== 5/5 CONDITIONS ========== -->
-
-    <div class="index-details">
-
-      <h3 class="small blue">
-
-        FIVE CONDITIONS
-
-      </h3>
-
-      <div class="confirmation-row">
-
-        <span>EMA 9/15 CROSS</span>
-
-        <strong data-field="conditionEMA"
-
-        class="condition-wait">
-
-          WAIT
-
-        </strong>
-
-      </div>
-
-      <div class="confirmation-row">
-
-        <span>OI INCREASE</span>
-
-        <strong data-field="conditionOI"
-
-        class="condition-wait">
-
-          WAIT
-
-        </strong>
-
-      </div>
-
-      <div class="confirmation-row">
-
-        <span>POSITIVE CHANGE IN OI</span>
-
-        <strong data-field="conditionOIChange"
-
-        class="condition-wait">
-
-          WAIT
-
-        </strong>
-
-      </div>
-
-      <div class="confirmation-row">
-
-        <span>VOLUME INCREASE 1.5X</span>
-
-        <strong data-field="conditionVolume"
-
-        class="condition-wait">
-
-          WAIT
-
-        </strong>
-
-      </div>
-
-      <div class="confirmation-row">
-
-        <span>PRICE DIRECTION</span>
-
-        <strong data-field="conditionPrice"
-
-        class="condition-wait">
-
-          WAIT
-
-        </strong>
-
-      </div>
-
-    </div>
-
-    <!-- ========== LIVE OPTION TRACKING ========== -->
-
-    <div class="index-details">
-
-      <h3 class="small blue">
-
-        LIVE OPTION TRACKING
-
-      </h3>
-
-      <div class="detail-row">
-
-        <span>Target 1 Status</span>
-
-        <strong data-field="target1Status">
-
-          WAIT
-
-        </strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>Target 2 Status</span>
-
-        <strong data-field="target2Status">
-
-          WAIT
-
-        </strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>Stop Loss Status</span>
-
-        <strong data-field="stopLossStatus">
-
-          WAIT
-
-        </strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>Highest Estimated Profit</span>
-
-        <strong data-field="highestProfit"
-
-        class="green">
-
-          --
-
-        </strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>Highest Estimated Loss</span>
-
-        <strong data-field="highestLoss"
-
-        class="red">
-
-          --
-
-        </strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>Tracking Status</span>
-
-        <strong data-field="tradeStatus"
-
-        class="yellow">
-
-          WAITING
-
-        </strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>Price Status</span>
-
-        <strong data-field="priceStatus"
-
-        class="yellow">
-
-          WAIT
-
-        </strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>Signal Time</span>
-
-        <strong data-field="alertTime">
-
-          --
-
-        </strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>Candle Time</span>
-
-        <strong data-field="candleTime">
-
-          --
-
-        </strong>
-
-      </div>
-
-      <div class="detail-row">
-
-        <span>Last Price Update</span>
-
-        <strong data-field="priceUpdatedAt">
-
-          --
-
-        </strong>
-
-      </div>
-
-    </div>
-
-    <p class="small muted">
-
-      Estimated P&L only.
-
-      Brokerage, taxes and slippage excluded.
-
-    </p>
-
-    <p class="small yellow">
-
-      MANUAL TRADE ONLY
-
-    </p>
-
-  </article>
-
-</template>
-
-<!-- ========== PART 3 END ========== -->
-  
-<!-- ========== PART 4 START ========== -->
-
-<!-- ========== LIVE PROFIT LOSS ========== -->
-
-<h2 class="section-title">
-
-  LIVE OPTION PROFIT / LOSS
-
-</h2>
-
-<div class="summary-grid">
-
-  <div class="card">
-
-    <h3>TOTAL ESTIMATED P&L</h3>
-
-    <div id="totalPnL"
-    class="number">--</div>
-
-    <p class="small muted">
-
-      One lot per tracked signal
-
-    </p>
-
-  </div>
-
-  <div class="card">
-
-    <h3>TRACKED OPTIONS</h3>
-
-    <div id="trackedOptions"
-    class="number blue">--</div>
-
-  </div>
-
-  <div class="card">
-
-    <h3>TARGET 1 HIT</h3>
-
-    <div id="target1Hits"
-    class="number green">--</div>
-
-    <p class="small muted">
-
-      30% Premium Target
-
-    </p>
-
-  </div>
-
-  <div class="card">
-
-    <h3>TARGET 2 HIT</h3>
-
-    <div id="target2Hits"
-    class="number green">--</div>
-
-    <p class="small muted">
-
-      50% Premium Target
-
-    </p>
-
-  </div>
-
-  <div class="card">
-
-    <h3>STOP LOSS HIT</h3>
-
-    <div id="stopLossHits"
-    class="number red">--</div>
-
-    <p class="small muted">
-
-      20% Premium Stop Loss
-
-    </p>
-
-  </div>
-
-  <div class="card">
-
-    <h3>LIVE SUBSCRIPTIONS</h3>
-
-    <div id="subscribedCount"
-    class="number green">--</div>
-
-  </div>
-
-</div>
-
-<p class="small muted">
-
-  Estimated signal performance only.
-
-  Actual broker P&L may differ.
-
-</p>
-
-<!-- ========== LIVE OPTION MONITOR ========== -->
-
-<h2 class="section-title blue">
-
-  LIVE OPTION MONITOR
-
-</h2>
-
-<div id="liveAlertsList">
-
-  <div class="empty">
-
-    Waiting for Live Option Signals
-
-  </div>
-
-</div>
-
-<!-- ========== SIGNAL HISTORY ========== -->
-
-<h2 class="section-title">
-
-  SIGNAL HISTORY
-
-</h2>
-
-<div class="card">
-
-  <div class="detail-row">
-
-    <span>Total Saved Signals</span>
-
-    <strong id="historyCount">
-
-      --
-
-    </strong>
-
-  </div>
-
-  <div class="detail-row">
-
-    <span>History Limit</span>
-
-    <strong>
-
-      200 Signals
-
-    </strong>
-
-  </div>
-
-  <div class="detail-row">
-
-    <span>Storage Mode</span>
-
-    <strong class="yellow">
-
-      SERVER MEMORY
-
-    </strong>
-
-  </div>
-
-  <div class="button-grid">
-
-    <button id="historyToggle"
-    type="button">
-
-      SHOW HISTORY
-
-    </button>
-
-    <button id="historyRefreshBtn"
-    type="button">
-
-      REFRESH HISTORY
-
-    </button>
-
-  </div>
-
-  <p class="small muted">
-
-    Server restart may clear signal history.
-
-  </p>
-
-</div>
-
-<div id="historyList" hidden>
-
-  <div class="empty">
-
-    No Signal History Available
-
-  </div>
-
-</div>
-
-<!-- ========== INSTRUMENT INFORMATION ========== -->
-
-<h2 class="section-title">
-
-  INSTRUMENT INFORMATION
-
-</h2>
-
-<div class="summary-grid">
 
   <div class="card">
 
     <h3>NSE F&O STOCKS</h3>
 
-    <div id="stockCount"
-    class="number blue">--</div>
+    <div
+      id="stockCount"
+      class="number green">
+      --
+    </div>
 
   </div>
 
@@ -2402,8 +556,11 @@ footer {
 
     <h3>INDEXES</h3>
 
-    <div id="indexCount"
-    class="number blue">--</div>
+    <div
+      id="indexCount"
+      class="number yellow">
+      --
+    </div>
 
   </div>
 
@@ -2411,492 +568,746 @@ footer {
 
     <h3>OPTION CONTRACTS</h3>
 
-    <div id="optionCount"
-    class="number">--</div>
+    <div
+      id="optionCount"
+      class="number white">
+      --
+    </div>
 
   </div>
 
   <div class="card">
 
-    <h3>LIVE INDEX FEEDS</h3>
+    <h3>TOTAL SIGNALS</h3>
 
-    <div id="liveIndexCount"
-    class="number green">--</div>
-
-  </div>
-
-</div>
-
-<!-- ========== LOW RAM MONITOR ========== -->
-
-<h2 class="section-title">
-
-  SERVER RAM MONITOR
-
-</h2>
-
-<div class="card">
-
-  <h3>CURRENT RAM USAGE</h3>
-
-  <div id="ramUsage"
-  class="number green">
-
-    -- MB
-
-  </div>
-
-  <div class="memory-bar">
-
-    <div id="ramBar"
-    class="memory-fill">
-
+    <div
+      id="totalSignals"
+      class="number green">
+      --
     </div>
 
   </div>
 
-  <div class="detail-row">
+  <div class="card">
 
-    <span>RAM Target</span>
+    <h3>WEBSOCKET STATUS</h3>
 
-    <strong id="ramTarget"
-    class="green">
-
-      250 MB
-
-    </strong>
+    <div
+      id="websocketStatus"
+      class="number yellow">
+      WAIT
+    </div>
 
   </div>
 
-  <div class="detail-row">
+  <div class="card">
 
-    <span>RAM Warning Level</span>
+    <h3>RAM USAGE</h3>
 
-    <strong id="ramWarning"
+    <div
+      id="ramUsage"
+      class="number white">
+      -- MB
+    </div>
+
+  </div>
+
+  <div class="card">
+
+    <h3>LIVE INDEXES</h3>
+
+    <div
+      id="liveIndexCount"
+      class="number green">
+      --
+    </div>
+
+  </div>
+
+  <div class="card">
+
+    <h3>TRACKED OPTIONS</h3>
+
+    <div
+      id="trackedOptions"
+      class="number yellow">
+      --
+    </div>
+
+  </div>
+
+</div>
+
+<!-- ========== INDEX MARKET ========== -->
+
+<h2 class="section-title">
+  INDEX MARKET
+</h2>
+
+<div class="index-grid">
+
+<!-- ========== NIFTY ========== -->
+
+<div class="index-card" id="NIFTY-card">
+
+  <div class="index-header">
+
+    <div class="index-name">
+      NIFTY 50
+    </div>
+
+    <span
+      id="NIFTY-live"
+      class="stale-badge">
+      WAIT
+    </span>
+
+  </div>
+
+  <div class="index-key">
+    NSE_INDEX|Nifty 50
+  </div>
+
+  <div
+    id="NIFTY-price"
+    class="index-price white">
+    --
+  </div>
+
+  <div
+    id="NIFTY-change"
+    class="index-change muted">
+    -- Points (--%)
+  </div>
+
+  <div
+    id="NIFTY-updated"
+    class="updated">
+    Waiting for live price
+  </div>
+
+  <div class="divider"></div>
+
+  <div
+    id="NIFTY-confirmation"
+    class="confirmation">
+
+    <div class="muted">
+      Waiting for 5-minute confirmation
+    </div>
+
+  </div>
+
+</div>
+
+<!-- ========== BANKNIFTY ========== -->
+
+<div class="index-card" id="BANKNIFTY-card">
+
+  <div class="index-header">
+
+    <div class="index-name">
+      BANKNIFTY
+    </div>
+
+    <span
+      id="BANKNIFTY-live"
+      class="stale-badge">
+      WAIT
+    </span>
+
+  </div>
+
+  <div class="index-key">
+    NSE_INDEX|Nifty Bank
+  </div>
+
+  <div
+    id="BANKNIFTY-price"
+    class="index-price white">
+    --
+  </div>
+
+  <div
+    id="BANKNIFTY-change"
+    class="index-change muted">
+    -- Points (--%)
+  </div>
+
+  <div
+    id="BANKNIFTY-updated"
+    class="updated">
+    Waiting for live price
+  </div>
+
+  <div class="divider"></div>
+
+  <div
+    id="BANKNIFTY-confirmation"
+    class="confirmation">
+
+    <div class="muted">
+      Waiting for 5-minute confirmation
+    </div>
+
+  </div>
+
+</div>
+
+<!-- ========== FINNIFTY ========== -->
+
+<div class="index-card" id="FINNIFTY-card">
+
+  <div class="index-header">
+
+    <div class="index-name">
+      FINNIFTY
+    </div>
+
+    <span
+      id="FINNIFTY-live"
+      class="stale-badge">
+      WAIT
+    </span>
+
+  </div>
+
+  <div class="index-key">
+    NSE_INDEX|Nifty Fin Service
+  </div>
+
+  <div
+    id="FINNIFTY-price"
+    class="index-price white">
+    --
+  </div>
+
+  <div
+    id="FINNIFTY-change"
+    class="index-change muted">
+    -- Points (--%)
+  </div>
+
+  <div
+    id="FINNIFTY-updated"
+    class="updated">
+    Waiting for live price
+  </div>
+
+  <div class="divider"></div>
+
+  <div
+    id="FINNIFTY-confirmation"
+    class="confirmation">
+
+    <div class="muted">
+      Waiting for 5-minute confirmation
+    </div>
+
+  </div>
+
+</div>
+
+<!-- ========== SENSEX ========== -->
+
+<div class="index-card" id="SENSEX-card">
+
+  <div class="index-header">
+
+    <div class="index-name">
+      SENSEX
+    </div>
+
+    <span
+      id="SENSEX-live"
+      class="stale-badge">
+      WAIT
+    </span>
+
+  </div>
+
+  <div class="index-key">
+    BSE_INDEX|SENSEX
+  </div>
+
+  <div
+    id="SENSEX-price"
+    class="index-price white">
+    --
+  </div>
+
+  <div
+    id="SENSEX-change"
+    class="index-change muted">
+    -- Points (--%)
+  </div>
+
+  <div
+    id="SENSEX-updated"
+    class="updated">
+    Waiting for live price
+  </div>
+
+  <div class="divider"></div>
+
+  <div
+    id="SENSEX-confirmation"
+    class="confirmation">
+
+    <div class="muted">
+      Waiting for 5-minute confirmation
+    </div>
+
+  </div>
+
+</div>
+
+</div>
+
+<!-- ========== SCANNER CONTROL ========== -->
+
+<h2 class="section-title">
+  SCANNER CONTROL
+</h2>
+
+<div class="card">
+
+  <div
+    id="scannerStatus"
     class="yellow">
 
-      300 MB
-
-    </strong>
+    SCANNER WAITING
 
   </div>
 
-  <div class="detail-row">
+  <div class="buttons">
+
+    <button
+      id="startScanButton"
+      class="btn-scan"
+      onclick="startScan('ALL')">
+      START SCAN
+    </button>
+
+    <button
+      id="indexScanButton"
+      class="btn-index"
+      onclick="startScan('INDEX')">
+      INDEX SCAN
+    </button>
+
+    <button
+      id="refreshButton"
+      class="btn-refresh"
+      onclick="refreshDashboard()">
+      REFRESH
+    </button>
+
+    <button
+      class="btn-logout"
+      onclick="logout()">
+      LOGOUT
+    </button>
+
+  </div>
+
+  <div
+    id="scanMessage"
+    class="muted">
+  </div>
+
+  <div class="strategy">
+
+    Index: 5 Minute EMA 9/15 Cross
+    <br>
+
+    Index Cross Lookback: 3 Candles
+    <br>
+
+    Stock: Daily EMA 9/15 Cross
+    <br>
+
+    Confirmation: 5 Minute Closed Candle
+    <br>
+
+    Futures OI Increase Required
+    <br>
+
+    Positive Change in OI Required
+    <br>
+
+    Volume Increase: 1.5x
+    <br>
+
+    Price Increase / Decrease
+    <br>
+
+    All 5/5 Conditions Required
+    <br>
+
+    Market UP: PE SELL
+    <br>
+
+    Market DOWN: CE SELL
+    <br>
+
+    Stock: CE BUY / PE BUY
+    <br>
+
+    Index Delta: 0.30 - 0.40
+    <br>
+
+    Maximum Spread: 2%
+    <br>
+
+    RSI: Disabled | VWAP: Disabled
+    <br>
+
+    Risk Filter: Disabled
+    <br>
+
+    Risk Per Lot: Display Enabled
+    <br>
+
+    Auto Scan: From 09:20 AM IST
+    <br>
+
+    Dashboard Refresh: 1 Second
+    <br>
+
+    WebSocket Auto Reconnect: Enabled
+    <br>
+
+    Auto Order: Disabled
+    <br>
+
+    Manual Trade Only
+
+  </div>
+
+</div>
+
+<!-- ========== SIGNAL SUMMARY ========== -->
+
+<h2 class="section-title">
+  TODAY SIGNAL SUMMARY
+</h2>
+
+<div class="grid">
+
+  <div class="card">
+
+    <h3>BULLISH SIGNALS</h3>
+
+    <div
+      id="bullishCount"
+      class="number green">
+      --
+    </div>
+
+  </div>
+
+  <div class="card">
+
+    <h3>BEARISH SIGNALS</h3>
+
+    <div
+      id="bearishCount"
+      class="number red">
+      --
+    </div>
+
+  </div>
+
+  <div class="card">
+
+    <h3>INDEX SIGNALS</h3>
+
+    <div
+      id="indexSignalCount"
+      class="number yellow">
+      --
+    </div>
+
+  </div>
+
+  <div class="card">
+
+    <h3>STOCK SIGNALS</h3>
+
+    <div
+      id="stockSignalCount"
+      class="number green">
+      --
+    </div>
+
+  </div>
+
+  <div class="card">
+
+    <h3>ACTIVE SIGNALS</h3>
+
+    <div
+      id="activeSignals"
+      class="number yellow">
+      --
+    </div>
+
+  </div>
+
+  <div class="card">
+
+    <h3>TARGET 1 HIT</h3>
+
+    <div
+      id="target1Hits"
+      class="number green">
+      --
+    </div>
+
+  </div>
+
+  <div class="card">
+
+    <h3>TARGET 2 HIT</h3>
+
+    <div
+      id="target2Hits"
+      class="number green">
+      --
+    </div>
+
+  </div>
+
+  <div class="card">
+
+    <h3>STOP LOSS HIT</h3>
+
+    <div
+      id="stopLossHits"
+      class="number red">
+      --
+    </div>
+
+  </div>
+
+</div>
+
+<!-- ========== ESTIMATED PNL ========== -->
+
+<h2 class="section-title">
+  TODAY ESTIMATED PROFIT / LOSS
+</h2>
+
+<div class="card">
+
+  <div class="pnl-box">
+
+    <div class="muted">
+      TOTAL SIGNAL P&L
+    </div>
+
+    <div
+      id="totalPnL"
+      class="pnl-value white">
+      --
+    </div>
+
+    <p class="muted">
+      Estimated one lot per signal
+    </p>
+
+    <p class="muted">
+      Not actual broker profit or loss
+    </p>
+
+  </div>
+
+</div>
+
+<!-- ========== VERY STRONG BUY ========== -->
+
+<h2 class="section-title">
+  VERY STRONG BUY
+</h2>
+
+<div id="bullishSignals">
+
+  <div class="empty">
+    Waiting for VERY STRONG BUY signals
+  </div>
+
+</div>
+
+<!-- ========== VERY STRONG SELL ========== -->
+
+<h2 class="section-title">
+  VERY STRONG SELL
+</h2>
+
+<div id="bearishSignals">
+
+  <div class="empty">
+    Waiting for VERY STRONG SELL signals
+  </div>
+
+</div>
+
+<!-- ========== INDEX OPTION SIGNALS ========== -->
+
+<h2 class="section-title">
+  INDEX OPTION SIGNALS
+</h2>
+
+<div id="indexSignals">
+
+  <div class="empty">
+    Waiting for index signals
+  </div>
+
+</div>
+
+<!-- ========== STOCK OPTION SIGNALS ========== -->
+
+<h2 class="section-title">
+  NSE F&O STOCK SIGNALS
+</h2>
+
+<div id="stockSignals">
+
+  <div class="empty">
+    Waiting for stock signals
+  </div>
+
+</div>
+
+<!-- ========== LIVE OPTION TRACKING ========== -->
+
+<h2 class="section-title">
+  LIVE OPTION TRACKING
+</h2>
+
+<div id="liveOptionSignals">
+
+  <div class="empty">
+    No option tracking data yet
+  </div>
+
+</div>
+
+<!-- ========== SIGNAL HISTORY ========== -->
+
+<h2 class="section-title">
+  SIGNAL HISTORY
+</h2>
+
+<div id="signalHistory">
+
+  <div class="empty">
+    No signal history loaded
+  </div>
+
+</div>
+
+<!-- ========== BACKEND ERRORS ========== -->
+
+<h2 class="section-title">
+  BACKEND ERRORS
+</h2>
+
+<div id="backendErrors">
+
+  <div class="empty">
+    Waiting for backend status
+  </div>
+
+</div>
+
+<!-- ========== SYSTEM STATUS ========== -->
+
+<h2 class="section-title">
+  SYSTEM STATUS
+</h2>
+
+<div class="card">
+
+  <div class="condition-row">
+
+    <span>Data Source</span>
+
+    <span class="green">
+      UPSTOX
+    </span>
+
+  </div>
+
+  <div class="condition-row">
+
+    <span>Backend Version</span>
+
+    <span id="backendVersion">
+      --
+    </span>
+
+  </div>
+
+  <div class="condition-row">
 
     <span>RAM Status</span>
 
-    <strong id="ramStatus"
-    class="yellow">
-
-      WAIT
-
-    </strong>
+    <span id="memoryStatus">
+      --
+    </span>
 
   </div>
 
-  <div class="detail-row">
+  <div class="condition-row">
 
     <span>Heap Usage</span>
 
-    <strong id="heapUsage">
+    <span id="heapUsage">
+      -- MB
+    </span>
 
+  </div>
+
+  <div class="condition-row">
+
+    <span>Last Scan</span>
+
+    <span id="lastScanTime">
       --
-
-    </strong>
-
-  </div>
-
-  <div class="detail-row">
-
-    <span>Historical Cache</span>
-
-    <strong id="historyCache">
-
-      --
-
-    </strong>
+    </span>
 
   </div>
 
-  <div class="detail-row">
+  <div class="condition-row">
 
-    <span>Daily Cache</span>
+    <span>Dashboard Refresh</span>
 
-    <strong id="dailyCache">
-
-      --
-
-    </strong>
+    <span class="green">
+      1 SECOND
+    </span>
 
   </div>
 
-  <div class="detail-row">
+  <div class="condition-row">
 
-    <span>Live Option Cache</span>
+    <span>Phone Vibration</span>
 
-    <strong id="optionCache">
-
-      --
-
-    </strong>
+    <span class="muted">
+      DISABLED
+    </span>
 
   </div>
 
-  <div class="detail-row">
-
-    <span>Memory Optimization</span>
-
-    <strong class="green">
-
-      CONFIGURED
-
-    </strong>
-
-  </div>
-
-</div>
-
-<!-- ========== AUTOMATIC SCANNER STATUS ========== -->
-
-<h2 class="section-title">
-
-  AUTO SCANNER STATUS
-
-</h2>
-
-<div class="card">
-
-  <div class="detail-row">
-
-    <span>Scanner Status</span>
-
-    <strong id="scannerStatus"
-    class="yellow">
-
-      WAITING
-
-    </strong>
-
-  </div>
-
-  <div class="detail-row">
-
-    <span>Last Scan Time</span>
-
-    <strong id="lastScan">
-
-      --
-
-    </strong>
-
-  </div>
-
-  <div class="detail-row">
-
-    <span>Auto Scan Start</span>
-
-    <strong class="green">
-
-      09:20 AM IST
-
-    </strong>
-
-  </div>
-
-  <div class="detail-row">
-
-    <span>Market Close</span>
-
-    <strong>
-
-      03:30 PM IST
-
-    </strong>
-
-  </div>
-
-  <div class="detail-row">
-
-    <span>Index Timeframe</span>
-
-    <strong>
-
-      5 MINUTE
-
-    </strong>
-
-  </div>
-
-  <div class="detail-row">
-
-    <span>Stock EMA Timeframe</span>
-
-    <strong>
-
-      DAILY
-
-    </strong>
-
-  </div>
-
-  <div class="detail-row">
-
-    <span>Signal Confirmation</span>
-
-    <strong class="green">
-
-      ALL 5 CONDITIONS
-
-    </strong>
-
-  </div>
-
-  <div class="detail-row">
+  <div class="condition-row">
 
     <span>Auto Order</span>
 
-    <strong class="red">
-
+    <span class="red">
       DISABLED
-
-    </strong>
-
-  </div>
-
-  <div class="detail-row">
-
-    <span>Trading Mode</span>
-
-    <strong class="yellow">
-
-      MANUAL ONLY
-
-    </strong>
-
-  </div>
-
-</div>
-
-<!-- ========== MANUAL SCAN CONTROL ========== -->
-
-<h2 class="section-title">
-
-  MANUAL SCANNER CONTROL
-
-</h2>
-
-<div class="card">
-
-  <div class="button-grid">
-
-    <button id="scanIndexBtn"
-    type="button" disabled>
-
-      SCAN INDEX
-
-    </button>
-
-    <button id="scanStockBtn"
-    type="button" disabled>
-
-      SCAN STOCKS
-
-    </button>
-
-    <button id="scanAllBtn"
-    type="button" disabled>
-
-      SCAN ALL
-
-    </button>
-
-    <button id="refreshBtn"
-    type="button">
-
-      REFRESH DATA
-
-    </button>
-
-  </div>
-
-  <p id="scanMessage"
-  class="small yellow"
-  role="status">
-
-    Waiting for Scanner Connection
-
-  </p>
-
-</div>
-
-<!-- ========== API SECURITY ========== -->
-
-<h2 class="section-title">
-
-  SECURE API CONNECTION
-
-</h2>
-
-<div class="card">
-
-  <div class="detail-row">
-
-    <span>Connection Status</span>
-
-    <strong id="apiKeyStatus"
-    class="yellow"
-    role="status">
-
-      NOT CONNECTED
-
-    </strong>
-
-  </div>
-
-  <label for="apiKey"
-  class="small muted">
-
-    Enter Scanner API Key
-
-  </label>
-
-  <input
-
-    id="apiKey"
-
-    type="password"
-
-    autocomplete="off"
-
-    spellcheck="false"
-
-    placeholder="Enter Scanner API Key"
-
-  >
-
-  <div class="button-grid">
-
-    <button id="saveKeyBtn"
-    type="button">
-
-      CONNECT
-
-    </button>
-
-    <button id="clearKeyBtn"
-    type="button">
-
-      DISCONNECT
-
-    </button>
-
-  </div>
-
-  <p class="small muted">
-
-    Use your SCANNER_API_KEY.
-
-    Do not enter your Upstox Access Token.
-
-  </p>
-
-</div>
-
-<!-- ========== STRATEGY INFORMATION ========== -->
-
-<h2 class="section-title">
-
-  V14 STRATEGY SETTINGS
-
-</h2>
-
-<div class="card">
-
-  <div class="detail-row">
-
-    <span>EMA Fast / Slow</span>
-
-    <strong>9 / 15</strong>
-
-  </div>
-
-  <div class="detail-row">
-
-    <span>OI Increase</span>
-
-    <strong class="green">REQUIRED</strong>
-
-  </div>
-
-  <div class="detail-row">
-
-    <span>Positive OI Change</span>
-
-    <strong class="green">REQUIRED</strong>
-
-  </div>
-
-  <div class="detail-row">
-
-    <span>Volume Increase</span>
-
-    <strong class="green">1.5X</strong>
-
-  </div>
-
-  <div class="detail-row">
-
-    <span>Price Direction</span>
-
-    <strong class="green">REQUIRED</strong>
-
-  </div>
-
-  <div class="detail-row">
-
-    <span>Index Absolute Delta</span>
-
-    <strong>0.30 - 0.40</strong>
-
-  </div>
-
-  <div class="detail-row">
-
-    <span>Stock Absolute Delta</span>
-
-    <strong>0.50 - 0.80</strong>
-
-  </div>
-
-  <div class="detail-row">
-
-    <span>Maximum Spread</span>
-
-    <strong>2%</strong>
-
-  </div>
-
-  <div class="detail-row">
-
-    <span>RSI Filter</span>
-
-    <strong class="muted">DISABLED</strong>
-
-  </div>
-
-  <div class="detail-row">
-
-    <span>VWAP Filter</span>
-
-    <strong class="muted">DISABLED</strong>
-
-  </div>
-
-  <div class="detail-row">
-
-    <span>Risk Per Lot</span>
-
-    <strong class="yellow">DISPLAY ONLY</strong>
+    </span>
 
   </div>
 
@@ -2908,143 +1319,114 @@ footer {
 
 <footer>
 
-  SMART TRADE INDIA V14 PRO
-
+  SMART TRADE INDIA V15 PRO
   <br>
 
-  LIVE UPSTOX DATA ONLY
-
+  LIVE UPSTOX SCANNER
   <br>
 
-  LOW RAM OPTIMIZED SCANNER
-
+  5 MIN CLOSED CANDLE CONFIRMATION
   <br>
 
-  AUTO ORDER DISABLED
-
+  LOW RAM LIVE WEBSOCKET ENGINE
   <br>
 
   MANUAL TRADE ONLY
 
-  <br>
-
-  Trading involves financial risk.
-
 </footer>
 
-<!-- ========== PART 4 END ========== -->
-  
-<!-- ========== PART 5A START ========== -->
+</div>
+
+<!-- ========== PART 3 START ========== -->
 
 <script>
 
 'use strict';
 
-// ========== DASHBOARD CONFIGURATION ==========
+// ---------- BACKEND CONFIGURATION ----------
 
-const CONFIG = {
+const API_BASE =
+  window.location.hostname.endsWith('onrender.com')
+    ? window.location.origin
+    : 'https://smart-trade-backend-ig6l.onrender.com';
 
-  REFRESH_MS: 1000,
+const REFRESH_MS = 1000;
 
-  REQUEST_TIMEOUT: 15000,
+const REQUEST_TIMEOUT = 65000;
 
-  RETRY_DELAY: 5000,
+const MAX_RETRY_MS = 30000;
 
-  RATE_LIMIT_DELAY: 30000,
+const INDEX_NAMES = [
 
-  RAM_TARGET: 250,
+  'NIFTY',
 
-  RAM_WARNING: 300,
+  'BANKNIFTY',
 
-  MAX_SIGNAL_CARDS: 40,
+  'FINNIFTY',
 
-  INDEXES: [
+  'SENSEX'
 
-    'NIFTY',
+];
 
-    'BANKNIFTY',
+// ---------- DASHBOARD STATE ----------
 
-    'SENSEX',
+let apiKey = '';
 
-    'FINNIFTY'
+let refreshTimer = null;
 
-  ]
+let activeController = null;
 
-};
+let dashboardRunning = false;
 
-// ========== DASHBOARD STATE ==========
+let requestRunning = false;
 
-let scannerApiKey = '';
+let retryDelay = REFRESH_MS;
 
-let dashboardTimer = null;
+let lastDashboard = null;
 
-let dashboardLoading = false;
+let sessionVersion = 0;
 
-let manualScanLoading = false;
+// ---------- DOM HELPER ----------
 
-let latestDashboard = null;
-
-let authBlocked = false;
-
-let retryAfter = 0;
-
-let connectionVersion = 0;
-
-let activeRequest = null;
-
-// ========== DOM HELPERS ==========
-
-function el(id) {
+function $(id) {
 
   return document.getElementById(id);
-
 }
 
-function setText(id, value) {
+function setText(id, value, color) {
 
-  const node = el(id);
+  const el = $(id);
 
-  if (!node) return;
+  if (!el) return;
 
   const text = String(value ?? '--');
 
-  if (node.textContent !== text) {
+  if (el.textContent !== text) {
 
-    node.textContent = text;
-
+    el.textContent = text;
   }
-
-}
-
-function setColor(id, color) {
-
-  const node = el(id);
-
-  if (!node) return;
-
-  node.classList.remove(
-
-    'green',
-
-    'red',
-
-    'yellow',
-
-    'blue',
-
-    'muted'
-
-  );
 
   if (color) {
 
-    node.classList.add(color);
+    el.classList.remove(
 
+      'green',
+
+      'red',
+
+      'yellow',
+
+      'white',
+
+      'muted'
+
+    );
+
+    el.classList.add(color);
   }
-
 }
 
-// ========== NUMBER VALIDATION ==========
+// ---------- NUMBER VALIDATION ----------
 
 function validNumber(value) {
 
@@ -3054,17 +1436,14 @@ function validNumber(value) {
 
     value !== undefined &&
 
-    typeof value !== 'boolean' &&
-
-    String(value).trim() !== '' &&
+    value !== '' &&
 
     Number.isFinite(Number(value))
 
   );
-
 }
 
-// ========== NUMBER FORMAT ==========
+// ---------- NUMBER FORMAT ----------
 
 function formatNumber(value, decimals = 2) {
 
@@ -3083,15 +1462,6 @@ function formatNumber(value, decimals = 2) {
     }
 
   );
-
-}
-
-function formatMoney(value) {
-
-  if (!validNumber(value)) return '--';
-
-  return '₹' + formatNumber(value);
-
 }
 
 function formatSigned(value, decimals = 2) {
@@ -3102,21 +1472,16 @@ function formatSigned(value, decimals = 2) {
 
   return (
 
-    number > 0 ? '+' : ''
+    (number > 0 ? '+' : '') +
 
-  ) + formatNumber(number, decimals);
+    formatNumber(number, decimals)
 
+  );
 }
 
-function formatPercent(value) {
+// ---------- PRICE COLOR ----------
 
-  if (!validNumber(value)) return '--';
-
-  return formatSigned(value) + '%';
-
-}
-
-function numberColor(value) {
+function getPriceColor(value) {
 
   if (!validNumber(value)) return 'muted';
 
@@ -3124,42 +1489,20 @@ function numberColor(value) {
 
   if (Number(value) < 0) return 'red';
 
-  return 'muted';
-
+  return 'white';
 }
 
-// ========== IST TIME FORMAT ==========
+// ---------- IST TIME FORMAT ----------
 
 function formatTime(value) {
 
   if (!value) return '--';
 
-  let timestamp = value;
+  const date = new Date(value);
 
-  if (
-
-    typeof value === 'number' ||
-
-    /^\d{10,13}$/.test(String(value))
-
-  ) {
-
-    timestamp = Number(value);
-
-    if (timestamp < 1000000000000) {
-
-      timestamp *= 1000;
-
-    }
-
-  }
-
-  const date = new Date(timestamp);
-
-  if (Number.isNaN(date.getTime())) {
+  if (!Number.isFinite(date.getTime())) {
 
     return '--';
-
   }
 
   return date.toLocaleString(
@@ -3172,7 +1515,9 @@ function formatTime(value) {
 
       day: '2-digit',
 
-      month: 'short',
+      month: '2-digit',
+
+      year: 'numeric',
 
       hour: '2-digit',
 
@@ -3185,298 +1530,938 @@ function formatTime(value) {
     }
 
   );
-
 }
 
-// ========== SECURE API CONNECTION ==========
+// ---------- SAFE HTML PROTECTION ----------
 
-async function apiRequest(
+function escapeHTML(value) {
 
-  route,
+  return String(value ?? '--')
 
-  method = 'GET',
+    .replace(/&/g, '&amp;')
 
-  externalSignal = null
+    .replace(/</g, '&lt;')
+
+    .replace(/>/g, '&gt;')
+
+    .replace(/"/g, '&quot;')
+
+    .replace(/'/g, '&#39;');
+}
+
+// ---------- API FETCH ----------
+
+async function fetchAPI(
+
+  path,
+
+  options = {}
 
 ) {
 
   const controller = new AbortController();
 
-  const version = connectionVersion;
-
   const timeout = setTimeout(() => {
 
     controller.abort();
 
-  }, CONFIG.REQUEST_TIMEOUT);
+  }, REQUEST_TIMEOUT);
 
-  const abortRequest = () => {
+  const headers = {
 
-    controller.abort();
+    'Accept': 'application/json',
+
+    ...(options.headers || {})
 
   };
 
-  if (externalSignal) {
+  if (apiKey) {
 
-    if (externalSignal.aborted) {
+    headers['x-api-key'] = apiKey;
+  }
 
-      controller.abort();
+  if (options.dashboardRequest) {
 
-    } else {
-
-      externalSignal.addEventListener(
-
-        'abort',
-
-        abortRequest,
-
-        { once: true }
-
-      );
-
-    }
-
+    activeController = controller;
   }
 
   try {
 
-    const headers = {
+    const response = await fetch(
 
-      'Accept': 'application/json'
+      API_BASE + path,
 
-    };
+      {
 
-    if (scannerApiKey) {
+        method: options.method || 'GET',
 
-      headers['x-api-key'] = scannerApiKey;
+        headers,
 
-    }
+        signal: controller.signal,
 
-    const response = await fetch(route, {
+        cache: 'no-store',
 
-      method,
+        credentials: 'omit'
 
-      headers,
+      }
 
-      cache: 'no-store',
-
-      signal: controller.signal
-
-    });
-
-    if (version !== connectionVersion) {
-
-      throw new Error('CONNECTION CHANGED');
-
-    }
-
-    // ---------- AUTH PROTECTION ----------
-
-    if (
-
-      response.status === 401 ||
-
-      response.status === 403
-
-    ) {
-
-      authBlocked = true;
-
-      throw new Error(
-
-        'INVALID OR MISSING API KEY'
-
-      );
-
-    }
-
-    // ---------- RATE LIMIT PROTECTION ----------
-
-    if (response.status === 429) {
-
-      retryAfter =
-
-        Date.now() + CONFIG.RATE_LIMIT_DELAY;
-
-      throw new Error(
-
-        'RATE LIMIT - RETRY AFTER 30 SEC'
-
-      );
-
-    }
-
-    // ---------- SERVER ERROR ----------
-
-    if (response.status >= 500) {
-
-      retryAfter =
-
-        Date.now() + CONFIG.RETRY_DELAY;
-
-      throw new Error(
-
-        'SERVER TEMPORARILY UNAVAILABLE'
-
-      );
-
-    }
-
-    const data = await response.json();
+    );
 
     if (!response.ok) {
 
-      throw new Error(
+      const error = new Error(
 
-        data.message ||
-
-        data.error ||
-
-        'HTTP ERROR ' + response.status
+        'HTTP ' + response.status
 
       );
 
+      error.status = response.status;
+
+      const retryAfter =
+
+        response.headers.get('Retry-After');
+
+      if (retryAfter) {
+
+        const seconds = Number(retryAfter);
+
+        error.retryAfter =
+
+          Number.isFinite(seconds)
+
+            ? seconds * 1000
+
+            : Math.max(
+
+                0,
+
+                Date.parse(retryAfter) -
+
+                Date.now()
+
+              );
+      }
+
+      throw error;
     }
 
-    if (version !== connectionVersion) {
-
-      throw new Error('CONNECTION CHANGED');
-
-    }
-
-    return data;
+    return await response.json();
 
   } finally {
 
     clearTimeout(timeout);
 
-    externalSignal?.removeEventListener(
+    if (activeController === controller) {
 
-      'abort',
+      activeController = null;
+    }
+  }
+}
 
-      abortRequest
+// ---------- LOGIN SECURITY ----------
+
+async function login() {
+
+  const input = $('apiKeyInput');
+
+  const enteredKey = input.value.trim();
+
+  if (!enteredKey) {
+
+    setText(
+
+      'loginMessage',
+
+      'ENTER SCANNER API KEY',
+
+      'red'
 
     );
 
+    return;
   }
 
+  const loginButton =
+
+    document.querySelector('.login-button');
+
+  if (loginButton.disabled) return;
+
+  loginButton.disabled = true;
+
+  apiKey = enteredKey;
+
+  setText(
+
+    'loginMessage',
+
+    'CONNECTING TO BACKEND...',
+
+    'yellow'
+
+  );
+
+  try {
+
+    const data = await fetchAPI(
+
+      '/api/dashboard'
+
+    );
+
+    if (data.status !== 'OK') {
+
+      throw new Error(
+
+        'INVALID BACKEND RESPONSE'
+
+      );
+    }
+
+    input.value = '';
+
+    $('loginSection')
+
+      .classList.add('hidden');
+
+    $('dashboardSection')
+
+      .classList.remove('hidden');
+
+    setText('loginMessage', '');
+
+    startDashboard();
+
+  } catch (error) {
+
+    apiKey = '';
+
+    const message =
+
+      error.status === 401 ||
+
+      error.status === 403
+
+        ? 'INVALID API KEY OR ACCESS DENIED'
+
+        : 'BACKEND CONNECTION FAILED: ' +
+
+          error.message;
+
+    setText(
+
+      'loginMessage',
+
+      message,
+
+      'red'
+
+    );
+
+  } finally {
+
+    loginButton.disabled = false;
+  }
 }
 
-// ========== RESET INDEX CARD ==========
+// ---------- LOGOUT ----------
 
-function resetIndexCard(symbol) {
+function logout() {
 
-  const fields = [
+  stopDashboard();
 
-    'price',
+  apiKey = '';
 
-    'change',
+  lastDashboard = null;
 
-    'totalOI',
+  $('apiKeyInput').value = '';
 
-    'oi',
+  $('dashboardSection')
 
-    'oiPct',
+    .classList.add('hidden');
 
-    'totalVolume',
+  $('loginSection')
 
-    'volume',
+    .classList.remove('hidden');
 
-    'volumePct',
+  setText(
 
-    'priceChange',
+    'loginMessage',
 
-    'ema9',
+    'LOGGED OUT',
 
-    'ema15',
+    'green'
 
-    'confirm',
-
-    'candleTime'
-
-  ];
-
-  for (const field of fields) {
-
-    setText(symbol + '-' + field, '--');
-
-    setColor(symbol + '-' + field, 'muted');
-
-  }
-
-  const badge = el(symbol + '-trend');
-
-  if (badge) {
-
-    badge.className = 'badge badge-wait';
-
-    badge.textContent = 'WAITING';
-
-  }
-
+  );
 }
 
-// ========== LIVE INDEX PRICE UPDATE ==========
+// ---------- SERVER STATUS UPDATE ----------
+
+function updateServerStatus(data) {
+
+  setText(
+
+    'backendConnection',
+
+    'LIVE BACKEND CONNECTED',
+
+    'green'
+
+  );
+
+  setText(
+
+    'serverHealth',
+
+    data.ready ? 'ONLINE' : 'LOADING',
+
+    data.ready ? 'green' : 'yellow'
+
+  );
+
+  setText(
+
+    'marketStatus',
+
+    data.marketOpen ? 'OPEN' : 'CLOSED',
+
+    data.marketOpen ? 'green' : 'red'
+
+  );
+
+  setText(
+
+    'stockCount',
+
+    formatNumber(data.stockCount, 0)
+
+  );
+
+  setText(
+
+    'indexCount',
+
+    formatNumber(data.indexCount, 0)
+
+  );
+
+  setText(
+
+    'optionCount',
+
+    formatNumber(data.optionCount, 0)
+
+  );
+
+  setText(
+
+    'totalSignals',
+
+    formatNumber(data.totalSignals, 0)
+
+  );
+
+  // ---------- WEBSOCKET STATUS ----------
+
+  const ws = String(
+
+    data.websocket || 'WAIT'
+
+  ).toUpperCase();
+
+  setText(
+
+    'websocketStatus',
+
+    ws,
+
+    ws === 'CONNECTED'
+
+      ? 'green'
+
+      : ws === 'ERROR' ||
+
+        ws === 'AUTH_ERROR' ||
+
+        ws === 'DISCONNECTED'
+
+          ? 'red'
+
+          : 'yellow'
+
+  );
+
+  // ---------- RAM STATUS ----------
+
+  const memory = data.memory || {};
+
+  const ram = memory.ramMB ?? data.ramMB;
+
+  const ramColor =
+
+    !validNumber(ram)
+
+      ? 'muted'
+
+      : Number(ram) > 300
+
+        ? 'red'
+
+        : Number(ram) > 250
+
+          ? 'yellow'
+
+          : 'green';
+
+  setText(
+
+    'ramUsage',
+
+    validNumber(ram)
+
+      ? formatNumber(ram, 0) + ' MB'
+
+      : '-- MB',
+
+    ramColor
+
+  );
+
+  setText(
+
+    'heapUsage',
+
+    validNumber(memory.heapMB)
+
+      ? formatNumber(memory.heapMB, 0) + ' MB'
+
+      : '-- MB'
+
+  );
+
+  setText(
+
+    'memoryStatus',
+
+    memory.status || '--',
+
+    ramColor
+
+  );
+
+  setText(
+
+    'liveIndexCount',
+
+    formatNumber(
+
+      Array.isArray(data.indexes)
+
+        ? data.indexes.filter(
+
+            x => x.live === true
+
+          ).length
+
+        : 0,
+
+      0
+
+    )
+
+  );
+
+  setText(
+
+    'trackedOptions',
+
+    formatNumber(data.trackedOptions, 0)
+
+  );
+
+  setText(
+
+    'backendVersion',
+
+    data.version || '--'
+
+  );
+
+  setText(
+
+    'lastScanTime',
+
+    formatTime(data.lastScan)
+
+  );
+
+  setText(
+
+    'lastUpdated',
+
+    'Updated: ' +
+
+    formatTime(data.updatedAt)
+
+  );
+
+  // ---------- SCANNER STATUS ----------
+
+  const scanning = Boolean(data.scanning);
+
+  const scannerText =
+
+    !data.ready
+
+      ? 'SCANNER INITIALIZING'
+
+      : !data.marketOpen
+
+        ? 'MARKET CLOSED'
+
+        : scanning
+
+          ? 'SCANNER RUNNING'
+
+          : 'WAITING FOR NEXT SCAN';
+
+  setText(
+
+    'scannerStatus',
+
+    scannerText,
+
+    scanning ? 'green' : 'yellow'
+
+  );
+
+  const scanDisabled =
+
+    !data.ready ||
+
+    !data.marketOpen ||
+
+    scanning;
+
+  $('startScanButton').disabled =
+
+    scanDisabled;
+
+  $('indexScanButton').disabled =
+
+    scanDisabled;
+}
+
+// ---------- INDEX SYMBOL NORMALIZATION ----------
+
+function normalizeIndexName(value) {
+
+  const name = String(value || '')
+
+    .toUpperCase()
+
+    .replace(/[^A-Z0-9]/g, '');
+
+  if (
+
+    name === 'NIFTY' ||
+
+    name === 'NIFTY50'
+
+  ) return 'NIFTY';
+
+  if (
+
+    name === 'BANKNIFTY' ||
+
+    name === 'NIFTYBANK'
+
+  ) return 'BANKNIFTY';
+
+  if (
+
+    name === 'FINNIFTY' ||
+
+    name === 'NIFTYFINSERVICE' ||
+
+    name === 'NIFTYFINANCIALSERVICES'
+
+  ) return 'FINNIFTY';
+
+  if (name === 'SENSEX') return 'SENSEX';
+
+  return '';
+}
+
+// ---------- 5/5 CONFIRMATION DISPLAY ----------
+
+function renderIndexConfirmation(
+
+  symbol,
+
+  data
+
+) {
+
+  const element = $(
+
+    symbol + '-confirmation'
+
+  );
+
+  if (!element) return;
+
+  const fresh =
+
+    data.confirmationFresh === true;
+
+  const buyCount =
+
+    validNumber(data.buyCount)
+
+      ? Math.max(
+
+          0,
+
+          Math.min(5, Number(data.buyCount))
+
+        )
+
+      : null;
+
+  const sellCount =
+
+    validNumber(data.sellCount)
+
+      ? Math.max(
+
+          0,
+
+          Math.min(5, Number(data.sellCount))
+
+        )
+
+      : null;
+
+  const available =
+
+    buyCount !== null &&
+
+    sellCount !== null;
+
+  const bestCount = available
+
+    ? Math.max(buyCount, sellCount)
+
+    : 0;
+
+  const color =
+
+    !fresh || !available
+
+      ? 'yellow'
+
+      : bestCount === 5
+
+        ? 'green'
+
+        : 'yellow';
+
+  const confirmationStatus =
+
+    !fresh
+
+      ? 'WAIT / STALE CONFIRMATION'
+
+      : !available
+
+        ? 'WAITING FOR DATA'
+
+        : bestCount === 5
+
+          ? '5/5 TECHNICAL MATCH'
+
+          : 'WAIT';
+
+  const html = `
+
+    <div class="condition-row">
+
+      <span>EMA 9</span>
+
+      <span>
+
+        ${formatNumber(data.ema9)}
+
+      </span>
+
+    </div>
+
+    <div class="condition-row">
+
+      <span>EMA 15</span>
+
+      <span>
+
+        ${formatNumber(data.ema15)}
+
+      </span>
+
+    </div>
+
+    <div class="condition-row">
+
+      <span>Futures OI</span>
+
+      <span>
+
+        ${formatNumber(data.oi, 0)}
+
+      </span>
+
+    </div>
+
+    <div class="condition-row">
+
+      <span>Change in OI</span>
+
+      <span class="${getPriceColor(
+        data.oiChangeValue
+      )}">
+
+        ${formatSigned(
+          data.oiChangeValue, 0
+        )}
+
+      </span>
+
+    </div>
+
+    <div class="condition-row">
+
+      <span>OI Change %</span>
+
+      <span class="${getPriceColor(
+        data.oiChangePct
+      )}">
+
+        ${formatSigned(
+          data.oiChangePct
+        )}%
+
+      </span>
+
+    </div>
+
+    <div class="condition-row">
+
+      <span>Futures Volume</span>
+
+      <span>
+
+        ${formatNumber(data.volume, 0)}
+
+      </span>
+
+    </div>
+
+    <div class="condition-row">
+
+      <span>Volume Ratio</span>
+
+      <span class="${
+        validNumber(data.volumeRatio) &&
+        Number(data.volumeRatio) >= 1.5
+          ? 'green'
+          : 'yellow'
+      }">
+
+        ${formatNumber(data.volumeRatio)}x
+
+      </span>
+
+    </div>
+
+    <div class="condition-row">
+
+      <span>BUY Confirmation</span>
+
+      <span class="green">
+
+        ${buyCount ?? '--'}/5
+
+      </span>
+
+    </div>
+
+    <div class="condition-row">
+
+      <span>SELL Confirmation</span>
+
+      <span class="red">
+
+        ${sellCount ?? '--'}/5
+
+      </span>
+
+    </div>
+
+    <div class="condition-row">
+
+      <span>Trend</span>
+
+      <span>
+
+        ${escapeHTML(data.trend || 'WAIT')}
+
+      </span>
+
+    </div>
+
+    <div class="condition-row">
+
+      <span>Confirmation</span>
+
+      <span class="${color}">
+
+        ${confirmationStatus}
+
+      </span>
+
+    </div>
+
+    <div class="progress-track">
+
+      <div
+
+        class="progress-fill"
+
+        style="width:${
+          fresh ? bestCount * 20 : 0
+        }%">
+
+      </div>
+
+    </div>
+
+    <div class="updated">
+
+      Candle:
+
+      ${escapeHTML(
+        formatTime(data.candleTime)
+      )}
+
+    </div>
+
+  `;
+
+  // Avoid unnecessary DOM updates.
+
+  if (element._lastHTML !== html) {
+
+    element.innerHTML = html;
+
+    element._lastHTML = html;
+  }
+}
+
+// ---------- LIVE INDEX PRICE UPDATE ----------
 
 function updateIndexPrices(indexes) {
 
-  const rows = Array.isArray(indexes)
+  const list = Array.isArray(indexes)
 
     ? indexes
 
     : [];
 
-  for (const symbol of CONFIG.INDEXES) {
+  const received = new Set();
 
-    const item = rows.find(
+  for (const data of list) {
 
-      x => x.symbol === symbol
+    const symbol = normalizeIndexName(
+
+      data.symbol
 
     );
 
-    if (!item) {
-
-      resetIndexCard(symbol);
+    if (!INDEX_NAMES.includes(symbol)) {
 
       continue;
-
     }
 
-    const price = item.price ?? item.ltp;
+    received.add(symbol);
 
-    const change =
+    const price = data.price ?? data.ltp;
 
-      item.changePoints ?? item.change;
+    const previousClose = data.previousClose;
 
-    const changePct =
+    let change =
 
-      item.changePercent ?? item.changePct;
+      data.changePoints ?? data.change;
 
-    const live =
+    let changePct =
 
-      item.live === true &&
+      data.changePercent ?? data.changePct;
 
-      item.stale !== true;
+    // ---------- FALLBACK CALCULATION ----------
 
-    // ---------- LIVE PRICE ----------
+    if (
+
+      !validNumber(change) &&
+
+      validNumber(price) &&
+
+      validNumber(previousClose) &&
+
+      Number(previousClose) > 0
+
+    ) {
+
+      change =
+
+        Number(price) -
+
+        Number(previousClose);
+    }
+
+    if (
+
+      !validNumber(changePct) &&
+
+      validNumber(change) &&
+
+      validNumber(previousClose) &&
+
+      Number(previousClose) > 0
+
+    ) {
+
+      changePct =
+
+        Number(change) /
+
+        Number(previousClose) * 100;
+    }
+
+    const live = data.live === true;
+
+    const color = live
+
+      ? getPriceColor(change)
+
+      : 'muted';
 
     setText(
 
       symbol + '-price',
 
-      formatNumber(price)
+      formatNumber(price),
+
+      color
 
     );
-
-    setColor(
-
-      symbol + '-price',
-
-      live ? '' : 'yellow'
-
-    );
-
-    // ---------- CHANGE POINTS ----------
 
     setText(
 
@@ -3484,2011 +2469,98 @@ function updateIndexPrices(indexes) {
 
       formatSigned(change) +
 
-      ' (' +
+      ' Points (' +
 
-      formatPercent(changePct) +
+      formatSigned(changePct) +
 
-      ')' +
-
-      (live ? '' : ' | STALE')
-
-    );
-
-    setColor(
-
-      symbol + '-change',
-
-      live ? numberColor(change) : 'yellow'
-
-    );
-
-    // ---------- FUTURES OI ----------
-
-    setText(
-
-      symbol + '-totalOI',
-
-      formatNumber(item.oi, 0)
-
-    );
-
-    const oiChange =
-
-      item.oiChangeValue ??
-
-      item.oiChange;
-
-    setText(
-
-      symbol + '-oi',
-
-      formatSigned(oiChange, 0)
-
-    );
-
-    setColor(
-
-      symbol + '-oi',
-
-      numberColor(oiChange)
-
-    );
-
-    // ---------- OI CHANGE PERCENT ----------
-
-    setText(
-
-      symbol + '-oiPct',
-
-      formatPercent(item.oiChangePct)
-
-    );
-
-    setColor(
-
-      symbol + '-oiPct',
-
-      numberColor(item.oiChangePct)
-
-    );
-
-    // ---------- FUTURES VOLUME ----------
-
-    setText(
-
-      symbol + '-totalVolume',
-
-      formatNumber(item.volume, 0)
-
-    );
-
-    setText(
-
-      symbol + '-volume',
-
-      validNumber(item.volumeRatio)
-
-        ? formatNumber(item.volumeRatio) + 'x'
-
-        : '--'
-
-    );
-
-    setColor(
-
-      symbol + '-volume',
-
-      !validNumber(item.volumeRatio)
-
-        ? 'muted'
-
-        : Number(item.volumeRatio) >= 1.5
-
-          ? 'green' : 'yellow'
-
-    );
-
-    // ---------- VOLUME CHANGE ----------
-
-    setText(
-
-      symbol + '-volumePct',
-
-      formatPercent(item.volumeChangePct)
-
-    );
-
-    setColor(
-
-      symbol + '-volumePct',
-
-      numberColor(item.volumeChangePct)
-
-    );
-
-    // ---------- 5 MIN PRICE CHANGE ----------
-
-    setText(
-
-      symbol + '-priceChange',
-
-      formatSigned(item.priceChange)
-
-    );
-
-    setColor(
-
-      symbol + '-priceChange',
-
-      numberColor(item.priceChange)
-
-    );
-
-    // ---------- EMA 9 / 15 ----------
-
-    setText(
-
-      symbol + '-ema9',
-
-      formatNumber(item.ema9)
-
-    );
-
-    setText(
-
-      symbol + '-ema15',
-
-      formatNumber(item.ema15)
-
-    );
-
-    // ---------- CONFIRMATION ----------
-
-    const buyCount = validNumber(item.buyCount)
-
-      ? Number(item.buyCount)
-
-      : null;
-
-    const sellCount = validNumber(item.sellCount)
-
-      ? Number(item.sellCount)
-
-      : null;
-
-    const fresh =
-
-      item.confirmationFresh === true;
-
-    setText(
-
-      symbol + '-confirm',
-
-      'B: ' + (buyCount ?? '--') + '/5' +
-
-      ' S: ' + (sellCount ?? '--') + '/5' +
-
-      (fresh ? '' : ' | OLD')
-
-    );
-
-    setText(
-
-      symbol + '-candleTime',
-
-      formatTime(item.candleTime)
-
-    );
-
-    // ---------- BULLISH BEARISH STATUS ----------
-
-    const badge = el(symbol + '-trend');
-
-    if (!badge) continue;
-
-    badge.className = 'badge badge-wait';
-
-    if (!fresh) {
-
-      badge.textContent = 'WAIT / OLD CANDLE';
-
-    } else if (
-
-      buyCount === 5 && sellCount !== 5
-
-    ) {
-
-      badge.className = 'badge badge-buy';
-
-      badge.textContent = 'BULLISH 5/5';
-
-    } else if (
-
-      sellCount === 5 && buyCount !== 5
-
-    ) {
-
-      badge.className = 'badge badge-sell';
-
-      badge.textContent = 'BEARISH 5/5';
-
-    } else {
-
-      badge.textContent = 'WAITING FOR 5/5';
-
-    }
-
-  }
-
-}
-
-// ========== CONFIRMATION CARD HELPERS ==========
-
-function cardField(card, name, value, color) {
-
-  const node = card.querySelector(
-
-    '[data-field="' + name + '"]'
-
-  );
-
-  if (!node) return;
-
-  const text = String(value ?? '--');
-
-  if (node.textContent !== text) {
-
-    node.textContent = text;
-
-  }
-
-  if (color) {
-
-    node.classList.remove(
-
-      'green',
-
-      'red',
-
-      'yellow',
-
-      'blue',
-
-      'muted'
-
-    );
-
-    node.classList.add(color);
-
-  }
-
-}
-
-// ========== CONDITION STATUS ==========
-
-function setCondition(card, name, passed) {
-
-  const node = card.querySelector(
-
-    '[data-field="' + name + '"]'
-
-  );
-
-  if (!node) return;
-
-  node.classList.remove(
-
-    'condition-pass',
-
-    'condition-fail',
-
-    'condition-wait'
-
-  );
-
-  if (passed === true) {
-
-    node.textContent = 'PASS';
-
-    node.classList.add('condition-pass');
-
-  } else if (passed === false) {
-
-    node.textContent = 'FAIL';
-
-    node.classList.add('condition-fail');
-
-  } else {
-
-    node.textContent = 'WAIT';
-
-    node.classList.add('condition-wait');
-
-  }
-
-}
-
-// ========== LIVE 5/5 CONFIRMATION PANEL ==========
-
-function updateConfirmations(indexes) {
-
-  const container = el('confirmationList');
-
-  const template = el('confirmationTemplate');
-
-  if (!container || !template) return;
-
-  const rows = Array.isArray(indexes)
-
-    ? indexes.filter(
-
-      x => CONFIG.INDEXES.includes(x.symbol)
-
-    )
-
-    : [];
-
-  const existing = new Map();
-
-  for (const node of container.children) {
-
-    if (node.dataset.symbol) {
-
-      existing.set(node.dataset.symbol, node);
-
-    }
-
-  }
-
-  const wanted = new Set();
-
-  for (const item of rows) {
-
-    const symbol = item.symbol;
-
-    if (wanted.has(symbol)) continue;
-
-    wanted.add(symbol);
-
-    let card = existing.get(symbol);
-
-    if (!card) {
-
-      card = template.content
-
-        .firstElementChild.cloneNode(true);
-
-      card.dataset.symbol = symbol;
-
-      container.appendChild(card);
-
-    }
-
-    cardField(card, 'symbol', symbol);
-
-    const fresh =
-
-      item.confirmationFresh === true;
-
-    // ---------- EMA CROSS ----------
-
-    const cross = String(
-
-      item.emaCross ??
-
-      item.cross ??
-
-      ''
-
-    ).toUpperCase();
-
-    const crossPassed =
-
-      cross === 'UP' || cross === 'DOWN'
-
-        ? true
-
-        : cross === 'NONE'
-
-          ? false : null;
-
-    setCondition(
-
-      card,
-
-      'emaCross',
-
-      fresh ? crossPassed : null
-
-    );
-
-    // ---------- OI INCREASE ----------
-
-    const oiPassed =
-
-      typeof item.oiIncrease === 'boolean'
-
-        ? item.oiIncrease
-
-        : null;
-
-    setCondition(
-
-      card,
-
-      'oiIncrease',
-
-      fresh ? oiPassed : null
-
-    );
-
-    // ---------- POSITIVE OI CHANGE ----------
-
-    const oiChange =
-
-      item.oiChangeValue ??
-
-      item.oiChange;
-
-    setCondition(
-
-      card,
-
-      'positiveOI',
-
-      fresh && validNumber(oiChange)
-
-        ? Number(oiChange) > 0
-
-        : null
-
-    );
-
-    // ---------- VOLUME INCREASE ----------
-
-    const volumePassed =
-
-      typeof item.volumeIncrease === 'boolean'
-
-        ? item.volumeIncrease
-
-        : null;
-
-    setCondition(
-
-      card,
-
-      'volumeIncrease',
-
-      fresh ? volumePassed : null
-
-    );
-
-    // ---------- PRICE DIRECTION ----------
-
-    const pricePassed =
-
-      typeof item.priceDirectionPassed
-
-        === 'boolean'
-
-        ? item.priceDirectionPassed
-
-        : null;
-
-    setCondition(
-
-      card,
-
-      'priceDirection',
-
-      fresh ? pricePassed : null
-
-    );
-
-    // ---------- BACKEND CONFIRMATION SCORE ----------
-
-    const buyCount = validNumber(item.buyCount)
-
-      ? Number(item.buyCount)
-
-      : null;
-
-    const sellCount = validNumber(item.sellCount)
-
-      ? Number(item.sellCount)
-
-      : null;
-
-    cardField(
-
-      card,
-
-      'buyCount',
-
-      (buyCount ?? '--') + '/5'
-
-    );
-
-    cardField(
-
-      card,
-
-      'sellCount',
-
-      (sellCount ?? '--') + '/5'
-
-    );
-
-    let status = 'WAITING';
-
-    let color = 'yellow';
-
-    if (!fresh) {
-
-      status = 'OLD CANDLE';
-
-    } else if (
-
-      buyCount === 5 && sellCount !== 5
-
-    ) {
-
-      status = 'BULLISH 5/5';
-
-      color = 'green';
-
-    } else if (
-
-      sellCount === 5 && buyCount !== 5
-
-    ) {
-
-      status = 'BEARISH 5/5';
-
-      color = 'red';
-
-    }
-
-    cardField(
-
-      card,
-
-      'signalStatus',
-
-      status,
+      '%)',
 
       color
 
     );
 
-    cardField(
+    const badge = $(symbol + '-live');
 
-      card,
+    badge.className = live
 
-      'candleTime',
+      ? 'live-badge'
 
-      formatTime(item.candleTime)
+      : 'stale-badge';
+
+    badge.textContent = live
+
+      ? 'LIVE'
+
+      : validNumber(price)
+
+        ? 'STALE'
+
+        : 'WAIT';
+
+    setText(
+
+      symbol + '-updated',
+
+      (live ? 'Live: ' : 'Last quote: ') +
+
+      formatTime(data.updatedAt)
 
     );
 
+    renderIndexConfirmation(
+
+      symbol,
+
+      data
+
+    );
   }
 
-  for (const [symbol, node] of existing) {
+  // ---------- MISSING INDEX PROTECTION ----------
 
-    if (!wanted.has(symbol)) {
+  for (const symbol of INDEX_NAMES) {
 
-      node.remove();
+    if (received.has(symbol)) continue;
 
-    }
+    setText(
 
-  }
+      symbol + '-price',
 
-  if (rows.length) {
+      '--',
 
-    container.querySelectorAll('.empty')
-
-      .forEach(node => node.remove());
-
-  } else {
-
-    container.replaceChildren();
-
-    const empty = document.createElement('div');
-
-    empty.className = 'empty';
-
-    empty.textContent =
-
-      'WAITING FOR COMPLETED 5 MINUTE CANDLE';
-
-    container.appendChild(empty);
-
-  }
-
-}
-
-// ========== PART 5A END ==========
-  
-// ========== PART 5B START ==========
-
-// ========== SIGNAL FORMAT HELPERS ==========
-
-function formatSignedMoney(value) {
-
-  if (!validNumber(value)) return '--';
-
-  const number = Number(value);
-
-  const sign = number > 0
-
-    ? '+'
-
-    : number < 0 ? '-' : '';
-
-  return sign + '₹' +
-
-    formatNumber(Math.abs(number));
-
-}
-
-// ========== SIGNAL ACTION ==========
-
-function getSignalAction(signal) {
-
-  const action = String(
-
-    signal.action ?? ''
-
-  ).toUpperCase().trim();
-
-  const actions = {
-
-    'SELL CE': 'CE SELL',
-
-    'SELL PE': 'PE SELL',
-
-    'BUY CE': 'CE BUY',
-
-    'BUY PE': 'PE BUY',
-
-    'CE SELL': 'CE SELL',
-
-    'PE SELL': 'PE SELL',
-
-    'CE BUY': 'CE BUY',
-
-    'PE BUY': 'PE BUY'
-
-  };
-
-  return actions[action] || '--';
-
-}
-
-// ========== SIGNAL DIRECTION ==========
-
-function getSignalDirection(signal) {
-
-  const type = String(
-
-    signal.signal ?? ''
-
-  ).toUpperCase();
-
-  if (
-
-    type === 'VERY_STRONG_BUY' ||
-
-    type === 'BULLISH'
-
-  ) {
-
-    return 'BULLISH';
-
-  }
-
-  if (
-
-    type === 'VERY_STRONG_SELL' ||
-
-    type === 'BEARISH'
-
-  ) {
-
-    return 'BEARISH';
-
-  }
-
-  return 'WAIT';
-
-}
-
-// ========== SIGNAL UNIQUE ID ==========
-
-function getSignalCardKey(signal) {
-
-  return [
-
-    signal.symbol ?? '',
-
-    signal.optionInstrumentKey ??
-
-      signal.instrumentKey ??
-
-      signal.strike ?? '',
-
-    signal.expiry ?? '',
-
-    signal.action ?? '',
-
-    signal.alertTime ??
-
-      signal.candleTime ?? ''
-
-  ].join('|');
-
-}
-
-// ========== TARGET AND SL STATUS ==========
-
-function updateHitStatus(
-
-  card,
-
-  field,
-
-  hit,
-
-  hitTime,
-
-  isStopLoss = false
-
-) {
-
-  let status = 'WAIT';
-
-  let color = 'yellow';
-
-  if (hit === true) {
-
-    status = 'HIT';
-
-    color = isStopLoss
-
-      ? 'red' : 'green';
-
-    if (hitTime) {
-
-      status += ' | ' + formatTime(hitTime);
-
-    }
-
-  } else if (hit === false) {
-
-    status = 'NOT HIT';
-
-    color = 'muted';
-
-  }
-
-  cardField(
-
-    card,
-
-    field,
-
-    status,
-
-    color
-
-  );
-
-}
-
-// ========== UPDATE SIGNAL CARD ==========
-
-function updateSignalCard(card, signal) {
-
-  const direction =
-
-    getSignalDirection(signal);
-
-  const action =
-
-    getSignalAction(signal);
-
-  const bullish =
-
-    direction === 'BULLISH';
-
-  const bearish =
-
-    direction === 'BEARISH';
-
-  card.classList.remove(
-
-    'signal-buy',
-
-    'signal-sell'
-
-  );
-
-  if (bullish) {
-
-    card.classList.add('signal-buy');
-
-  }
-
-  if (bearish) {
-
-    card.classList.add('signal-sell');
-
-  }
-
-  const option = signal.option || {};
-
-  const risk = signal.optionRisk || {};
-
-  const strike =
-
-    signal.strike ?? option.strike;
-
-  const side =
-
-    signal.side ??
-
-    signal.optionType ??
-
-    option.side ??
-
-    (
-
-      action.startsWith('CE') ? 'CE' :
-
-      action.startsWith('PE') ? 'PE' : '--'
+      'muted'
 
     );
 
-  // ========== SYMBOL DETAILS ==========
+    setText(
 
-  cardField(
+      symbol + '-change',
 
-    card,
+      '-- Points (--%)',
 
-    'symbol',
-
-    signal.symbol ?? '--'
-
-  );
-
-  cardField(
-
-    card,
-
-    'strike',
-
-    formatNumber(strike, 0)
-
-  );
-
-  cardField(card, 'side', side);
-
-  cardField(
-
-    card,
-
-    'marketType',
-
-    signal.marketType ?? '--'
-
-  );
-
-  // ========== ACTION BADGE ==========
-
-  const actionNode = card.querySelector(
-
-    '[data-field="action"]'
-
-  );
-
-  if (actionNode) {
-
-    actionNode.className =
-
-      'badge ' +
-
-      (
-
-        bullish ? 'badge-buy' :
-
-        bearish ? 'badge-sell' :
-
-        'badge-wait'
-
-      );
-
-    actionNode.textContent = action;
-
-  }
-
-  cardField(
-
-    card,
-
-    'signal',
-
-    bullish ? 'VERY STRONG BULLISH' :
-
-    bearish ? 'VERY STRONG BEARISH' :
-
-    'WAITING',
-
-    bullish ? 'green' :
-
-    bearish ? 'red' : 'yellow'
-
-  );
-
-  // ========== CONFIRMATION SCORE ==========
-
-  const score =
-
-    signal.confirmationCount ??
-
-    signal.score ??
-
-    (
-
-      bullish ? signal.buyCount :
-
-      bearish ? signal.sellCount :
-
-      null
+      'muted'
 
     );
 
-  cardField(
+    $(symbol + '-live').className =
 
-    card,
+      'stale-badge';
 
-    'confirmation',
+    setText(symbol + '-live', 'WAIT');
 
-    validNumber(score)
+    setText(
 
-      ? formatNumber(score, 0) + '/5'
+      symbol + '-updated',
 
-      : '--/5',
-
-    validNumber(score) && Number(score) === 5
-
-      ? 'green' : 'yellow'
-
-  );
-
-  // ========== ENTRY SL TARGET ==========
-
-  const entry =
-
-    signal.entry ?? risk.entry;
-
-  const stopLoss =
-
-    signal.stopLoss ?? risk.stopLoss;
-
-  const target1 =
-
-    signal.target1 ?? risk.target1;
-
-  const target2 =
-
-    signal.target2 ?? risk.target2;
-
-  const riskPerLot =
-
-    signal.riskPerLot ?? risk.riskPerLot;
-
-  cardField(
-
-    card, 'entry',
-
-    formatMoney(entry), 'blue'
-
-  );
-
-  cardField(
-
-    card, 'stopLoss',
-
-    formatMoney(stopLoss), 'red'
-
-  );
-
-  cardField(
-
-    card, 'target1',
-
-    formatMoney(target1), 'green'
-
-  );
-
-  cardField(
-
-    card, 'target2',
-
-    formatMoney(target2), 'green'
-
-  );
-
-  cardField(
-
-    card, 'riskPerLot',
-
-    formatMoney(riskPerLot), 'yellow'
-
-  );
-
-  // ========== LIVE OPTION PRICE ==========
-
-  const optionLTP =
-
-    signal.optionLTP ??
-
-    signal.latestPrice;
-
-  const live =
-
-    signal.live === true &&
-
-    signal.stale !== true;
-
-  const closed =
-
-    signal.trackingClosed === true;
-
-  cardField(
-
-    card,
-
-    'optionLTP',
-
-    formatMoney(optionLTP),
-
-    live ? '' : 'yellow'
-
-  );
-
-  // ========== ESTIMATED PROFIT LOSS ==========
-
-  const pnl = signal.pnlPerLot;
-
-  const pnlPercent = signal.pnlPercent;
-
-  const pnlAvailable =
-
-    live || closed;
-
-  cardField(
-
-    card,
-
-    'pnlPerLot',
-
-    pnlAvailable
-
-      ? formatSignedMoney(pnl)
-
-      : '--',
-
-    pnlAvailable
-
-      ? numberColor(pnl)
-
-      : 'yellow'
-
-  );
-
-  cardField(
-
-    card,
-
-    'pnlPercent',
-
-    pnlAvailable
-
-      ? formatPercent(pnlPercent)
-
-      : '--',
-
-    pnlAvailable
-
-      ? numberColor(pnlPercent)
-
-      : 'yellow'
-
-  );
-
-  // ========== AUTOMATIC STRIKE DETAILS ==========
-
-  cardField(
-
-    card,
-
-    'strikePrice',
-
-    formatNumber(strike, 0)
-
-  );
-
-  cardField(card, 'optionType', side);
-
-  cardField(
-
-    card,
-
-    'expiry',
-
-    signal.expiry ?? option.expiry ?? '--'
-
-  );
-
-  cardField(
-
-    card,
-
-    'lotSize',
-
-    formatNumber(
-
-      signal.lotSize ?? option.lotSize,
-
-      0
-
-    )
-
-  );
-
-  cardField(
-
-    card,
-
-    'delta',
-
-    formatNumber(
-
-      signal.delta ?? option.delta,
-
-      4
-
-    )
-
-  );
-
-  cardField(
-
-    card,
-
-    'bid',
-
-    formatMoney(
-
-      signal.bid ?? option.bid
-
-    )
-
-  );
-
-  cardField(
-
-    card,
-
-    'ask',
-
-    formatMoney(
-
-      signal.ask ?? option.ask
-
-    )
-
-  );
-
-  const spread =
-
-    signal.spread ?? option.spread;
-
-  cardField(
-
-    card,
-
-    'spread',
-
-    validNumber(spread)
-
-      ? formatNumber(spread) + '%'
-
-      : '--',
-
-    !validNumber(spread)
-
-      ? 'muted'
-
-      : Number(spread) <= 2
-
-        ? 'green' : 'red'
-
-  );
-
-  cardField(
-
-    card,
-
-    'optionOI',
-
-    formatNumber(
-
-      signal.optionOI ?? option.oi,
-
-      0
-
-    )
-
-  );
-
-  cardField(
-
-    card,
-
-    'optionVolume',
-
-    formatNumber(
-
-      signal.optionVolume ?? option.volume,
-
-      0
-
-    )
-
-  );
-
-  // ========== TECHNICAL DETAILS ==========
-
-  cardField(
-
-    card,
-
-    'ema9',
-
-    formatNumber(signal.ema9)
-
-  );
-
-  cardField(
-
-    card,
-
-    'ema15',
-
-    formatNumber(signal.ema15)
-
-  );
-
-  const cross = String(
-
-    signal.emaCross ??
-
-    signal.cross ??
-
-    ''
-
-  ).toUpperCase();
-
-  cardField(
-
-    card,
-
-    'emaCross',
-
-    cross || '--',
-
-    cross === 'UP' ? 'green' :
-
-    cross === 'DOWN' ? 'red' : 'yellow'
-
-  );
-
-  cardField(
-
-    card,
-
-    'oi',
-
-    formatNumber(signal.oi, 0)
-
-  );
-
-  cardField(
-
-    card,
-
-    'previousOI',
-
-    formatNumber(signal.previousOI, 0)
-
-  );
-
-  const oiChange =
-
-    signal.oiChangeValue ??
-
-    signal.oiChange;
-
-  cardField(
-
-    card,
-
-    'oiChange',
-
-    formatSigned(oiChange, 0),
-
-    numberColor(oiChange)
-
-  );
-
-  cardField(
-
-    card,
-
-    'oiChangePct',
-
-    formatPercent(signal.oiChangePct),
-
-    numberColor(signal.oiChangePct)
-
-  );
-
-  cardField(
-
-    card,
-
-    'volume',
-
-    formatNumber(signal.volume, 0)
-
-  );
-
-  cardField(
-
-    card,
-
-    'previousVolume',
-
-    formatNumber(signal.previousVolume, 0)
-
-  );
-
-  cardField(
-
-    card,
-
-    'volumeRatio',
-
-    validNumber(signal.volumeRatio)
-
-      ? formatNumber(signal.volumeRatio) + 'x'
-
-      : '--',
-
-    !validNumber(signal.volumeRatio)
-
-      ? 'muted'
-
-      : Number(signal.volumeRatio) >= 1.5
-
-        ? 'green' : 'yellow'
-
-  );
-
-  cardField(
-
-    card,
-
-    'volumeChangePct',
-
-    formatPercent(signal.volumeChangePct),
-
-    numberColor(signal.volumeChangePct)
-
-  );
-
-  cardField(
-
-    card,
-
-    'priceChange',
-
-    formatSigned(signal.priceChange),
-
-    numberColor(signal.priceChange)
-
-  );
-
-  cardField(
-
-    card,
-
-    'priceChangePct',
-
-    formatPercent(signal.priceChangePct),
-
-    numberColor(signal.priceChangePct)
-
-  );
-
-  // ========== FIVE CONDITIONS ==========
-
-  const conditions =
-
-    signal.conditions || {};
-
-  const emaPassed =
-
-    conditions.emaCross ??
-
-    signal.emaCrossPassed ??
-
-    (
-
-      cross === 'UP' || cross === 'DOWN'
-
-        ? (
-
-            bullish ? cross === 'UP' :
-
-            bearish ? cross === 'DOWN' :
-
-            null
-
-          )
-
-        : cross === 'NONE' ? false : null
+      'No live data received'
 
     );
 
-  setCondition(
-
-    card,
-
-    'conditionEMA',
-
-    emaPassed
-
-  );
-
-  setCondition(
-
-    card,
-
-    'conditionOI',
-
-    conditions.oiIncrease ??
-
-    signal.oiIncrease
-
-  );
-
-  setCondition(
-
-    card,
-
-    'conditionOIChange',
-
-    conditions.positiveOI ??
-
-    (
-
-      validNumber(oiChange)
-
-        ? Number(oiChange) > 0
-
-        : null
-
-    )
-
-  );
-
-  setCondition(
-
-    card,
-
-    'conditionVolume',
-
-    conditions.volumeIncrease ??
-
-    signal.volumeIncrease
-
-  );
-
-  setCondition(
-
-    card,
-
-    'conditionPrice',
-
-    conditions.priceDirection ??
-
-    signal.priceDirectionPassed
-
-  );
-
-  // ========== TARGET 1 MONITOR ==========
-
-  updateHitStatus(
-
-    card,
-
-    'target1Status',
-
-    signal.target1Hit,
-
-    signal.target1HitTime
-
-  );
-
-  // ========== TARGET 2 MONITOR ==========
-
-  updateHitStatus(
-
-    card,
-
-    'target2Status',
-
-    signal.target2Hit,
-
-    signal.target2HitTime
-
-  );
-
-  // ========== STOP LOSS MONITOR ==========
-
-  updateHitStatus(
-
-    card,
-
-    'stopLossStatus',
-
-    signal.stopLossHit,
-
-    signal.stopLossHitTime,
-
-    true
-
-  );
-
-  // ========== HIGHEST PROFIT LOSS ==========
-
-  cardField(
-
-    card,
-
-    'highestProfit',
-
-    formatSignedMoney(signal.highestProfit),
-
-    numberColor(signal.highestProfit)
-
-  );
-
-  cardField(
-
-    card,
-
-    'highestLoss',
-
-    formatSignedMoney(signal.highestLoss),
-
-    numberColor(signal.highestLoss)
-
-  );
-
-  // ========== TRACKING STATUS ==========
-
-  let tradeStatus =
-
-    signal.tradeStatus ?? 'WAITING';
-
-  let tradeColor = 'yellow';
-
-  if (signal.stopLossHit === true) {
-
-    tradeColor = 'red';
-
-  } else if (
-
-    signal.target1Hit === true ||
-
-    signal.target2Hit === true
-
-  ) {
-
-    tradeColor = 'green';
-
-  } else if (live && !closed) {
-
-    tradeColor = 'blue';
-
+    renderIndexConfirmation(symbol, {});
   }
-
-  cardField(
-
-    card,
-
-    'tradeStatus',
-
-    tradeStatus,
-
-    tradeColor
-
-  );
-
-  // ========== LIVE PRICE STATUS ==========
-
-  cardField(
-
-    card,
-
-    'priceStatus',
-
-    closed ? 'TRACKING CLOSED' :
-
-    live ? 'LIVE UPSTOX PRICE' :
-
-    validNumber(optionLTP)
-
-      ? 'STALE PRICE'
-
-      : 'WAITING FOR PRICE',
-
-    closed ? 'muted' :
-
-    live ? 'green' : 'yellow'
-
-  );
-
-  // ========== SIGNAL TIME ==========
-
-  cardField(
-
-    card,
-
-    'alertTime',
-
-    formatTime(signal.alertTime)
-
-  );
-
-  cardField(
-
-    card,
-
-    'candleTime',
-
-    formatTime(signal.candleTime)
-
-  );
-
-  cardField(
-
-    card,
-
-    'priceUpdatedAt',
-
-    formatTime(signal.priceUpdatedAt)
-
-  );
-
 }
 
-// ========== LOW MEMORY SIGNAL RENDERING ==========
-
-function renderSignalList(
-
-  containerId,
-
-  signals,
-
-  emptyMessage
-
-) {
-
-  const container = el(containerId);
-
-  const template = el('signalCardTemplate');
-
-  if (!container || !template) return;
-
-  if (container.hidden) return;
-
-  const rows = Array.isArray(signals)
-
-    ? signals.filter(
-
-        item => item &&
-
-        typeof item === 'object'
-
-      ).slice(0, CONFIG.MAX_SIGNAL_CARDS)
-
-    : [];
-
-  // ---------- EXISTING SIGNAL CARDS ----------
-
-  const existing = new Map();
-
-  for (const node of container.children) {
-
-    if (node.dataset.signalKey) {
-
-      existing.set(
-
-        node.dataset.signalKey,
-
-        node
-
-      );
-
-    }
-
-  }
-
-  const wanted = new Set();
-
-  const orderedCards = [];
-
-  // ---------- UPDATE OR CREATE CARD ----------
-
-  for (const signal of rows) {
-
-    const key = getSignalCardKey(signal);
-
-    if (wanted.has(key)) continue;
-
-    wanted.add(key);
-
-    let card = existing.get(key);
-
-    if (!card) {
-
-      card = template.content
-
-        .firstElementChild.cloneNode(true);
-
-      card.dataset.signalKey = key;
-
-    }
-
-    updateSignalCard(card, signal);
-
-    orderedCards.push(card);
-
-  }
-
-  // ---------- REMOVE OLD SIGNAL CARDS ----------
-
-  for (const [key, card] of existing) {
-
-    if (!wanted.has(key)) {
-
-      card.remove();
-
-    }
-
-  }
-
-  // ---------- EMPTY SIGNAL STATUS ----------
-
-  if (!orderedCards.length) {
-
-    if (
-
-      container.children.length === 1 &&
-
-      container.firstElementChild
-
-        .classList.contains('empty')
-
-    ) {
-
-      container.firstElementChild.textContent =
-
-        emptyMessage;
-
-      return;
-
-    }
-
-    container.replaceChildren();
-
-    const empty = document.createElement('div');
-
-    empty.className = 'empty';
-
-    empty.textContent = emptyMessage;
-
-    container.appendChild(empty);
-
-    return;
-
-  }
-
-  container.querySelectorAll('.empty')
-
-    .forEach(node => node.remove());
-
-  // ---------- KEEP CORRECT SIGNAL ORDER ----------
-
-  orderedCards.forEach((card, index) => {
-
-    const current = container.children[index];
-
-    if (current !== card) {
-
-      container.insertBefore(
-
-        card,
-
-        current || null
-
-      );
-
-    }
-
-  });
-
-}
-
-// ========== UPDATE ALL SIGNAL SECTIONS ==========
-
-function updateAllSignals(data) {
-
-  const alerts = Array.isArray(data.alerts)
-
-    ? data.alerts : [];
-
-  const liveMap = new Map();
-
-  for (const alert of alerts) {
-
-    if (!alert || typeof alert !== 'object') {
-
-      continue;
-
-    }
-
-    liveMap.set(
-
-      getSignalCardKey(alert),
-
-      alert
-
-    );
-
-  }
-
-  // ---------- MERGE LIVE OPTION DATA ----------
-
-  function mergeLiveData(signals) {
-
-    if (!Array.isArray(signals)) return [];
-
-    return signals.filter(Boolean).map(signal => {
-
-      const liveSignal = liveMap.get(
-
-        getSignalCardKey(signal)
-
-      );
-
-      return liveSignal
-
-        ? { ...signal, ...liveSignal }
-
-        : signal;
-
-    });
-
-  }
-
-  // ---------- INDEX SIGNALS ----------
-
-  renderSignalList(
-
-    'indexSignalsList',
-
-    mergeLiveData(data.indexSignals),
-
-    'WAITING FOR INDEX 5/5 CONFIRMATION'
-
-  );
-
-  // ---------- BULLISH SIGNALS ----------
-
-  renderSignalList(
-
-    'bullishSignalsList',
-
-    mergeLiveData(data.bullish),
-
-    'NO BULLISH 5/5 SIGNAL'
-
-  );
-
-  // ---------- BEARISH SIGNALS ----------
-
-  renderSignalList(
-
-    'bearishSignalsList',
-
-    mergeLiveData(data.bearish),
-
-    'NO BEARISH 5/5 SIGNAL'
-
-  );
-
-  // ---------- NSE F&O STOCK SIGNALS ----------
-
-  renderSignalList(
-
-    'stockSignalsList',
-
-    mergeLiveData(data.stockSignals),
-
-    'WAITING FOR STOCK 5/5 CONFIRMATION'
-
-  );
-
-  // ---------- LIVE OPTION MONITOR ----------
-
-  renderSignalList(
-
-    'liveAlertsList',
-
-    alerts,
-
-    'NO LIVE OPTION SIGNAL AVAILABLE'
-
-  );
-
-  // ---------- SIGNAL HISTORY ----------
-
-  const history = Array.isArray(data.history)
-
-    ? data.history : [];
-
-  setText(
-
-    'historyCount',
-
-    Array.isArray(data.history)
-
-      ? formatNumber(history.length, 0)
-
-      : '--'
-
-  );
-
-  renderSignalList(
-
-    'historyList',
-
-    history,
-
-    'NO SIGNAL HISTORY AVAILABLE'
-
-  );
-
-}
-
-// ========== UPDATE SIGNAL COUNTS ==========
+// ---------- SIGNAL SUMMARY UPDATE ----------
 
 function updateSignalSummary(data) {
 
@@ -5502,27 +2574,13 @@ function updateSignalSummary(data) {
 
     'stockSignalCount',
 
-    'totalSignals',
-
     'activeSignals',
-
-    'trackedOptions',
 
     'target1Hits',
 
     'target2Hits',
 
-    'stopLossHits',
-
-    'subscribedCount',
-
-    'stockCount',
-
-    'indexCount',
-
-    'optionCount',
-
-    'liveIndexCount'
+    'stopLossHits'
 
   ];
 
@@ -5535,10 +2593,7 @@ function updateSignalSummary(data) {
       formatNumber(data[field], 0)
 
     );
-
   }
-
-  // ---------- TOTAL ESTIMATED P&L ----------
 
   const pnl = data.estimatedTotalPnL;
 
@@ -5546,1155 +2601,473 @@ function updateSignalSummary(data) {
 
     'totalPnL',
 
-    formatSignedMoney(pnl)
+    validNumber(pnl)
+
+      ? '₹' + formatSigned(pnl)
+
+      : '--',
+
+    getPriceColor(pnl)
 
   );
-
-  setColor(
-
-    'totalPnL',
-
-    numberColor(pnl)
-
-  );
-
 }
 
-// ========== PART 5B END ==========
-  
-// ========== PART 5C START ==========
+// ---------- MARK STALE DATA ----------
 
-// ========== SERVER RAM MONITOR ==========
+function markDashboardStale() {
 
-function updateRAM(data) {
+  for (const symbol of INDEX_NAMES) {
 
-  const memory = data.memory || {};
+    const badge = $(symbol + '-live');
 
-  const ram = memory.ramMB ?? data.ramMB;
+    if (badge) {
 
-  const target =
+      badge.className = 'stale-badge';
 
-    memory.targetMB ?? CONFIG.RAM_TARGET;
-
-  const warning =
-
-    memory.warningMB ?? CONFIG.RAM_WARNING;
-
-  setText(
-
-    'ramUsage',
-
-    validNumber(ram)
-
-      ? formatNumber(ram, 0) + ' MB'
-
-      : '-- MB'
-
-  );
-
-  setText(
-
-    'ramTarget',
-
-    formatNumber(target, 0) + ' MB'
-
-  );
-
-  setText(
-
-    'ramWarning',
-
-    formatNumber(warning, 0) + ' MB'
-
-  );
-
-  let status = 'WAITING';
-
-  let color = 'yellow';
-
-  let barColor = '#ffd54f';
-
-  if (validNumber(ram)) {
-
-    if (Number(ram) <= Number(target)) {
-
-      status = 'NORMAL';
-
-      color = 'green';
-
-      barColor = '#00e5a0';
-
-    } else if (
-
-      Number(ram) < Number(warning)
-
-    ) {
-
-      status = 'ABOVE TARGET';
-
-      color = 'yellow';
-
-      barColor = '#ffd54f';
-
-    } else {
-
-      status = 'HIGH MEMORY';
-
-      color = 'red';
-
-      barColor = '#ff5252';
-
+      badge.textContent = 'STALE';
     }
 
-  }
+    setText(
 
-  setText('ramStatus', status);
+      symbol + '-updated',
 
-  setColor('ramStatus', color);
-
-  setColor('ramUsage', color);
-
-  const bar = el('ramBar');
-
-  if (bar) {
-
-    const percentage =
-
-      validNumber(ram) && Number(target) > 0
-
-        ? Math.min(
-
-            100,
-
-            Math.max(
-
-              0,
-
-              Number(ram) /
-
-              Number(target) * 100
-
-            )
-
-          )
-
-        : 0;
-
-    bar.style.width = percentage + '%';
-
-    bar.style.background = barColor;
-
-  }
-
-  setText(
-
-    'heapUsage',
-
-    validNumber(memory.heapMB)
-
-      ? formatNumber(memory.heapMB, 0) + ' MB'
-
-      : '--'
-
-  );
-
-  setText(
-
-    'historyCache',
-
-    formatNumber(
-
-      memory.historicalCache ??
-
-      memory.historyCache,
-
-      0
-
-    )
-
-  );
-
-  setText(
-
-    'dailyCache',
-
-    formatNumber(memory.dailyCache, 0)
-
-  );
-
-  setText(
-
-    'optionCache',
-
-    formatNumber(memory.optionPriceCache, 0)
-
-  );
-
-}
-
-// ========== SCANNER BUTTON CONTROL ==========
-
-function updateScanButtons(data) {
-
-  const scanning =
-
-    data?.scanning === true ||
-
-    (
-
-      data?.scanning &&
-
-      typeof data.scanning === 'object' &&
-
-      Object.values(data.scanning)
-
-        .some(value => value === true)
+      'Connection interrupted — last known quote'
 
     );
 
-  const enabled = Boolean(
+    const price = $(symbol + '-price');
 
-    data?.ready === true &&
+    if (price) {
 
-    data?.marketOpen === true &&
+      price.classList.remove(
 
-    scannerApiKey &&
+        'green', 'red', 'white', 'yellow'
 
-    !authBlocked &&
+      );
 
-    !manualScanLoading &&
-
-    !scanning
-
-  );
-
-  for (const id of [
-
-    'scanIndexBtn',
-
-    'scanStockBtn',
-
-    'scanAllBtn'
-
-  ]) {
-
-    const button = el(id);
-
-    if (button) {
-
-      button.disabled = !enabled;
-
+      price.classList.add('muted');
     }
 
+    renderIndexConfirmation(symbol, {});
   }
 
-}
+  setText('liveIndexCount', '0', 'yellow');
 
-// ========== SERVER STATUS ==========
+  setText('marketStatus', 'UNKNOWN', 'yellow');
 
-function updateServerStatus(data) {
+  setText('websocketStatus', 'UNKNOWN', 'yellow');
 
-  const ready = data.ready === true;
-
-  const marketOpen =
-
-    data.marketOpen === true;
-
-  const ws = String(
-
-    data.websocket ??
-
-    data.wsStatus ??
-
-    'WAITING'
-
-  ).toUpperCase();
-
-  setText(
-
-    'serverStatus',
-
-    ready ? 'ONLINE' : 'INITIALIZING'
-
-  );
-
-  setColor(
-
-    'serverStatus',
-
-    ready ? 'green' : 'yellow'
-
-  );
-
-  setText(
-
-    'marketStatus',
-
-    typeof data.marketOpen !== 'boolean'
-
-      ? 'UNKNOWN'
-
-      : marketOpen ? 'OPEN' : 'CLOSED'
-
-  );
-
-  setColor(
-
-    'marketStatus',
-
-    marketOpen ? 'green' : 'yellow'
-
-  );
-
-  setText('wsStatus', ws);
-
-  setColor(
-
-    'wsStatus',
-
-    ws === 'CONNECTED'
-
-      ? 'green' : 'yellow'
-
-  );
-
-  setText(
-
-    'apiKeyStatus',
-
-    scannerApiKey
-
-      ? 'API CONNECTED'
-
-      : 'PUBLIC API MODE'
-
-  );
-
-  setColor('apiKeyStatus', 'green');
-
-  const scanning =
-
-    data.scanning === true ||
-
-    (
-
-      data.scanning &&
-
-      typeof data.scanning === 'object' &&
-
-      Object.values(data.scanning)
-
-        .some(value => value === true)
-
-    );
+  setText('totalPnL', '--', 'muted');
 
   setText(
 
     'scannerStatus',
 
-    !ready ? 'INITIALIZING' :
+    'CONNECTION INTERRUPTED',
 
-    scanning ? 'SCANNING' :
-
-    marketOpen ? 'AUTO SCANNER READY' :
-
-    'MARKET CLOSED'
+    'yellow'
 
   );
 
-  setColor(
+  $('startScanButton').disabled = true;
 
-    'scannerStatus',
+  $('indexScanButton').disabled = true;
 
-    ready && marketOpen
+  const tracking = $('liveOptionSignals');
 
-      ? 'green' : 'yellow'
+  if (tracking) {
 
-  );
+    tracking.textContent =
 
-  setText(
-
-    'lastScan',
-
-    formatTime(
-
-      data.lastScan?.time ??
-
-      data.lastScan?.timestamp ??
-
-      data.lastScan
-
-    )
-
-  );
-
-  setText(
-
-    'lastUpdate',
-
-    formatTime(data.updatedAt)
-
-  );
-
-  updateScanButtons(data);
-
+      'Live option data unavailable — waiting for reconnect';
+  }
 }
 
-// ========== COMPLETE DASHBOARD UPDATE ==========
+// ---------- MAIN DASHBOARD RENDER ----------
 
-function updateDashboard(data) {
-
-  if (!data || typeof data !== 'object') {
-
-    throw new Error('INVALID DASHBOARD DATA');
-
-  }
-
-  latestDashboard = data;
+function renderDashboard(data) {
 
   updateServerStatus(data);
 
   updateIndexPrices(data.indexes);
 
-  const confirmations =
-
-    Array.isArray(data.confirmations)
-
-      ? data.confirmations
-
-      : Array.isArray(data.confirmations?.indexes)
-
-        ? data.confirmations.indexes
-
-        : [];
-
-  const confirmationMap = new Map(
-
-    confirmations
-
-      .filter(item => item && item.symbol)
-
-      .map(item => [item.symbol, item])
-
-  );
-
-  const indexRows =
-
-    Array.isArray(data.indexes)
-
-      ? data.indexes
-
-      : [];
-
-  const mergedConfirmations =
-
-    indexRows.map(item => ({
-
-      ...item,
-
-      ...(confirmationMap.get(item.symbol) || {}),
-
-      symbol: item.symbol,
-
-      confirmationFresh:
-
-        item.confirmationFresh === true
-
-    }));
-
-  updateConfirmations(mergedConfirmations);
-
-  updateAllSignals(data);
-
   updateSignalSummary(data);
 
-  updateRAM(data);
+  // PART 4 signal card integration.
 
-}
+  if (
 
-// ========== STALE PRICE PROTECTION ==========
+    typeof renderAllSignals === 'function'
 
-function markDashboardOffline(message) {
+  ) {
 
-  setText('serverStatus', 'DISCONNECTED');
-
-  setColor('serverStatus', 'red');
-
-  setText('wsStatus', 'UNKNOWN');
-
-  setColor('wsStatus', 'yellow');
-
-  setText('marketStatus', 'UNKNOWN');
-
-  setColor('marketStatus', 'yellow');
-
-  setText('scannerStatus', 'RECONNECTING');
-
-  setColor('scannerStatus', 'yellow');
-
-  setText('scanMessage', message);
-
-  setColor('scanMessage', 'yellow');
-
-  setText('totalPnL', '--');
-
-  setColor('totalPnL', 'yellow');
-
-  setText('ramStatus', 'DATA UNAVAILABLE');
-
-  setColor('ramStatus', 'yellow');
-
-  for (const symbol of CONFIG.INDEXES) {
-
-    setColor(symbol + '-price', 'yellow');
-
-    setText(symbol + '-change', 'STALE DATA');
-
-    setColor(symbol + '-change', 'yellow');
-
-    setText(symbol + '-confirm', 'WAIT / OLD');
-
-    const badge = el(symbol + '-trend');
-
-    if (badge) {
-
-      badge.className = 'badge badge-wait';
-
-      badge.textContent = 'STALE / WAIT';
-
-    }
-
+    renderAllSignals(data);
   }
-
-  document.querySelectorAll(
-
-    '#confirmationList .card'
-
-  ).forEach(card => {
-
-    for (const field of [
-
-      'emaCross',
-
-      'oiIncrease',
-
-      'positiveOI',
-
-      'volumeIncrease',
-
-      'priceDirection'
-
-    ]) {
-
-      setCondition(card, field, null);
-
-    }
-
-    cardField(
-
-      card,
-
-      'signalStatus',
-
-      'STALE DATA',
-
-      'yellow'
-
-    );
-
-  });
-
-  document.querySelectorAll(
-
-    '.signal-card'
-
-  ).forEach(card => {
-
-    cardField(
-
-      card,
-
-      'priceStatus',
-
-      'STALE / DISCONNECTED',
-
-      'yellow'
-
-    );
-
-    cardField(card, 'optionLTP', '--', 'yellow');
-
-    cardField(card, 'pnlPerLot', '--', 'yellow');
-
-    cardField(card, 'pnlPercent', '--', 'yellow');
-
-  });
-
-  updateScanButtons(null);
-
 }
 
-// ========== LIVE DASHBOARD REFRESH ==========
+// ---------- AUTOMATIC REFRESH LOOP ----------
 
-async function refreshDashboard(force = false) {
+async function refreshDashboard() {
 
-  if (dashboardLoading) return;
+  if (
 
-  if (authBlocked) return;
+    !dashboardRunning ||
 
-  if (Date.now() < retryAfter) return;
+    requestRunning
 
-  if (document.hidden && !force) return;
+  ) return;
 
-  if (navigator.onLine === false) {
+  clearTimeout(refreshTimer);
 
-    markDashboardOffline('NO INTERNET CONNECTION');
+  refreshTimer = null;
+
+  if (document.hidden) {
+
+    refreshTimer = setTimeout(
+
+      refreshDashboard,
+
+      5000
+
+    );
 
     return;
-
   }
 
-  dashboardLoading = true;
+  const currentSession = sessionVersion;
 
-  const version = connectionVersion;
+  requestRunning = true;
 
-  const controller = new AbortController();
+  let nextDelay = REFRESH_MS;
 
-  activeRequest = controller;
+  const startedAt = Date.now();
 
   try {
 
-    const data = await apiRequest(
+    // One API request per refresh.
+
+    const data = await fetchAPI(
 
       '/api/dashboard',
 
-      'GET',
+      {
 
-      controller.signal
+        dashboardRequest: true
+
+      }
 
     );
-
-    if (version !== connectionVersion) return;
-
-    updateDashboard(data);
-
-    retryAfter = 0;
-
-    if (!manualScanLoading) {
-
-      setText(
-
-        'scanMessage',
-
-        'DASHBOARD CONNECTED'
-
-      );
-
-      setColor('scanMessage', 'green');
-
-    }
-
-  } catch (error) {
-
-    if (version !== connectionVersion) return;
-
-    const message =
-
-      error.name === 'AbortError'
-
-        ? 'REQUEST TIMEOUT - RECONNECTING'
-
-        : error.message || 'NETWORK ERROR';
-
-    if (authBlocked) {
-
-      setText(
-
-        'apiKeyStatus',
-
-        'INVALID OR MISSING API KEY'
-
-      );
-
-      setColor('apiKeyStatus', 'red');
-
-    } else {
-
-      retryAfter = Math.max(
-
-        retryAfter,
-
-        Date.now() + CONFIG.RETRY_DELAY
-
-      );
-
-      setText(
-
-        'apiKeyStatus',
-
-        'RECONNECTING'
-
-      );
-
-      setColor('apiKeyStatus', 'yellow');
-
-    }
-
-    markDashboardOffline(message);
-
-  } finally {
-
-    if (activeRequest === controller) {
-
-      activeRequest = null;
-
-      dashboardLoading = false;
-
-    }
-
-  }
-
-}
-
-// ========== AUTOMATIC 1 SECOND REFRESH ==========
-
-function startDashboardRefresh() {
-
-  if (dashboardTimer) return;
-
-  refreshDashboard(true);
-
-  dashboardTimer = setInterval(() => {
-
-    refreshDashboard();
-
-  }, CONFIG.REFRESH_MS);
-
-}
-
-function stopDashboardRefresh() {
-
-  if (dashboardTimer) {
-
-    clearInterval(dashboardTimer);
-
-    dashboardTimer = null;
-
-  }
-
-}
-
-// ========== RESET API CONNECTION ==========
-
-function resetConnection() {
-
-  connectionVersion++;
-
-  if (activeRequest) {
-
-    activeRequest.abort();
-
-    activeRequest = null;
-
-  }
-
-  dashboardLoading = false;
-
-  manualScanLoading = false;
-
-  latestDashboard = null;
-
-  authBlocked = false;
-
-  retryAfter = 0;
-
-  markDashboardOffline('CONNECTING');
-
-}
-
-// ========== CONNECT API KEY ==========
-
-function connectAPIKey() {
-
-  const input = el('apiKey');
-
-  const key = String(
-
-    input?.value ?? ''
-
-  ).trim();
-
-  if (!key) {
-
-    setText(
-
-      'apiKeyStatus',
-
-      'ENTER API KEY'
-
-    );
-
-    setColor('apiKeyStatus', 'yellow');
-
-    return;
-
-  }
-
-  resetConnection();
-
-  scannerApiKey = key;
-
-  if (input) {
-
-    input.value = '';
-
-  }
-
-  setText(
-
-    'apiKeyStatus',
-
-    'CONNECTING'
-
-  );
-
-  setColor('apiKeyStatus', 'yellow');
-
-  refreshDashboard(true);
-
-}
-
-// ========== DISCONNECT API KEY ==========
-
-function disconnectAPIKey() {
-
-  scannerApiKey = '';
-
-  resetConnection();
-
-  const input = el('apiKey');
-
-  if (input) {
-
-    input.value = '';
-
-  }
-
-  for (const symbol of CONFIG.INDEXES) {
-
-    resetIndexCard(symbol);
-
-  }
-
-  updateConfirmations([]);
-
-  updateAllSignals({});
-
-  updateSignalSummary({});
-
-  updateRAM({});
-
-  setText(
-
-    'apiKeyStatus',
-
-    'KEY CLEARED'
-
-  );
-
-  setColor('apiKeyStatus', 'yellow');
-
-  // Try public API mode.
-
-  refreshDashboard(true);
-
-}
-
-// ========== MANUAL SCANNER ==========
-
-async function manualScan(type) {
-
-  if (manualScanLoading) return;
-
-  if (!['INDEX', 'STOCK', 'ALL'].includes(type)) {
-
-    return;
-
-  }
-
-  if (!scannerApiKey || authBlocked) {
-
-    setText(
-
-      'scanMessage',
-
-      'CONNECT VALID API KEY FIRST'
-
-    );
-
-    setColor('scanMessage', 'red');
-
-    return;
-
-  }
-
-  if (latestDashboard?.ready !== true) {
-
-    setText(
-
-      'scanMessage',
-
-      'SCANNER NOT READY'
-
-    );
-
-    setColor('scanMessage', 'yellow');
-
-    return;
-
-  }
-
-  if (latestDashboard?.marketOpen !== true) {
-
-    setText(
-
-      'scanMessage',
-
-      'MARKET CLOSED OR UNKNOWN'
-
-    );
-
-    setColor('scanMessage', 'yellow');
-
-    return;
-
-  }
-
-  if (Date.now() < retryAfter) {
-
-    setText(
-
-      'scanMessage',
-
-      'PLEASE WAIT FOR RETRY WINDOW'
-
-    );
-
-    setColor('scanMessage', 'yellow');
-
-    return;
-
-  }
-
-  manualScanLoading = true;
-
-  const version = connectionVersion;
-
-  updateScanButtons(latestDashboard);
-
-  setText(
-
-    'scanMessage',
-
-    type + ' SCAN REQUEST SENT'
-
-  );
-
-  setColor('scanMessage', 'yellow');
-
-  try {
-
-    const result = await apiRequest(
-
-      '/api/scan?type=' +
-
-      encodeURIComponent(type),
-
-      'POST'
-
-    );
-
-    if (version !== connectionVersion) return;
 
     if (
 
-      result.success === false ||
+      currentSession !== sessionVersion ||
 
-      result.status === 'ERROR'
+      !dashboardRunning
 
-    ) {
+    ) return;
+
+    if (data.status !== 'OK') {
 
       throw new Error(
 
-        result.message ||
-
-        'SCAN REQUEST REJECTED'
+        'INVALID DASHBOARD DATA'
 
       );
-
     }
 
-    setText(
+    lastDashboard = data;
 
-      'scanMessage',
+    retryDelay = REFRESH_MS;
 
-      result.message ||
+    renderDashboard(data);
 
-      type + ' SCAN ACCEPTED'
+    nextDelay = Math.max(
+
+      100,
+
+      REFRESH_MS -
+
+      (Date.now() - startedAt)
 
     );
-
-    setColor('scanMessage', 'green');
 
   } catch (error) {
 
-    if (version !== connectionVersion) return;
+    if (
 
-    setText(
+      currentSession !== sessionVersion ||
 
-      'scanMessage',
+      !dashboardRunning
 
-      error.message || 'SCAN REQUEST FAILED'
+    ) return;
 
-    );
+    // ---------- AUTH ERROR PROTECTION ----------
 
-    setColor('scanMessage', 'red');
+    if (
 
-    if (authBlocked) {
+      error.status === 401 ||
+
+      error.status === 403
+
+    ) {
+
+      logout();
 
       setText(
 
-        'apiKeyStatus',
+        'loginMessage',
 
-        'API AUTHORIZATION FAILED'
+        'ACCESS DENIED — LOGIN AGAIN',
+
+        'red'
 
       );
 
-      setColor('apiKeyStatus', 'red');
-
+      return;
     }
+
+    // ---------- NETWORK RETRY ----------
+
+    retryDelay = Math.min(
+
+      Math.max(2000, retryDelay * 2),
+
+      MAX_RETRY_MS
+
+    );
+
+    if (error.status === 429) {
+
+      nextDelay = Math.max(
+
+        30000,
+
+        error.retryAfter || 0
+
+      );
+
+    } else {
+
+      nextDelay = retryDelay;
+    }
+
+    markDashboardStale();
+
+    setText(
+
+      'backendConnection',
+
+      'RECONNECTING IN ' +
+
+      Math.ceil(nextDelay / 1000) +
+
+      ' SEC',
+
+      'yellow'
+
+    );
+
+    setText(
+
+      'serverHealth',
+
+      'RETRYING',
+
+      'yellow'
+
+    );
+
+    setText(
+
+      'backendErrors',
+
+      'NETWORK ERROR: ' + error.message,
+
+      'red'
+
+    );
+
+    console.warn(
+
+      '[DASHBOARD RETRY]',
+
+      error.message
+
+    );
 
   } finally {
 
-    if (version === connectionVersion) {
+    requestRunning = false;
 
-      manualScanLoading = false;
+    if (dashboardRunning) {
 
-      updateScanButtons(latestDashboard);
+      clearTimeout(refreshTimer);
 
-      refreshDashboard(true);
+      refreshTimer = setTimeout(
 
+        refreshDashboard,
+
+        currentSession === sessionVersion
+
+          ? nextDelay
+
+          : REFRESH_MS
+
+      );
     }
-
   }
-
 }
 
-// ========== SIGNAL HISTORY CONTROL ==========
+// ---------- START LIVE DASHBOARD ----------
 
-function toggleHistory() {
+function startDashboard() {
 
-  const history = el('historyList');
+  if (dashboardRunning) return;
 
-  const button = el('historyToggle');
+  dashboardRunning = true;
 
-  if (!history || !button) return;
+  sessionVersion++;
 
-  history.hidden = !history.hidden;
+  retryDelay = REFRESH_MS;
 
-  button.textContent = history.hidden
+  refreshDashboard();
 
-    ? 'SHOW HISTORY'
+  console.log(
 
-    : 'HIDE HISTORY';
-
-  if (history.hidden) {
-
-    history.replaceChildren();
-
-    return;
-
-  }
-
-  renderSignalList(
-
-    'historyList',
-
-    latestDashboard?.history,
-
-    'NO SIGNAL HISTORY AVAILABLE'
+    '[V15 LIVE DASHBOARD STARTED]'
 
   );
-
 }
 
-// ========== BUTTON EVENT CONNECTION ==========
+// ---------- STOP LIVE DASHBOARD ----------
 
-el('saveKeyBtn')?.addEventListener(
+function stopDashboard() {
 
-  'click',
+  dashboardRunning = false;
 
-  connectAPIKey
+  sessionVersion++;
 
-);
+  clearTimeout(refreshTimer);
 
-el('clearKeyBtn')?.addEventListener(
+  refreshTimer = null;
 
-  'click',
+  if (activeController) {
 
-  disconnectAPIKey
+    activeController.abort();
 
-);
+    activeController = null;
+  }
+}
 
-el('scanIndexBtn')?.addEventListener(
+// ---------- MOBILE LOW RAM PROTECTION ----------
 
-  'click',
+document.addEventListener( 'visibilitychange',
 
-  () => manualScan('INDEX')
+  () => {
 
-);
+    if (
 
-el('scanStockBtn')?.addEventListener(
+      !document.hidden &&
 
-  'click',
+      dashboardRunning &&
 
-  () => manualScan('STOCK')
+      !requestRunning
 
-);
+    ) {
 
-el('scanAllBtn')?.addEventListener(
+      clearTimeout(refreshTimer);
 
-  'click',
+      refreshTimer = null;
 
-  () => manualScan('ALL')
-
-);
-
-el('refreshBtn')?.addEventListener(
-
-  'click',
-
-  () => refreshDashboard(true)
+      refreshDashboard();
+    }
+  }
 
 );
 
-el('historyToggle')?.addEventListener(
+// ---------- INTERNET RECONNECT ----------
 
-  'click',
+window.addEventListener(
 
-  toggleHistory
+  'online',
+
+  () => {
+
+    if (
+
+      dashboardRunning &&
+
+      !requestRunning
+
+    ) {
+
+      retryDelay = REFRESH_MS;
+
+      refreshDashboard();
+    }
+  }
 
 );
 
-el('historyRefreshBtn')?.addEventListener(
+window.addEventListener(
 
-  'click',
+  'offline',
 
-  () => refreshDashboard(true)
+  () => {
+
+    if (!dashboardRunning) return;
+
+    markDashboardStale();
+
+    setText(
+
+      'backendConnection',
+
+      'INTERNET DISCONNECTED',
+
+      'red'
+
+    );
+
+    setText(
+
+      'serverHealth',
+
+      'UNKNOWN',
+
+      'yellow'
+
+    );
+  }
+
+);
+  // ---------- PAGE CLOSE PROTECTION ----------
+
+window.addEventListener(
+
+  'pagehide',
+
+  stopDashboard
 
 );
 
-el('apiKey')?.addEventListener(
+window.addEventListener(
+
+  'pageshow',
+
+  event => {
+
+    if (event.persisted && apiKey) {
+
+      startDashboard();
+    }
+  }
+
+);
+
+// ---------- LOGIN ENTER KEY ----------
+
+$('apiKeyInput').addEventListener(
 
   'keydown',
 
@@ -6702,128 +3075,17 @@ el('apiKey')?.addEventListener(
 
     if (event.key === 'Enter') {
 
-      connectAPIKey();
-
+      login();
     }
-
   }
 
 );
 
-// ========== INTERNET RECONNECT ==========
+console.log('[V15 API INTEGRATION READY]');
 
-window.addEventListener('online', () => {
+console.log('[1 SECOND REFRESH ENABLED]');
 
-  if (authBlocked) return;
+console.log('[NETWORK RETRY ENABLED]');
 
-  refreshDashboard(true);
-
-});
-
-window.addEventListener('offline', () => {
-
-  markDashboardOffline(
-
-    'INTERNET DISCONNECTED'
-
-  );
-
-});
-
-// ========== MOBILE BATTERY PROTECTION ==========
-
-document.addEventListener(
-
-  'visibilitychange',
-
-  () => {
-
-    if (document.hidden) {
-
-      stopDashboardRefresh();
-
-    } else {
-
-      startDashboardRefresh();
-
-    }
-
-  }
-
-);
-
-// ========== PAGE MEMORY CLEANUP ==========
-
-window.addEventListener('pagehide', () => {
-
-  stopDashboardRefresh();
-
-  connectionVersion++;
-
-  if (activeRequest) {
-
-    activeRequest.abort();
-
-    activeRequest = null;
-
-  }
-
-  dashboardLoading = false;
-
-  manualScanLoading = false;
-
-  latestDashboard = null;
-
-  scannerApiKey = '';
-
-  authBlocked = false;
-
-  retryAfter = 0;
-
-  updateScanButtons(null);
-
-});
-
-window.addEventListener('pageshow', event => {
-
-  if (event.persisted) {
-
-    disconnectAPIKey();
-
-  }
-
-  startDashboardRefresh();
-
-});
-
-// ========== DASHBOARD STARTUP ==========
-
-console.log(
-
-  'SMART TRADE INDIA V14 PRO DASHBOARD'
-
-);
-
-console.log('[LIVE REFRESH] 1000 MS');
-
-console.log('[RAM TARGET] 250 MB');
-
-console.log('[LIVE UPSTOX DATA ONLY]');
-
-console.log('[EMA 9/15 CONFIRMATION]');
-
-console.log('[AUTO ORDER DISABLED]');
-
-console.log('[MANUAL TRADE ONLY]');
-
-startDashboardRefresh();
-
-// ========== PART 5C END ==========
-
-// ========== V14 HTML COMPLETE ==========
-
-</script>
-
-</body>
-
-</html>
+console.log('[LOW RAM DASHBOARD ENABLED]');
+  
