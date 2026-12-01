@@ -1,14 +1,14 @@
-
 {
-  "name": "smart-trade-india-backend",
+  "name": "smart-trade-india-v14",
   "version": "14.0.0",
-  "type": "commonjs",
+  "description": "Smart Trade India V14 Live Scanner",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "check": "node --check server.js && node --check live-market.js"
   },
   "engines": {
-    "node": "24.x"
+    "node": ">=20"
   },
   "dependencies": {
     "ws": "^8.18.0",
