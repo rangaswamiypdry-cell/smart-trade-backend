@@ -3088,4 +3088,1338 @@ console.log('[1 SECOND REFRESH ENABLED]');
 console.log('[NETWORK RETRY ENABLED]');
 
 console.log('[LOW RAM DASHBOARD ENABLED]');
+  // ========== PART 4 START ==========
+
+// ---------- SIGNAL DISPLAY LIMIT ----------
+
+const MAX_DISPLAY_SIGNALS = 40;
+
+const MAX_DISPLAY_HISTORY = 50;
+
+const MAX_DISPLAY_ERRORS = 20;
+
+// ---------- LOW RAM DOM UPDATE ----------
+
+function updateHTML(id, html) {
+
+  const element = $(id);
+
+  if (!element) return;
+
+  if (element.innerHTML !== html) {
+
+    element.innerHTML = html;
+  }
+}
+
+// ---------- SIGNAL NUMBER FORMAT ----------
+
+function formatMoney(value) {
+
+  if (!validNumber(value)) return '--';
+
+  return '₹' + formatNumber(value);
+}
+
+function formatPnL(value) {
+
+  if (!validNumber(value)) return '--';
+
+  return '₹' + formatSigned(value);
+}
+
+// ---------- SIGNAL DETAIL BOX ----------
+
+function signalDetail(label, value, color = 'white') {
+
+  return `
+
+    <div class="detail">
+
+      <div class="detail-label">
+
+        ${escapeHTML(label)}
+
+      </div>
+
+      <div class="detail-value ${color}">
+
+        ${escapeHTML(value)}
+
+      </div>
+
+    </div>
+
+  `;
+}
+
+// ---------- SIGNAL STATUS ----------
+
+function getSignalStatus(signal) {
+
+  if (signal.stopLossHit) {
+
+    return {
+
+      text: 'STOP LOSS HIT',
+
+      color: 'red'
+
+    };
+  }
+
+  if (signal.target2Hit) {
+
+    return {
+
+      text: 'TARGET 2 HIT',
+
+      color: 'green'
+
+    };
+  }
+
+  if (signal.trackingClosed) {
+
+    return {
+
+      text: 'TRACKING CLOSED',
+
+      color: 'muted'
+
+    };
+  }
+
+  if (signal.target1Hit) {
+
+    return {
+
+      text: 'TARGET 1 HIT',
+
+      color: 'green'
+
+    };
+  }
+
+  return {
+
+    text: 'SIGNAL TRACKING',
+
+    color: 'yellow'
+
+  };
+}
+
+// ---------- CREATE SIGNAL CARD ----------
+
+function createSignalCard(signal) {
+
+  const action = String(
+
+    signal.action || 'WAIT'
+
+  ).toUpperCase();
+
+  const bearish =
+
+    signal.signal === 'VERY_STRONG_SELL';
+
+  const color = bearish ? 'red' : 'green';
+
+  const cardClass = bearish
+
+    ? 'signal-card sell-card'
+
+    : 'signal-card';
+
+  const status = getSignalStatus(signal);
+
+  const pnl = signal.pnlPerLot;
+
+  const pnlColor = getPriceColor(pnl);
+
+  const confirmation =
+
+    validNumber(signal.confirmation)
+
+      ? Number(signal.confirmation) + '/5'
+
+      : signal.confirmation || '--';
+
+  return `
+
+    <div class="${cardClass}">
+
+      <div class="signal-title">
+
+        ${escapeHTML(signal.symbol)}
+
+      </div>
+
+      <div class="${color}">
+
+        ${escapeHTML(signal.signal)}
+
+      </div>
+
+      <div class="signal-action ${color}">
+
+        ${escapeHTML(action)}
+
+      </div>
+
+      <div class="muted">
+
+        ${escapeHTML(signal.optionSymbol)}
+
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="detail-grid">
+
+        ${signalDetail(
+
+          'Strike Price',
+
+          formatNumber(signal.strike, 0)
+
+        )}
+
+        ${signalDetail(
+
+          'Option Type',
+
+          signal.optionSide
+
+        )}
+
+        ${signalDetail(
+
+          'Expiry',
+
+          signal.expiry
+
+        )}
+
+        ${signalDetail(
+
+          'Lot Size',
+
+          formatNumber(signal.lotSize, 0)
+
+        )}
+
+        ${signalDetail(
+
+          'Entry Price',
+
+          formatMoney(signal.entry),
+
+          'yellow'
+
+        )}
+
+        ${signalDetail(
+
+          'Last Option LTP',
+
+          formatMoney(signal.optionLTP)
+
+        )}
+
+        ${signalDetail(
+
+          'Stop Loss',
+
+          formatMoney(signal.stopLoss),
+
+          'red'
+
+        )}
+
+        ${signalDetail(
+
+          'Target 1',
+
+          formatMoney(signal.target1),
+
+          'green'
+
+        )}
+
+        ${signalDetail(
+
+          'Target 2',
+
+          formatMoney(signal.target2),
+
+          'green'
+
+        )}
+
+        ${signalDetail(
+
+          'Risk Per Lot',
+
+          formatMoney(signal.riskPerLot),
+
+          'red'
+
+        )}
+
+        ${signalDetail(
+
+          'Reward 1 Per Lot',
+
+          formatMoney(signal.reward1PerLot),
+
+          'green'
+
+        )}
+
+        ${signalDetail(
+
+          'Reward 2 Per Lot',
+
+          formatMoney(signal.reward2PerLot),
+
+          'green'
+
+        )}
+
+        ${signalDetail(
+
+          'Delta',
+
+          formatNumber(signal.delta, 4)
+
+        )}
+
+        ${signalDetail(
+
+          'Spread',
+
+          formatNumber(signal.spread) + '%'
+
+        )}
+
+        ${signalDetail(
+
+          'Bid Price',
+
+          formatMoney(signal.bid)
+
+        )}
+
+        ${signalDetail(
+
+          'Ask Price',
+
+          formatMoney(signal.ask)
+
+        )}
+
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="confirmation">
+
+        <div class="condition-row">
+
+          <span>EMA 9</span>
+
+          <span>
+
+            ${formatNumber(signal.ema9)}
+
+          </span>
+
+        </div>
+
+        <div class="condition-row">
+
+          <span>EMA 15</span>
+
+          <span>
+
+            ${formatNumber(signal.ema15)}
+
+          </span>
+
+        </div>
+
+        <div class="condition-row">
+
+          <span>EMA Cross</span>
+
+          <span>
+
+            ${escapeHTML(signal.cross)}
+
+          </span>
+
+        </div>
+
+        <div class="condition-row">
+
+          <span>Futures OI</span>
+
+          <span>
+
+            ${formatNumber(signal.oi, 0)}
+
+          </span>
+
+        </div>
+
+        <div class="condition-row">
+
+          <span>Change in OI</span>
+
+          <span class="${getPriceColor(
+
+            signal.oiChangeValue
+
+          )}">
+
+            ${formatSigned(
+
+              signal.oiChangeValue, 0
+
+            )}
+
+          </span>
+
+        </div>
+
+        <div class="condition-row">
+
+          <span>Futures Volume</span>
+
+          <span>
+
+            ${formatNumber(signal.volume, 0)}
+
+          </span>
+
+        </div>
+
+        <div class="condition-row">
+
+          <span>Volume Ratio</span>
+
+          <span>
+
+            ${formatNumber(signal.volumeRatio)}x
+
+          </span>
+
+        </div>
+
+        <div class="condition-row">
+
+          <span>Price Change</span>
+
+          <span class="${getPriceColor(
+
+            signal.priceChange
+
+          )}">
+
+            ${formatSigned(signal.priceChange)}
+
+          </span>
+
+        </div>
+
+        <div class="condition-row">
+
+          <span>Confirmation</span>
+
+          <span class="${
+
+            confirmation === '5/5'
+
+              ? 'green'
+
+              : 'yellow'
+
+          }">
+
+            ${escapeHTML(confirmation)}
+
+          </span>
+
+        </div>
+
+      </div>
+
+      <div class="pnl-box">
+
+        <div class="muted">
+
+          ESTIMATED PROFIT / LOSS PER LOT
+
+        </div>
+
+        <div class="pnl-value ${pnlColor}">
+
+          ${formatPnL(pnl)}
+
+        </div>
+
+        <div class="${pnlColor}">
+
+          ${formatSigned(signal.pnlPoints)}
+
+          Points
+
+        </div>
+
+        <div class="${pnlColor}">
+
+          ${formatSigned(signal.pnlPercent)}%
+
+        </div>
+
+        <div class="updated">
+
+          Estimated signal P&L, not broker P&L
+
+        </div>
+
+      </div>
+
+      <div class="status-box ${status.color}">
+
+        ${status.text}
+
+      </div>
+
+      <div class="updated">
+
+        Candle:
+
+        ${escapeHTML(
+
+          formatTime(signal.candleTime)
+
+        )}
+
+      </div>
+
+      <div class="updated">
+
+        Signal Time:
+
+        ${escapeHTML(
+
+          formatTime(signal.alertTime)
+
+        )}
+
+      </div>
+
+      <div class="updated">
+
+        LIVE UPSTOX DATA | MANUAL TRADE ONLY
+
+      </div>
+
+    </div>
+
+  `;
+}
+
+// ---------- SIGNAL LIST DISPLAY ----------
+
+function renderSignalList(
+
+  id,
+
+  signals,
+
+  emptyMessage
+
+) {
+
+  if (!Array.isArray(signals)) {
+
+    updateHTML(
+
+      id,
+
+      '<div class="empty">SIGNAL DATA UNAVAILABLE</div>'
+
+    );
+
+    return;
+  }
+
+  if (!signals.length) {
+
+    updateHTML(
+
+      id,
+
+      `<div class="empty">
+
+        ${escapeHTML(emptyMessage)}
+
+      </div>`
+
+    );
+
+    return;
+  }
+
+  const html = signals
+
+    .slice(0, MAX_DISPLAY_SIGNALS)
+
+    .map(createSignalCard)
+
+    .join('');
+
+  updateHTML(id, html);
+}
+
+// ---------- LIVE OPTION TRACKING ----------
+
+function createTrackingCard(signal) {
+
+  const status = getSignalStatus(signal);
+
+  const pnlColor = getPriceColor(
+
+    signal.pnlPerLot
+
+  );
+
+  return `
+
+    <div class="signal-card">
+
+      <div class="signal-title">
+
+        ${escapeHTML(signal.symbol)}
+
+        ${escapeHTML(signal.strike)}
+
+        ${escapeHTML(signal.optionSide)}
+
+      </div>
+
+      <div class="yellow">
+
+        ${escapeHTML(signal.action)}
+
+      </div>
+
+      <div class="updated">
+
+        Expiry: ${escapeHTML(signal.expiry)}
+
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="detail-grid">
+
+        ${signalDetail(
+
+          'Entry',
+
+          formatMoney(signal.entry)
+
+        )}
+
+        ${signalDetail(
+
+          'Last Option LTP',
+
+          formatMoney(signal.optionLTP)
+
+        )}
+
+        ${signalDetail(
+
+          'Stop Loss',
+
+          formatMoney(signal.stopLoss),
+
+          'red'
+
+        )}
+
+        ${signalDetail(
+
+          'Target 1',
+
+          formatMoney(signal.target1),
+
+          'green'
+
+        )}
+
+        ${signalDetail(
+
+          'Target 2',
+
+          formatMoney(signal.target2),
+
+          'green'
+
+        )}
+
+        ${signalDetail(
+
+          'Risk Per Lot',
+
+          formatMoney(signal.riskPerLot),
+
+          'red'
+
+        )}
+
+      </div>
+
+      <div class="pnl-box">
+
+        <div class="muted">
+
+          ESTIMATED P&L PER LOT
+
+        </div>
+
+        <div class="pnl-value ${pnlColor}">
+
+          ${formatPnL(signal.pnlPerLot)}
+
+        </div>
+
+        <div class="${pnlColor}">
+
+          ${formatSigned(signal.pnlPercent)}%
+
+        </div>
+
+      </div>
+
+      <div class="status-box ${status.color}">
+
+        ${status.text}
+
+      </div>
+
+    </div>
+
+  `;
+}
+
+// ---------- UPDATE LIVE OPTIONS ----------
+
+function renderLiveOptions(alerts) {
+
+  if (!Array.isArray(alerts)) {
+
+    updateHTML(
+
+      'liveOptionSignals',
+
+      '<div class="empty">OPTION DATA UNAVAILABLE</div>'
+
+    );
+
+    return;
+  }
+
+  const tracked = alerts.filter(
+
+    signal =>
+
+      signal.optionInstrumentKey &&
+
+      !signal.trackingClosed
+
+  );
+
+  if (!tracked.length) {
+
+    updateHTML(
+
+      'liveOptionSignals',
+
+      '<div class="empty">No active option signals</div>'
+
+    );
+
+    return;
+  }
+
+  updateHTML(
+
+    'liveOptionSignals',
+
+    tracked
+
+      .slice(0, MAX_DISPLAY_SIGNALS)
+
+      .map(createTrackingCard)
+
+      .join('')
+
+  );
+}
+
+// ---------- SIGNAL HISTORY ----------
+
+function renderSignalHistory(history) {
+
+  if (!Array.isArray(history)) {
+
+    updateHTML(
+
+      'signalHistory',
+
+      '<div class="empty">HISTORY UNAVAILABLE</div>'
+
+    );
+
+    return;
+  }
+
+  if (!history.length) {
+
+    updateHTML(
+
+      'signalHistory',
+
+      '<div class="empty">No signal history</div>'
+
+    );
+
+    return;
+  }
+
+  const html = history
+
+    .slice(0, MAX_DISPLAY_HISTORY)
+
+    .map(signal => {
+
+      const status = getSignalStatus(signal);
+
+      return `
+
+        <div class="card"
+
+          style="margin-bottom:10px">
+
+          <div class="signal-title">
+
+            ${escapeHTML(signal.symbol)}
+
+            ${escapeHTML(signal.strike)}
+
+            ${escapeHTML(signal.optionSide)}
+
+          </div>
+
+          <div class="yellow">
+
+            ${escapeHTML(signal.action)}
+
+          </div>
+
+          <div class="condition-row">
+
+            <span>Entry</span>
+
+            <span>
+
+              ${formatMoney(signal.entry)}
+
+            </span>
+
+          </div>
+
+          <div class="condition-row">
+
+            <span>Estimated P&L</span>
+
+            <span class="${getPriceColor(
+
+              signal.pnlPerLot
+
+            )}">
+
+              ${formatPnL(signal.pnlPerLot)}
+
+            </span>
+
+          </div>
+
+          <div class="condition-row">
+
+            <span>Status</span>
+
+            <span class="${status.color}">
+
+              ${status.text}
+
+            </span>
+
+          </div>
+
+          <div class="updated">
+
+            ${escapeHTML(
+
+              formatTime(signal.alertTime)
+
+            )}
+
+          </div>
+
+        </div>
+
+      `;
+    })
+
+    .join('');
+
+  updateHTML('signalHistory', html);
+}
+
+// ---------- BACKEND ERROR DISPLAY ----------
+
+function renderBackendErrors(errors) {
+
+  if (!Array.isArray(errors)) {
+
+    updateHTML(
+
+      'backendErrors',
+
+      '<div class="empty">Waiting for error status</div>'
+
+    );
+
+    return;
+  }
+
+  if (!errors.length) {
+
+    updateHTML(
+
+      'backendErrors',
+
+      '<div class="green">NO REPORTED BACKEND ERRORS</div>'
+
+    );
+
+    return;
+  }
+
+  const html = errors
+
+    .slice(-MAX_DISPLAY_ERRORS)
+
+    .reverse()
+
+    .map(error => {
+
+      const message =
+
+        typeof error === 'string'
+
+          ? error
+
+          : [
+
+              error.symbol,
+
+              error.message ||
+
+              error.error ||
+
+              'UNKNOWN ERROR'
+
+            ].filter(Boolean).join(': ');
+
+      return `
+
+        <div class="error-card">
+
+          ${escapeHTML(message)}
+
+          <div class="updated">
+
+            ${escapeHTML(
+
+              formatTime(
+
+                error.time ||
+
+                error.timestamp
+
+              )
+
+            )}
+
+          </div>
+
+        </div>
+
+      `;
+    })
+
+    .join('');
+
+  updateHTML('backendErrors', html);
+}
+
+// ---------- ERROR API LOW FREQUENCY ----------
+
+let errorRequestRunning = false;
+
+let lastErrorFetch = 0;
+
+async function refreshBackendErrors() {
+
+  if (
+
+    !dashboardRunning ||
+
+    errorRequestRunning ||
+
+    Date.now() - lastErrorFetch < 15000
+
+  ) return;
+
+  errorRequestRunning = true;
+
+  lastErrorFetch = Date.now();
+
+  const currentSession = sessionVersion;
+
+  try {
+
+    const data = await fetchAPI(
+
+      '/api/errors'
+
+    );
+
+    if (
+
+      currentSession === sessionVersion &&
+
+      dashboardRunning
+
+    ) {
+
+      renderBackendErrors(data.errors);
+    }
+
+  } catch (error) {
+
+    if (
+
+      currentSession === sessionVersion &&
+
+      dashboardRunning
+
+    ) {
+
+      renderBackendErrors([
+
+        'ERROR API: ' + error.message
+
+      ]);
+    }
+
+  } finally {
+
+    errorRequestRunning = false;
+  }
+}
+
+// ---------- RENDER ALL SIGNALS ----------
+
+function renderAllSignals(data) {
+
+  renderSignalList(
+
+    'bullishSignals',
+
+    data.bullish,
+
+    'No VERY STRONG BUY signals'
+
+  );
+
+  renderSignalList(
+
+    'bearishSignals',
+
+    data.bearish,
+
+    'No VERY STRONG SELL signals'
+
+  );
+
+  renderSignalList(
+
+    'indexSignals',
+
+    data.indexSignals,
+
+    'No INDEX signals'
+
+  );
+
+  renderSignalList(
+
+    'stockSignals',
+
+    data.stockSignals,
+
+    'No NSE F&O STOCK signals'
+
+  );
+
+  renderLiveOptions(data.alerts);
+
+  renderSignalHistory(data.history);
+
+  refreshBackendErrors();
+}
+
+// ---------- MANUAL SCAN PROTECTION ----------
+
+let manualScanRunning = false;
+
+async function startScan(type = 'ALL') {
+
+  if (
+
+    !dashboardRunning ||
+
+    manualScanRunning
+
+  ) return;
+
+  if (!apiKey) {
+
+    setText(
+
+      'scanMessage',
+
+      'LOGIN REQUIRED',
+
+      'red'
+
+    );
+
+    return;
+  }
+
+  if (
+
+    !['ALL', 'INDEX', 'STOCK']
+
+      .includes(type)
+
+  ) return;
+
+  if (
+
+    !lastDashboard ||
+
+    !lastDashboard.ready ||
+
+    !lastDashboard.marketOpen
+
+  ) {
+
+    setText(
+
+      'scanMessage',
+
+      'SCANNER NOT READY OR MARKET CLOSED',
+
+      'yellow'
+
+    );
+
+    return;
+  }
+
+  manualScanRunning = true;
+
+  const currentSession = sessionVersion;
+
+  $('startScanButton').disabled = true;
+
+  $('indexScanButton').disabled = true;
+
+  setText(
+
+    'scanMessage',
+
+    'SCAN REQUEST SENDING...',
+
+    'yellow'
+
+  );
+
+  try {
+
+    const data = await fetchAPI(
+
+      '/api/scan?type=' +
+
+      encodeURIComponent(type),
+
+      {
+
+        method: 'POST'
+
+      }
+
+    );
+
+    if (
+
+      currentSession !== sessionVersion
+
+    ) return;
+
+    setText(
+
+      'scanMessage',
+
+      data.message ||
+
+      'SCAN REQUEST ACCEPTED',
+
+      'green'
+
+    );
+
+    refreshDashboard();
+
+  } catch (error) {
+
+    if (
+
+      currentSession !== sessionVersion
+
+    ) return;
+
+    if (
+
+      error.status === 401 ||
+
+      error.status === 403
+
+    ) {
+
+      logout();
+
+      setText(
+
+        'loginMessage',
+
+        'ACCESS DENIED — LOGIN AGAIN',
+
+        'red'
+
+      );
+
+      return;
+    }
+
+    const message =
+
+      error.status === 409
+
+        ? 'SCAN ALREADY RUNNING'
+
+        : error.status === 429
+
+          ? 'RATE LIMIT — WAIT BEFORE RETRY'
+
+          : 'SCAN FAILED: ' + error.message;
+
+    setText(
+
+      'scanMessage',
+
+      message,
+
+      'red'
+
+    );
+
+  } finally {
+
+    manualScanRunning = false;
+
+    if (dashboardRunning) {
+
+      refreshDashboard();
+    }
+  }
+}
+
+// ---------- INITIAL DASHBOARD SECURITY ----------
+
+$('dashboardSection')
+
+  .classList.add('hidden');
+
+$('loginSection')
+
+  .classList.remove('hidden');
+
+$('startScanButton').disabled = true;
+
+$('indexScanButton').disabled = true;
+
+// ---------- FINAL STARTUP LOGS ----------
+
+console.log('[SMART TRADE INDIA V15 PRO]');
+
+console.log('[LIVE INDEX DASHBOARD READY]');
+
+console.log('[SIGNAL DISPLAY READY]');
+
+console.log('[OPTION PNL DISPLAY READY]');
+
+console.log('[SIGNAL HISTORY READY]');
+
+console.log('[MANUAL SCAN READY]');
+
+console.log('[API KEY LOGIN READY]');
+
+console.log('[AUTO ORDER DISABLED]');
+
+console.log('[PHONE VIBRATION DISABLED]');
+
+console.log('[PART 4 COMPLETED]');
+
+// ========== V15 JAVASCRIPT END ==========
+
+</script>
+
+</body>
+
+</html>
+
+
   
