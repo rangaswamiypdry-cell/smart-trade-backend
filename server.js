@@ -3194,9 +3194,11 @@ async function buildTradeSignal(
 
   };
 
-  console.log(
+    console.log('[LIVE SIGNAL]', JSON.stringify(signal));
 
-    '[LIVE SIGNAL]',
+  return signal;
+
+}
 // ========================================
 // PART 6 - AUTOMATIC SCANNER
 // ========================================
