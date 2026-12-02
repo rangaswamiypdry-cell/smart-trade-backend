@@ -1,9 +1,9 @@
 {
-  "name": "smart-trade-india-v15",
-  "version": "15.0.0",
-  "description": "Smart Trade India V15 Low RAM Live Upstox Scanner",
+  "name": "smart-trade-india",
+  "version": "16.0.0",
+  "description": "Smart Trade India V16 Pro",
   "main": "server.js",
-  "type": "commonjs",
+  "private": true,
   "scripts": {
     "start": "node server.js",
     "check": "node --check server.js"
@@ -14,7 +14,5 @@
   "dependencies": {
     "ws": "^8.18.0",
     "protobufjs": "^7.4.0"
-  },
-  "private": true,
-  "license": "UNLICENSED"
+  }
 }
