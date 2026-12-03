@@ -65,8 +65,8 @@ const CONFIG = {
 
   // ---------- V16 ADVANCED PROTECTION ----------
 
-  V16_PROTECTION_ENABLED: false,
-  V16_SHADOW_MODE: true,
+  V16_PROTECTION_ENABLED: true,
+V16_SHADOW_MODE: false,
 
   EMA_GAP_FILTER_ENABLED: true,
   MIN_EMA_GAP_PERCENT: 0.02,
