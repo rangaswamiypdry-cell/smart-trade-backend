@@ -13122,3 +13122,6048 @@ console.log('================================');
 // END OF PART 5B-2
 // ==========================================
       
+
+// ==========================================
+// SMART TRADE INDIA V17 PRO
+// PART 6A-1 - TECHNICAL INDICATORS
+// ==========================================
+
+const TECH_CONFIG = Object.freeze({
+
+  MIN_EMA_SLOPE_PERCENT: 0.01,
+
+  MAX_EMA_GAP_PERCENT: 1.00,
+
+  VWAP_RETEST_LOOKBACK: 4,
+
+  VWAP_TOUCH_ATR: 0.15,
+
+  MIN_CLOSE_LOCATION: 0.65,
+
+  MAX_REJECTION_WICK_PERCENT: 35,
+
+  MIN_TIME_MATCHED_SESSIONS: 3,
+
+  STRUCTURE_LOOKBACK: 3,
+
+  BREAKOUT_BUFFER_ATR: 0.10,
+
+  CONSOLIDATION_ATR_RATIO: 2.0,
+
+  MAX_CANDLE_ATR_RATIO: 2.5,
+
+  MAX_VWAP_DISTANCE_ATR: 2.0
+
+});
+
+// ==========================================
+// VALID NUMBER SERIES
+// ==========================================
+
+function techValidSeries(values, minimum) {
+
+  return (
+
+    Array.isArray(values) &&
+
+    values.length >= minimum &&
+
+    values.every(Number.isFinite)
+
+  );
+
+}
+
+// ==========================================
+// EMA SERIES
+// ==========================================
+
+function calculateEMASeries(values, period) {
+
+  if (
+
+    !Number.isInteger(period) ||
+
+    period < 1 ||
+
+    !techValidSeries(values, period)
+
+  ) {
+
+    return [];
+
+  }
+
+  const output = new Array(
+
+    values.length
+
+  ).fill(null);
+
+  const multiplier = 2 / (period + 1);
+
+  let ema = values.slice(0, period)
+
+    .reduce((sum, value) => sum + value, 0)
+
+    / period;
+
+  output[period - 1] = ema;
+
+  for (
+
+    let i = period;
+
+    i < values.length;
+
+    i++
+
+  ) {
+
+    ema =
+
+      values[i] * multiplier +
+
+      ema * (1 - multiplier);
+
+    output[i] = ema;
+
+  }
+
+  return output;
+
+}
+
+// ==========================================
+// EMA 9/15 ADVANCED ANALYSIS
+// ==========================================
+
+function analyzeEMATrend(candles) {
+
+  const closes = candles.map(c => c.close);
+
+  const fast = calculateEMASeries(
+
+    closes,
+
+    CONFIG.EMA_FAST
+
+  );
+
+  const slow = calculateEMASeries(
+
+    closes,
+
+    CONFIG.EMA_SLOW
+
+  );
+
+  const fastNow = fast.at(-1);
+
+  const fastPrevious = fast.at(-2);
+
+  const slowNow = slow.at(-1);
+
+  const slowPrevious = slow.at(-2);
+
+  if (
+
+    ![
+
+      fastNow,
+
+      fastPrevious,
+
+      slowNow,
+
+      slowPrevious
+
+    ].every(Number.isFinite) ||
+
+    slowNow <= 0
+
+  ) {
+
+    return {
+
+      valid: false,
+
+      reason: 'EMA_DATA_MISSING'
+
+    };
+
+  }
+
+  const crossUp =
+
+    fastPrevious <= slowPrevious &&
+
+    fastNow > slowNow;
+
+  const crossDown =
+
+    fastPrevious >= slowPrevious &&
+
+    fastNow < slowNow;
+
+  const fastSlope = percentChange(
+
+    fastNow,
+
+    fastPrevious
+
+  );
+
+  const slowSlope = percentChange(
+
+    slowNow,
+
+    slowPrevious
+
+  );
+
+  const emaGapPercent =
+
+    Math.abs(fastNow - slowNow) /
+
+    slowNow * 100;
+
+  const gapPassed =
+
+    emaGapPercent >=
+
+      CONFIG.MIN_EMA_GAP_PERCENT &&
+
+    emaGapPercent <=
+
+      TECH_CONFIG.MAX_EMA_GAP_PERCENT;
+
+  const bullishSlope =
+
+    fastSlope >=
+
+      TECH_CONFIG.MIN_EMA_SLOPE_PERCENT &&
+
+    slowSlope > 0;
+
+  const bearishSlope =
+
+    fastSlope <=
+
+      -TECH_CONFIG.MIN_EMA_SLOPE_PERCENT &&
+
+    slowSlope < 0;
+
+  const close = closes.at(-1);
+
+  const bullishContinuation =
+
+    !crossUp &&
+
+    fastNow > slowNow &&
+
+    fastPrevious > slowPrevious &&
+
+    close > fastNow &&
+
+    bullishSlope &&
+
+    gapPassed;
+
+  const bearishContinuation =
+
+    !crossDown &&
+
+    fastNow < slowNow &&
+
+    fastPrevious < slowPrevious &&
+
+    close < fastNow &&
+
+    bearishSlope &&
+
+    gapPassed;
+
+  return {
+
+    valid: true,
+
+    ema9: fastNow,
+
+    ema15: slowNow,
+
+    previousEMA9: fastPrevious,
+
+    previousEMA15: slowPrevious,
+
+    crossUp,
+
+    crossDown,
+
+    exactCross:
+
+      crossUp
+
+        ? 'UP'
+
+        : crossDown
+
+          ? 'DOWN'
+
+          : 'NONE',
+
+    trend:
+
+      fastNow > slowNow
+
+        ? 'BULLISH'
+
+        : fastNow < slowNow
+
+          ? 'BEARISH'
+
+          : 'FLAT',
+
+    fastSlope,
+
+    slowSlope,
+
+    emaGapPercent,
+
+    gapPassed,
+
+    bullishSlope,
+
+    bearishSlope,
+
+    bullishContinuation,
+
+    bearishContinuation,
+
+    overextended:
+
+      emaGapPercent >
+
+      TECH_CONFIG.MAX_EMA_GAP_PERCENT
+
+  };
+
+}
+
+// ==========================================
+// WILDER RSI
+// ==========================================
+
+function calculateRSI(
+
+  candles,
+
+  period = CONFIG.RSI_PERIOD
+
+) {
+
+  const closes = candles.map(c => c.close);
+
+  if (!techValidSeries(closes, period + 1)) {
+
+    return null;
+
+  }
+
+  let gain = 0;
+
+  let loss = 0;
+
+  for (let i = 1; i <= period; i++) {
+
+    const change = closes[i] - closes[i - 1];
+
+    gain += Math.max(change, 0);
+
+    loss += Math.max(-change, 0);
+
+  }
+
+  let averageGain = gain / period;
+
+  let averageLoss = loss / period;
+
+  for (
+
+    let i = period + 1;
+
+    i < closes.length;
+
+    i++
+
+  ) {
+
+    const change = closes[i] - closes[i - 1];
+
+    averageGain = (
+
+      averageGain * (period - 1) +
+
+      Math.max(change, 0)
+
+    ) / period;
+
+    averageLoss = (
+
+      averageLoss * (period - 1) +
+
+      Math.max(-change, 0)
+
+    ) / period;
+
+  }
+
+  if (
+
+    averageGain === 0 &&
+
+    averageLoss === 0
+
+  ) return 50;
+
+  if (averageLoss === 0) return 100;
+
+  if (averageGain === 0) return 0;
+
+  const rs = averageGain / averageLoss;
+
+  return 100 - 100 / (1 + rs);
+
+}
+
+// ==========================================
+// TRUE RANGE
+// ==========================================
+
+function calculateTrueRange(current, previous) {
+
+  return Math.max(
+
+    current.high - current.low,
+
+    Math.abs(current.high - previous.close),
+
+    Math.abs(current.low - previous.close)
+
+  );
+
+}
+
+// ==========================================
+// WILDER SMOOTHING
+// ==========================================
+
+function calculateWilderSeries(values, period) {
+
+  if (!techValidSeries(values, period)) {
+
+    return [];
+
+  }
+
+  const output = new Array(
+
+    values.length
+
+  ).fill(null);
+
+  let average = values.slice(0, period)
+
+    .reduce((sum, value) => sum + value, 0)
+
+    / period;
+
+  output[period - 1] = average;
+
+  for (
+
+    let i = period;
+
+    i < values.length;
+
+    i++
+
+  ) {
+
+    average = (
+
+      average * (period - 1) +
+
+      values[i]
+
+    ) / period;
+
+    output[i] = average;
+
+  }
+
+  return output;
+
+}
+
+// ==========================================
+// ATR VOLATILITY ENGINE
+// ==========================================
+
+function calculateATR(
+
+  candles,
+
+  period = CONFIG.ATR_PERIOD
+
+) {
+
+  if (candles.length < period + 1) {
+
+    return null;
+
+  }
+
+  const ranges = [];
+
+  for (let i = 1; i < candles.length; i++) {
+
+    ranges.push(
+
+      calculateTrueRange(
+
+        candles[i],
+
+        candles[i - 1]
+
+      )
+
+    );
+
+  }
+
+  return calculateWilderSeries(
+
+    ranges,
+
+    period
+
+  ).at(-1) ?? null;
+
+}
+
+// ==========================================
+// ADVANCED ADX + DI ENGINE
+// ==========================================
+
+function calculateADX(
+
+  candles,
+
+  period = CONFIG.ADX_PERIOD
+
+) {
+
+  if (candles.length < period * 2 + 1) {
+
+    return {
+
+      valid: false,
+
+      reason: 'ADX_HISTORY_MISSING'
+
+    };
+
+  }
+
+  const tr = [];
+
+  const positiveDM = [];
+
+  const negativeDM = [];
+
+  for (let i = 1; i < candles.length; i++) {
+
+    const current = candles[i];
+
+    const previous = candles[i - 1];
+
+    const upMove =
+
+      current.high - previous.high;
+
+    const downMove =
+
+      previous.low - current.low;
+
+    tr.push(
+
+      calculateTrueRange(current, previous)
+
+    );
+
+    positiveDM.push(
+
+      upMove > downMove && upMove > 0
+
+        ? upMove
+
+        : 0
+
+    );
+
+    negativeDM.push(
+
+      downMove > upMove && downMove > 0
+
+        ? downMove
+
+        : 0
+
+    );
+
+  }
+
+  const smoothTR = calculateWilderSeries(
+
+    tr,
+
+    period
+
+  );
+
+  const smoothPositive = calculateWilderSeries(
+
+    positiveDM,
+
+    period
+
+  );
+
+  const smoothNegative = calculateWilderSeries(
+
+    negativeDM,
+
+    period
+
+  );
+
+  const dx = [];
+
+  let plusDI = null;
+
+  let minusDI = null;
+
+  for (
+
+    let i = period - 1;
+
+    i < smoothTR.length;
+
+    i++
+
+  ) {
+
+    if (
+
+      !Number.isFinite(smoothTR[i]) ||
+
+      smoothTR[i] <= 0
+
+    ) {
+
+      return {
+
+        valid: false,
+
+        reason: 'ADX_TRUE_RANGE_INVALID'
+
+      };
+
+    }
+
+    plusDI =
+
+      100 * smoothPositive[i] / smoothTR[i];
+
+    minusDI =
+
+      100 * smoothNegative[i] / smoothTR[i];
+
+    const total = plusDI + minusDI;
+
+    dx.push(
+
+      total === 0
+
+        ? 0
+
+        : 100 *
+
+          Math.abs(plusDI - minusDI) /
+
+          total
+
+    );
+
+  }
+
+  const adxSeries = calculateWilderSeries(
+
+    dx,
+
+    period
+
+  );
+
+  const adx = adxSeries.at(-1);
+
+  const previousADX = adxSeries.at(-2);
+
+  if (!Number.isFinite(adx)) {
+
+    return {
+
+      valid: false,
+
+      reason: 'ADX_CALCULATION_FAILED'
+
+    };
+
+  }
+
+  return {
+
+    valid: true,
+
+    adx,
+
+    plusDI,
+
+    minusDI,
+
+    rising:
+
+      Number.isFinite(previousADX) &&
+
+      adx > previousADX,
+
+    strength:
+
+      adx >= 40
+
+        ? 'VERY_STRONG'
+
+        : adx >= 25
+
+          ? 'STRONG'
+
+          : adx >= CONFIG.MIN_ADX
+
+            ? 'DEVELOPING'
+
+            : 'WEAK',
+
+    passed: adx >= CONFIG.MIN_ADX,
+
+    bullish: plusDI > minusDI,
+
+    bearish: minusDI > plusDI
+
+  };
+
+}
+
+console.log('[V17 EMA 9/15 ENGINE LOADED]');
+
+console.log('[EMA EXACT CROSS READY]');
+
+console.log('[EMA CONTINUATION READY]');
+
+console.log('[EMA SLOPE GAP PROTECTION READY]');
+
+console.log('[WILDER RSI READY]');
+
+console.log('[WILDER ATR READY]');
+
+console.log('[ADX PLUS DI MINUS DI READY]');
+
+// ==========================================
+// END OF PART 6A-1
+// ==========================================
+
+// ==========================================
+// SMART TRADE INDIA V17 PRO
+// PART 6A-2 - VWAP AND VOLUME ENGINE
+// ==========================================
+
+// ==========================================
+// FUTURES OHLC SERIES
+// ==========================================
+
+function getTechnicalFuturesCandles(candles) {
+
+  return candles.map(candle => ({
+
+    ...candle,
+
+    open: candle.futureOpen,
+
+    high: candle.futureHigh,
+
+    low: candle.futureLow,
+
+    close: candle.futureClose,
+
+    volume: candle.futureVolume
+
+  }));
+
+}
+
+// ==========================================
+// CURRENT SESSION CANDLES
+// ==========================================
+
+function getTechnicalSessionCandles(candles) {
+
+  const today = istDate();
+
+  return candles.filter(candle =>
+
+    istDate(new Date(candle.timestamp)) === today
+
+  );
+
+}
+
+// ==========================================
+// SESSION FUTURES VWAP
+// ==========================================
+
+function calculateFuturesVWAP(candles) {
+
+  const session = getTechnicalSessionCandles(
+
+    getTechnicalFuturesCandles(candles)
+
+  );
+
+  if (!session.length) {
+
+    return {
+
+      valid: false,
+
+      reason: 'VWAP_SESSION_MISSING'
+
+    };
+
+  }
+
+  let cumulativePV = 0;
+
+  let cumulativeVolume = 0;
+
+  const series = [];
+
+  for (const candle of session) {
+
+    if (
+
+      ![
+
+        candle.high,
+
+        candle.low,
+
+        candle.close,
+
+        candle.volume
+
+      ].every(Number.isFinite) ||
+
+      candle.low <= 0 ||
+
+      candle.volume < 0
+
+    ) {
+
+      return {
+
+        valid: false,
+
+        reason: 'VWAP_FUTURES_DATA_MISSING'
+
+      };
+
+    }
+
+    const typicalPrice = (
+
+      candle.high +
+
+      candle.low +
+
+      candle.close
+
+    ) / 3;
+
+    cumulativePV +=
+
+      typicalPrice * candle.volume;
+
+    cumulativeVolume += candle.volume;
+
+    if (cumulativeVolume <= 0) {
+
+      return {
+
+        valid: false,
+
+        reason: 'VWAP_VOLUME_ZERO'
+
+      };
+
+    }
+
+    series.push({
+
+      ...candle,
+
+      vwap:
+
+        cumulativePV / cumulativeVolume
+
+    });
+
+  }
+
+  const latest = series.at(-1);
+
+  const previous = series.at(-2);
+
+  return {
+
+    valid: true,
+
+    vwap: latest.vwap,
+
+    futurePrice: latest.close,
+
+    aboveVWAP: latest.close > latest.vwap,
+
+    belowVWAP: latest.close < latest.vwap,
+
+    crossUp: Boolean(
+
+      previous &&
+
+      previous.close <= previous.vwap &&
+
+      latest.close > latest.vwap
+
+    ),
+
+    crossDown: Boolean(
+
+      previous &&
+
+      previous.close >= previous.vwap &&
+
+      latest.close < latest.vwap
+
+    ),
+
+    distancePercent: percentChange(
+
+      latest.close,
+
+      latest.vwap
+
+    ),
+
+    calculationType:
+
+      'FUTURES_CANDLE_VWAP_ESTIMATE',
+
+    series
+
+  };
+
+}
+
+// ==========================================
+// VWAP RETEST DETECTION
+// ==========================================
+
+function analyzeVWAPRetest(vwapData, atr) {
+
+  if (
+
+    !vwapData.valid ||
+
+    !Number.isFinite(atr) ||
+
+    atr <= 0
+
+  ) {
+
+    return {
+
+      valid: false,
+
+      reason: 'VWAP_RETEST_DATA_MISSING'
+
+    };
+
+  }
+
+  const series = vwapData.series;
+
+  const latest = series.at(-1);
+
+  const previous = series.at(-2);
+
+  const tolerance =
+
+    atr * TECH_CONFIG.VWAP_TOUCH_ATR;
+
+  let bullishCrossFound = false;
+
+  let bearishCrossFound = false;
+
+  const start = Math.max(
+
+    1,
+
+    series.length -
+
+      TECH_CONFIG.VWAP_RETEST_LOOKBACK - 1
+
+  );
+
+  for (
+
+    let i = start;
+
+    i < series.length - 1;
+
+    i++
+
+  ) {
+
+    const a = series[i - 1];
+
+    const b = series[i];
+
+    if (
+
+      a.close <= a.vwap &&
+
+      b.close > b.vwap
+
+    ) {
+
+      bullishCrossFound = true;
+
+      bearishCrossFound = false;
+
+    }
+
+    if (
+
+      a.close >= a.vwap &&
+
+      b.close < b.vwap
+
+    ) {
+
+      bearishCrossFound = true;
+
+      bullishCrossFound = false;
+
+    }
+
+  }
+
+  const touchedVWAP =
+
+    latest.low <= latest.vwap + tolerance &&
+
+    latest.high >= latest.vwap - tolerance;
+
+  const bullishRetest = Boolean(
+
+    previous &&
+
+    bullishCrossFound &&
+
+    touchedVWAP &&
+
+    previous.close > previous.vwap &&
+
+    latest.close > latest.vwap &&
+
+    latest.close > latest.open
+
+  );
+
+  const bearishRetest = Boolean(
+
+    previous &&
+
+    bearishCrossFound &&
+
+    touchedVWAP &&
+
+    previous.close < previous.vwap &&
+
+    latest.close < latest.vwap &&
+
+    latest.close < latest.open
+
+  );
+
+  return {
+
+    valid: true,
+
+    bullishCrossFound,
+
+    bearishCrossFound,
+
+    touchedVWAP,
+
+    bullishRetest,
+
+    bearishRetest,
+
+    status:
+
+      bullishRetest
+
+        ? 'BULLISH_RETEST'
+
+        : bearishRetest
+
+          ? 'BEARISH_RETEST'
+
+          : 'WAIT',
+
+    distanceATR:
+
+      Math.abs(latest.close - latest.vwap) / atr
+
+  };
+
+}
+
+// ==========================================
+// TIME MATCHED RELATIVE VOLUME
+// ==========================================
+
+function calculateTimeMatchedVolume(candles) {
+
+  const latest = candles.at(-1);
+
+  if (
+
+    !latest ||
+
+    !Number.isFinite(latest.futureVolume) ||
+
+    latest.futureVolume <= 0
+
+  ) {
+
+    return {
+
+      valid: false,
+
+      reason: 'CURRENT_VOLUME_MISSING'
+
+    };
+
+  }
+
+  const latestClock = getISTClock(
+
+    new Date(latest.timestamp)
+
+  );
+
+  const previousSessions = new Map();
+
+  for (const candle of candles.slice(0, -1)) {
+
+    const clock = getISTClock(
+
+      new Date(candle.timestamp)
+
+    );
+
+    if (
+
+      clock.date >= latestClock.date ||
+
+      clock.time !== latestClock.time ||
+
+      candle.futureKey !== latest.futureKey ||
+
+      !Number.isFinite(candle.futureVolume) ||
+
+      candle.futureVolume < 0
+
+    ) {
+
+      continue;
+
+    }
+
+    previousSessions.set(
+
+      clock.date,
+
+      candle.futureVolume
+
+    );
+
+  }
+
+  const samples = [
+
+    ...previousSessions.entries()
+
+  ].sort((a, b) =>
+
+    b[0].localeCompare(a[0])
+
+  ).slice(0, 10);
+
+  if (
+
+    samples.length <
+
+      TECH_CONFIG.MIN_TIME_MATCHED_SESSIONS
+
+  ) {
+
+    return {
+
+      valid: false,
+
+      reason: 'TIME_MATCHED_HISTORY_MISSING',
+
+      samples: samples.length
+
+    };
+
+  }
+
+  const averageVolume = samples.reduce(
+
+    (sum, [, volume]) => sum + volume,
+
+    0
+
+  ) / samples.length;
+
+  if (averageVolume <= 0) {
+
+    return {
+
+      valid: false,
+
+      reason: 'TIME_MATCHED_VOLUME_ZERO'
+
+    };
+
+  }
+
+  const ratio =
+
+    latest.futureVolume / averageVolume;
+
+  return {
+
+    valid: true,
+
+    candleTime: latestClock.time,
+
+    currentVolume: latest.futureVolume,
+
+    averageVolume,
+
+    ratio,
+
+    samples: samples.length,
+
+    passed:
+
+      ratio >= CONFIG.VOLUME_MULTIPLIER,
+
+    requiredRatio: CONFIG.VOLUME_MULTIPLIER,
+
+    source: 'UPSTOX'
+
+  };
+
+}
+
+// ==========================================
+// COMBINED VOLUME CONFIRMATION
+// ==========================================
+
+function analyzeAdvancedVolume(candles) {
+
+  const rolling = calculateRelativeVolume(
+
+    candles
+
+  );
+
+  const timeMatched = calculateTimeMatchedVolume(
+
+    candles
+
+  );
+
+  const valid =
+
+    rolling.valid &&
+
+    (
+
+      !CONFIG.TIME_MATCHED_VOLUME ||
+
+      timeMatched.valid
+
+    );
+
+  return {
+
+    valid,
+
+    rolling,
+
+    timeMatched,
+
+    passed:
+
+      valid &&
+
+      rolling.passed &&
+
+      (
+
+        !CONFIG.TIME_MATCHED_VOLUME ||
+
+        timeMatched.passed
+
+      ),
+
+    reason:
+
+      !valid
+
+        ? 'VOLUME_CONFIRMATION_DATA_MISSING'
+
+        : null
+
+  };
+
+}
+
+// ==========================================
+// STOCK DAILY TREND
+// ==========================================
+
+function analyzeStockDailyTrend(dailyCandles) {
+
+  if (
+
+    !Array.isArray(dailyCandles) ||
+
+    dailyCandles.length < 30 ||
+
+    !dailyCandles.every(c =>
+
+      c.completed === true &&
+
+      c.date < istDate()
+
+    )
+
+  ) {
+
+    return {
+
+      valid: false,
+
+      reason: 'DAILY_TREND_DATA_MISSING'
+
+    };
+
+  }
+
+  const ema = analyzeEMATrend(dailyCandles);
+
+  const rsi = calculateRSI(dailyCandles);
+
+  const close = dailyCandles.at(-1).close;
+
+  if (
+
+    !ema.valid ||
+
+    !Number.isFinite(rsi)
+
+  ) {
+
+    return {
+
+      valid: false,
+
+      reason: 'DAILY_INDICATOR_INVALID'
+
+    };
+
+  }
+
+  return {
+
+    valid: true,
+
+    ema9: ema.ema9,
+
+    ema15: ema.ema15,
+
+    rsi,
+
+    close,
+
+    bullish:
+
+      ema.ema9 > ema.ema15 &&
+
+      close > ema.ema9 &&
+
+      rsi >= CONFIG.RSI_BULLISH_MIN,
+
+    bearish:
+
+      ema.ema9 < ema.ema15 &&
+
+      close < ema.ema9 &&
+
+      rsi <= CONFIG.RSI_BEARISH_MAX,
+
+    candleDate: dailyCandles.at(-1).date,
+
+    completedDailyOnly: true
+
+  };
+
+}
+
+console.log('[V17 FUTURES VWAP ENGINE READY]');
+
+console.log('[VWAP RETEST DETECTION READY]');
+
+console.log('[TIME MATCHED VOLUME READY]');
+
+console.log('[ROLLING VOLUME 1.5X READY]');
+
+console.log('[STOCK DAILY EMA TREND READY]');
+
+// ==========================================
+// END OF PART 6A-2
+// ==========================================
+    
+// ==========================================
+// SMART TRADE INDIA V17 PRO
+// PART 6B-1 - PRICE ACTION ENGINE
+// ==========================================
+
+// ==========================================
+// CANDLE BODY AND WICK STRENGTH
+// ==========================================
+
+function analyzeCandleStrength(candle) {
+
+  if (
+
+    !candle ||
+
+    ![
+
+      candle.open,
+
+      candle.high,
+
+      candle.low,
+
+      candle.close
+
+    ].every(Number.isFinite)
+
+  ) {
+
+    return {
+
+      valid: false,
+
+      reason: 'CANDLE_OHLC_MISSING'
+
+    };
+
+  }
+
+  const range = candle.high - candle.low;
+
+  if (range <= 0) {
+
+    return {
+
+      valid: false,
+
+      reason: 'ZERO_CANDLE_RANGE'
+
+    };
+
+  }
+
+  const body = Math.abs(
+
+    candle.close - candle.open
+
+  );
+
+  const upperWick = candle.high -
+
+    Math.max(candle.open, candle.close);
+
+  const lowerWick =
+
+    Math.min(candle.open, candle.close) -
+
+    candle.low;
+
+  if (upperWick < 0 || lowerWick < 0) {
+
+    return {
+
+      valid: false,
+
+      reason: 'INVALID_CANDLE_WICK'
+
+    };
+
+  }
+
+  const bodyPercent = body / range * 100;
+
+  const upperWickPercent =
+
+    upperWick / range * 100;
+
+  const lowerWickPercent =
+
+    lowerWick / range * 100;
+
+  const closeLocation =
+
+    (candle.close - candle.low) / range;
+
+  const bullish = candle.close > candle.open;
+
+  const bearish = candle.close < candle.open;
+
+  return {
+
+    valid: true,
+
+    bullish,
+
+    bearish,
+
+    body,
+
+    range,
+
+    bodyPercent,
+
+    upperWickPercent,
+
+    lowerWickPercent,
+
+    closeLocation,
+
+    strongBullish:
+
+      bullish &&
+
+      bodyPercent >=
+
+        CONFIG.MIN_CANDLE_BODY_PERCENT &&
+
+      closeLocation >=
+
+        TECH_CONFIG.MIN_CLOSE_LOCATION &&
+
+      upperWickPercent <=
+
+        TECH_CONFIG.MAX_REJECTION_WICK_PERCENT,
+
+    strongBearish:
+
+      bearish &&
+
+      bodyPercent >=
+
+        CONFIG.MIN_CANDLE_BODY_PERCENT &&
+
+      closeLocation <=
+
+        1 - TECH_CONFIG.MIN_CLOSE_LOCATION &&
+
+      lowerWickPercent <=
+
+        TECH_CONFIG.MAX_REJECTION_WICK_PERCENT,
+
+    indecision:
+
+      bodyPercent < 25
+
+  };
+
+}
+
+// ==========================================
+// CONFIRMED SWING HIGH AND LOW
+// ==========================================
+
+function detectConfirmedSwings(
+
+  candles,
+
+  lookback = TECH_CONFIG.STRUCTURE_LOOKBACK
+
+) {
+
+  const highs = [];
+
+  const lows = [];
+
+  for (
+
+    let i = lookback;
+
+    i < candles.length - lookback;
+
+    i++
+
+  ) {
+
+    const current = candles[i];
+
+    const left = candles.slice(
+
+      i - lookback,
+
+      i
+
+    );
+
+    const right = candles.slice(
+
+      i + 1,
+
+      i + lookback + 1
+
+    );
+
+    const neighbours = [...left, ...right];
+
+    if (
+
+      neighbours.every(c =>
+
+        current.high > c.high
+
+      )
+
+    ) {
+
+      highs.push({
+
+        price: current.high,
+
+        timestamp: current.timestamp,
+
+        confirmedAt:
+
+          candles[i + lookback].timestamp
+
+      });
+
+    }
+
+    if (
+
+      neighbours.every(c =>
+
+        current.low < c.low
+
+      )
+
+    ) {
+
+      lows.push({
+
+        price: current.low,
+
+        timestamp: current.timestamp,
+
+        confirmedAt:
+
+          candles[i + lookback].timestamp
+
+      });
+
+    }
+
+  }
+
+  return {
+
+    highs: highs.slice(-10),
+
+    lows: lows.slice(-10)
+
+  };
+
+}
+
+// ==========================================
+// HH HL LH LL MARKET STRUCTURE
+// ==========================================
+
+function analyzeMarketStructure(candles) {
+
+  const swings = detectConfirmedSwings(
+
+    candles.slice(-100)
+
+  );
+
+  const highNow = swings.highs.at(-1);
+
+  const highPrevious = swings.highs.at(-2);
+
+  const lowNow = swings.lows.at(-1);
+
+  const lowPrevious = swings.lows.at(-2);
+
+  if (
+
+    !highNow ||
+
+    !highPrevious ||
+
+    !lowNow ||
+
+    !lowPrevious
+
+  ) {
+
+    return {
+
+      valid: false,
+
+      reason: 'CONFIRMED_SWINGS_MISSING'
+
+    };
+
+  }
+
+  const higherHigh =
+
+    highNow.price > highPrevious.price;
+
+  const higherLow =
+
+    lowNow.price > lowPrevious.price;
+
+  const lowerHigh =
+
+    highNow.price < highPrevious.price;
+
+  const lowerLow =
+
+    lowNow.price < lowPrevious.price;
+
+  return {
+
+    valid: true,
+
+    higherHigh,
+
+    higherLow,
+
+    lowerHigh,
+
+    lowerLow,
+
+    bullishStructure:
+
+      higherHigh && higherLow,
+
+    bearishStructure:
+
+      lowerHigh && lowerLow,
+
+    structure:
+
+      higherHigh && higherLow
+
+        ? 'HH_HL'
+
+        : lowerHigh && lowerLow
+
+          ? 'LH_LL'
+
+          : 'MIXED_STRUCTURE',
+
+    latestSwingHigh: highNow.price,
+
+    latestSwingLow: lowNow.price,
+
+    previousSwingHigh: highPrevious.price,
+
+    previousSwingLow: lowPrevious.price
+
+  };
+
+}
+
+// ==========================================
+// SUPPORT RESISTANCE ENGINE
+// ==========================================
+
+function calculateSupportResistance(candles) {
+
+  const period =
+
+    CONFIG.SUPPORT_RESISTANCE_LOOKBACK;
+
+  if (candles.length < period + 1) {
+
+    return {
+
+      valid: false,
+
+      reason: 'SUPPORT_RESISTANCE_HISTORY_MISSING'
+
+    };
+
+  }
+
+  // Exclude latest candle to prevent
+  // self-referencing breakout levels.
+
+  const history = candles.slice(
+
+    -(period + 1),
+
+    -1
+
+  );
+
+  const support = Math.min(
+
+    ...history.map(c => c.low)
+
+  );
+
+  const resistance = Math.max(
+
+    ...history.map(c => c.high)
+
+  );
+
+  const latest = candles.at(-1);
+
+  return {
+
+    valid: true,
+
+    support,
+
+    resistance,
+
+    range: resistance - support,
+
+    resistanceBreakout:
+
+      latest.close > resistance,
+
+    supportBreakdown:
+
+      latest.close < support,
+
+    upperWickBreakout:
+
+      latest.high > resistance &&
+
+      latest.close <= resistance,
+
+    lowerWickBreakdown:
+
+      latest.low < support &&
+
+      latest.close >= support
+
+  };
+
+}
+
+// ==========================================
+// PREVIOUS SESSION PIVOT POINTS
+// ==========================================
+
+function calculatePivotPoints(candles) {
+
+  const today = istDate();
+
+  const groups = new Map();
+
+  for (const candle of candles) {
+
+    const date = istDate(
+
+      new Date(candle.timestamp)
+
+    );
+
+    if (date >= today) continue;
+
+    if (!groups.has(date)) {
+
+      groups.set(date, []);
+
+    }
+
+    groups.get(date).push(candle);
+
+  }
+
+  const previousDate = [
+
+    ...groups.keys()
+
+  ].sort().at(-1);
+
+  const previous = groups.get(previousDate);
+
+  if (
+
+    !previous ||
+
+    previous.length !== 75
+
+  ) {
+
+    return {
+
+      valid: false,
+
+      reason: 'COMPLETE_PREVIOUS_SESSION_REQUIRED'
+
+    };
+
+  }
+
+  const expectedOpen = Date.parse(
+
+    `${previousDate}T09:15:00+05:30`
+
+  );
+
+  for (let i = 0; i < previous.length; i++) {
+
+    if (
+
+      previous[i].timestamp !==
+
+      expectedOpen + i * CANDLE_MS
+
+    ) {
+
+      return {
+
+        valid: false,
+
+        reason: 'PIVOT_SESSION_GAP'
+
+      };
+
+    }
+
+  }
+
+  const high = Math.max(
+
+    ...previous.map(c => c.high)
+
+  );
+
+  const low = Math.min(
+
+    ...previous.map(c => c.low)
+
+  );
+
+  const close = previous.at(-1).close;
+
+  const pivot = (high + low + close) / 3;
+
+  return {
+
+    valid: true,
+
+    sessionDate: previousDate,
+
+    previousHigh: high,
+
+    previousLow: low,
+
+    previousClose: close,
+
+    pivot,
+
+    R1: 2 * pivot - low,
+
+    S1: 2 * pivot - high,
+
+    R2: pivot + high - low,
+
+    S2: pivot - high + low,
+
+    R3: high + 2 * (pivot - low),
+
+    S3: low - 2 * (high - pivot),
+
+    BC: (high + low) / 2,
+
+    TC: 2 * pivot - (high + low) / 2
+
+  };
+
+}
+
+console.log('[V17 CANDLE BODY STRENGTH READY]');
+
+console.log('[UPPER LOWER WICK ANALYSIS READY]');
+
+console.log('[HIGHER HIGH HIGHER LOW READY]');
+
+console.log('[LOWER HIGH LOWER LOW READY]');
+
+console.log('[CONFIRMED SWING ENGINE READY]');
+
+console.log('[SUPPORT RESISTANCE READY]');
+
+console.log('[PREVIOUS SESSION PIVOT READY]');
+
+// ==========================================
+// END OF PART 6B-1
+// ==========================================
+    
+// ==========================================
+// SMART TRADE INDIA V17 PRO
+// PART 6B-2 - ADVANCED PROTECTION ENGINE
+// ==========================================
+
+// ==========================================
+// CONSOLIDATION DETECTION
+// ==========================================
+
+function analyzeConsolidation(
+
+  candles,
+
+  ema,
+
+  adx,
+
+  atr
+
+) {
+
+  if (
+
+    candles.length < 10 ||
+
+    !ema.valid ||
+
+    !adx.valid ||
+
+    !Number.isFinite(atr) ||
+
+    atr <= 0
+
+  ) {
+
+    return {
+
+      valid: false,
+
+      reason: 'CONSOLIDATION_DATA_MISSING'
+
+    };
+
+  }
+
+  const recent = candles.slice(-10);
+
+  const high = Math.max(
+
+    ...recent.map(c => c.high)
+
+  );
+
+  const low = Math.min(
+
+    ...recent.map(c => c.low)
+
+  );
+
+  const range = high - low;
+
+  const rangeATR = range / atr;
+
+  const narrowRange =
+
+    rangeATR <=
+
+    TECH_CONFIG.CONSOLIDATION_ATR_RATIO;
+
+  const weakADX =
+
+    adx.adx < CONFIG.MIN_ADX;
+
+  const compressedEMA =
+
+    ema.emaGapPercent <
+
+    CONFIG.MIN_EMA_GAP_PERCENT;
+
+  const consolidating =
+
+    (narrowRange && weakADX) ||
+
+    (compressedEMA && weakADX);
+
+  return {
+
+    valid: true,
+
+    consolidating,
+
+    narrowRange,
+
+    weakADX,
+
+    compressedEMA,
+
+    range,
+
+    rangeATR,
+
+    status:
+
+      consolidating
+
+        ? 'CONSOLIDATION_BLOCK'
+
+        : 'TREND_ALLOWED'
+
+  };
+
+}
+
+// ==========================================
+// CONTINUOUS MOMENTUM DETECTION
+// ==========================================
+
+function analyzeContinuousMomentum(candles) {
+
+  const count = CONFIG.MOMENTUM_CANDLES;
+
+  if (candles.length < count + 1) {
+
+    return {
+
+      valid: false,
+
+      reason: 'MOMENTUM_HISTORY_MISSING'
+
+    };
+
+  }
+
+  const recent = candles.slice(-(count + 1));
+
+  let bullishSteps = 0;
+
+  let bearishSteps = 0;
+
+  let bullishBodies = 0;
+
+  let bearishBodies = 0;
+
+  for (let i = 1; i < recent.length; i++) {
+
+    const current = recent[i];
+
+    const previous = recent[i - 1];
+
+    if (
+
+      current.timestamp - previous.timestamp !==
+
+      CANDLE_MS
+
+    ) {
+
+      return {
+
+        valid: false,
+
+        reason: 'MOMENTUM_CANDLE_GAP'
+
+      };
+
+    }
+
+    if (current.close > previous.close) {
+
+      bullishSteps++;
+
+    }
+
+    if (current.close < previous.close) {
+
+      bearishSteps++;
+
+    }
+
+    const strength = analyzeCandleStrength(
+
+      current
+
+    );
+
+    if (strength.strongBullish) {
+
+      bullishBodies++;
+
+    }
+
+    if (strength.strongBearish) {
+
+      bearishBodies++;
+
+    }
+
+  }
+
+  return {
+
+    valid: true,
+
+    bullishSteps,
+
+    bearishSteps,
+
+    bullishBodies,
+
+    bearishBodies,
+
+    continuousBullish:
+
+      bullishSteps === count &&
+
+      bullishBodies >= Math.ceil(count / 2),
+
+    continuousBearish:
+
+      bearishSteps === count &&
+
+      bearishBodies >= Math.ceil(count / 2)
+
+  };
+
+}
+
+// ==========================================
+// ONE CANDLE SPIKE PROTECTION
+// ==========================================
+
+function analyzeCandleSpike(candles) {
+
+  const latest = candles.at(-1);
+
+  // Use ATR before the latest candle
+  // so the spike cannot inflate its baseline.
+
+  const previousATR = calculateATR(
+
+    candles.slice(0, -1)
+
+  );
+
+  if (
+
+    !latest ||
+
+    !Number.isFinite(previousATR) ||
+
+    previousATR <= 0
+
+  ) {
+
+    return {
+
+      valid: false,
+
+      reason: 'SPIKE_BASELINE_MISSING'
+
+    };
+
+  }
+
+  const range = latest.high - latest.low;
+
+  const rangeATR = range / previousATR;
+
+  return {
+
+    valid: true,
+
+    range,
+
+    previousATR,
+
+    rangeATR,
+
+    spikeDetected:
+
+      rangeATR >
+
+      TECH_CONFIG.MAX_CANDLE_ATR_RATIO
+
+  };
+
+}
+
+// ==========================================
+// FAKE BREAKOUT PROTECTION
+// ==========================================
+
+function analyzeBreakoutProtection(
+
+  candles,
+
+  levels,
+
+  strength,
+
+  volume,
+
+  atr
+
+) {
+
+  if (
+
+    !levels.valid ||
+
+    !strength.valid ||
+
+    !volume.valid ||
+
+    !Number.isFinite(atr) ||
+
+    atr <= 0
+
+  ) {
+
+    return {
+
+      valid: false,
+
+      reason: 'BREAKOUT_DATA_MISSING'
+
+    };
+
+  }
+
+  const latest = candles.at(-1);
+
+  const buffer =
+
+    atr * TECH_CONFIG.BREAKOUT_BUFFER_ATR;
+
+  const confirmedBullishBreakout =
+
+    latest.close > levels.resistance + buffer &&
+
+    strength.strongBullish &&
+
+    volume.passed;
+
+  const confirmedBearishBreakdown =
+
+    latest.close < levels.support - buffer &&
+
+    strength.strongBearish &&
+
+    volume.passed;
+
+  const fakeBullishBreakout =
+
+    latest.high > levels.resistance &&
+
+    (
+
+      latest.close <= levels.resistance ||
+
+      !strength.strongBullish ||
+
+      !volume.passed
+
+    );
+
+  const fakeBearishBreakdown =
+
+    latest.low < levels.support &&
+
+    (
+
+      latest.close >= levels.support ||
+
+      !strength.strongBearish ||
+
+      !volume.passed
+
+    );
+
+  return {
+
+    valid: true,
+
+    confirmedBullishBreakout,
+
+    confirmedBearishBreakdown,
+
+    fakeBullishBreakout,
+
+    fakeBearishBreakdown,
+
+    breakoutBuffer: buffer,
+
+    requiresFollowThrough: true
+
+  };
+
+}
+
+// ==========================================
+// OVEREXTENSION PROTECTION
+// ==========================================
+
+function analyzeOverextension(
+
+  ema,
+
+  vwapRetest
+
+) {
+
+  if (
+
+    !ema.valid ||
+
+    !vwapRetest.valid ||
+
+    !Number.isFinite(vwapRetest.distanceATR)
+
+  ) {
+
+    return {
+
+      valid: false,
+
+      reason: 'OVEREXTENSION_DATA_MISSING'
+
+    };
+
+  }
+
+  const excessiveEMAGap = ema.overextended;
+
+  const excessiveVWAPDistance =
+
+    vwapRetest.distanceATR >
+
+    TECH_CONFIG.MAX_VWAP_DISTANCE_ATR;
+
+  return {
+
+    valid: true,
+
+    excessiveEMAGap,
+
+    excessiveVWAPDistance,
+
+    blocked:
+
+      excessiveEMAGap ||
+
+      excessiveVWAPDistance
+
+  };
+
+}
+
+// ==========================================
+// TECHNICAL WAIT RESPONSE
+// ==========================================
+
+function technicalWait(reason, extra = {}) {
+
+  return {
+
+    valid: false,
+
+    signal: 'WAIT',
+
+    direction: 'WAIT',
+
+    tradeEntryAllowed: false,
+
+    reason,
+
+    ...extra
+
+  };
+
+}
+
+// ==========================================
+// UNIFIED V17 TECHNICAL ANALYSIS
+// ==========================================
+
+function analyzeAdvancedTechnicals(marketData) {
+
+  if (
+
+    !marketData?.valid ||
+
+    marketData.source !== 'UPSTOX'
+
+  ) {
+
+    return technicalWait(
+
+      'VERIFIED_UPSTOX_DATA_REQUIRED'
+
+    );
+
+  }
+
+  const candles = marketData.candles;
+
+  if (
+
+    !Array.isArray(candles) ||
+
+    candles.length < 50 ||
+
+    !candles.every(c =>
+
+      c.completed === true &&
+
+      c.source === 'UPSTOX'
+
+    ) ||
+
+    !isFreshCandle(candles.at(-1))
+
+  ) {
+
+    return technicalWait(
+
+      'COMPLETED_FRESH_CANDLES_REQUIRED'
+
+    );
+
+  }
+
+  const futuresCandles =
+
+    getTechnicalFuturesCandles(candles);
+
+  const validFutures = futuresCandles.every(c =>
+
+    [
+
+      c.open,
+
+      c.high,
+
+      c.low,
+
+      c.close,
+
+      c.volume
+
+    ].every(Number.isFinite) &&
+
+    c.low > 0 &&
+
+    c.volume >= 0
+
+  );
+
+  if (!validFutures) {
+
+    return technicalWait(
+
+      'FUTURES_TECHNICAL_DATA_MISSING'
+
+    );
+
+  }
+
+  const ema = analyzeEMATrend(candles);
+
+  const rsi = calculateRSI(candles);
+
+  const atr = calculateATR(candles);
+
+  const futuresATR = calculateATR(
+
+    futuresCandles
+
+  );
+
+  const adx = calculateADX(candles);
+
+  const vwap = calculateFuturesVWAP(candles);
+
+  const vwapRetest = analyzeVWAPRetest(
+
+    vwap,
+
+    futuresATR
+
+  );
+
+  const volume = analyzeAdvancedVolume(
+
+    candles
+
+  );
+
+  const strength = analyzeCandleStrength(
+
+    candles.at(-1)
+
+  );
+
+  const structure = analyzeMarketStructure(
+
+    candles
+
+  );
+
+  const levels = calculateSupportResistance(
+
+    candles
+
+  );
+
+  const pivots = calculatePivotPoints(
+
+    candles
+
+  );
+
+  const consolidation = analyzeConsolidation(
+
+    candles,
+
+    ema,
+
+    adx,
+
+    atr
+
+  );
+
+  const momentum = analyzeContinuousMomentum(
+
+    candles
+
+  );
+
+  const spike = analyzeCandleSpike(candles);
+
+  const breakout = analyzeBreakoutProtection(
+
+    candles,
+
+    levels,
+
+    strength,
+
+    volume,
+
+    atr
+
+  );
+
+  const overextension = analyzeOverextension(
+
+    ema,
+
+    vwapRetest
+
+  );
+
+  const isStock =
+
+    marketData.marketType === 'STOCK';
+
+  const dailyTrend = isStock
+
+    ? analyzeStockDailyTrend(
+
+        marketData.dailyCandles
+
+      )
+
+    : null;
+
+  const oi = marketData.oiPattern;
+
+  // Remove full VWAP series from output
+  // to reduce dashboard RAM consumption.
+
+  const {
+
+    series: ignoredSeries,
+
+    ...vwapSummary
+
+  } = vwap;
+
+  const indicators = {
+
+    ema,
+
+    rsi,
+
+    atr,
+
+    futuresATR,
+
+    adx,
+
+    vwap: vwapSummary,
+
+    vwapRetest,
+
+    volume,
+
+    strength,
+
+    structure,
+
+    levels,
+
+    pivots,
+
+    consolidation,
+
+    momentum,
+
+    spike,
+
+    breakout,
+
+    overextension,
+
+    dailyTrend,
+
+    oi
+
+  };
+
+  // ========================================
+  // CRITICAL DATA VALIDATION
+  // ========================================
+
+  const criticalChecks = {
+
+    EMA: ema.valid,
+
+    RSI: Number.isFinite(rsi),
+
+    ATR: Number.isFinite(atr) && atr > 0,
+
+    ADX: adx.valid,
+
+    VWAP: vwap.valid,
+
+    VWAP_RETEST: vwapRetest.valid,
+
+    VOLUME: volume.valid,
+
+    CANDLE_STRENGTH: strength.valid,
+
+    MARKET_STRUCTURE: structure.valid,
+
+    SUPPORT_RESISTANCE: levels.valid,
+
+    PIVOT: pivots.valid,
+
+    CONSOLIDATION: consolidation.valid,
+
+    MOMENTUM: momentum.valid,
+
+    SPIKE: spike.valid,
+
+    BREAKOUT: breakout.valid,
+
+    OVEREXTENSION: overextension.valid,
+
+    FUTURES_OI: oi?.valid === true,
+
+    DAILY_TREND:
+
+      !isStock ||
+
+      dailyTrend?.valid === true
+
+  };
+
+  const missing = Object.entries(
+
+    criticalChecks
+
+  ).filter(([, passed]) =>
+
+    !passed
+
+  ).map(([name]) => name);
+
+  if (missing.length) {
+
+    return technicalWait(
+
+      'CRITICAL_TECHNICAL_DATA_MISSING',
+
+      {
+
+        missing,
+
+        indicators
+
+      }
+
+    );
+
+  }
+
+  // ========================================
+  // BULLISH TECHNICAL CONDITIONS
+  // ========================================
+
+  const bullishConditions = {
+
+    emaDirection:
+
+      ema.trend === 'BULLISH',
+
+    emaCrossOrContinuation:
+
+      ema.crossUp ||
+
+      ema.bullishContinuation,
+
+    emaSlope: ema.bullishSlope,
+
+    emaGap: ema.gapPassed,
+
+    rsi:
+
+      rsi >= CONFIG.RSI_BULLISH_MIN,
+
+    adx:
+
+      adx.passed && adx.bullish,
+
+    vwap: vwap.aboveVWAP,
+
+    vwapRetest:
+
+      vwapRetest.bullishRetest,
+
+    volume: volume.passed,
+
+    candleStrength: strength.strongBullish,
+
+    marketStructure:
+
+      structure.bullishStructure,
+
+    breakout:
+
+      breakout.confirmedBullishBreakout,
+
+    momentum:
+
+      momentum.continuousBullish,
+
+    futuresOI:
+
+      oi.direction === 'BULLISH'
+
+  };
+
+  // ========================================
+  // BEARISH TECHNICAL CONDITIONS
+  // ========================================
+
+  const bearishConditions = {
+
+    emaDirection:
+
+      ema.trend === 'BEARISH',
+
+    emaCrossOrContinuation:
+
+      ema.crossDown ||
+
+      ema.bearishContinuation,
+
+    emaSlope: ema.bearishSlope,
+
+    emaGap: ema.gapPassed,
+
+    rsi:
+
+      rsi <= CONFIG.RSI_BEARISH_MAX,
+
+    adx:
+
+      adx.passed && adx.bearish,
+
+    vwap: vwap.belowVWAP,
+
+    vwapRetest:
+
+      vwapRetest.bearishRetest,
+
+    volume: volume.passed,
+
+    candleStrength: strength.strongBearish,
+
+    marketStructure:
+
+      structure.bearishStructure,
+
+    breakout:
+
+      breakout.confirmedBearishBreakdown,
+
+    momentum:
+
+      momentum.continuousBearish,
+
+    futuresOI:
+
+      oi.direction === 'BEARISH'
+
+  };
+
+  if (isStock) {
+
+    bullishConditions.dailyTrend =
+
+      dailyTrend.bullish;
+
+    bearishConditions.dailyTrend =
+
+      dailyTrend.bearish;
+
+  }
+
+  // ========================================
+  // COMMON PROTECTION FILTERS
+  // ========================================
+
+  const commonBlocks = [];
+
+  if (consolidation.consolidating) {
+
+    commonBlocks.push('CONSOLIDATION');
+
+  }
+
+  if (spike.spikeDetected) {
+
+    commonBlocks.push('ONE_CANDLE_SPIKE');
+
+  }
+
+  if (overextension.blocked) {
+
+    commonBlocks.push('OVEREXTENDED_PRICE');
+
+  }
+
+  if (!adx.passed) {
+
+    commonBlocks.push('WEAK_ADX');
+
+  }
+
+  if (!volume.passed) {
+
+    commonBlocks.push('LOW_RELATIVE_VOLUME');
+
+  }
+
+  const bullishBlocks = [...commonBlocks];
+
+  const bearishBlocks = [...commonBlocks];
+
+  if (breakout.fakeBullishBreakout) {
+
+    bullishBlocks.push('FAKE_BULLISH_BREAKOUT');
+
+  }
+
+  if (breakout.fakeBearishBreakdown) {
+
+    bearishBlocks.push('FAKE_BEARISH_BREAKDOWN');
+
+  }
+
+  if (isStock && !dailyTrend.bullish) {
+
+    bullishBlocks.push('DAILY_TREND_NOT_BULLISH');
+
+  }
+
+  if (isStock && !dailyTrend.bearish) {
+
+    bearishBlocks.push('DAILY_TREND_NOT_BEARISH');
+
+  }
+
+  const bullishPassed = Object.values(
+
+    bullishConditions
+
+  ).filter(Boolean).length;
+
+  const bearishPassed = Object.values(
+
+    bearishConditions
+
+  ).filter(Boolean).length;
+
+  return {
+
+    valid: true,
+
+    symbol: marketData.symbol,
+
+    marketType: marketData.marketType,
+
+    source: 'UPSTOX',
+
+    candleTime: marketData.candleTime,
+
+    generation: marketData.generation,
+
+    indicators,
+
+    bullishConditions,
+
+    bearishConditions,
+
+    bullishPassed,
+
+    bearishPassed,
+
+    totalConditions:
+
+      Object.keys(bullishConditions).length,
+
+    bullishBlocked:
+
+      bullishBlocks.length > 0,
+
+    bearishBlocked:
+
+      bearishBlocks.length > 0,
+
+    bullishBlocks,
+
+    bearishBlocks,
+
+    independentStockAnalysis: isStock,
+
+    signal: 'WAIT',
+
+    tradeEntryAllowed: false,
+
+    reason: 'FINAL_SCORING_ENGINE_REQUIRED'
+
+  };
+
+}
+
+// ==========================================
+// MAIN TECHNICAL SCANNER
+// ==========================================
+
+async function scanAdvancedTechnicals(
+
+  item,
+
+  marketType
+
+) {
+
+  try {
+
+    const data = await getScannerMarketData(
+
+      item,
+
+      marketType
+
+    );
+
+    const result = analyzeAdvancedTechnicals(
+
+      data
+
+    );
+
+    console.log(
+
+      '[V17 ADVANCED TECHNICALS]',
+
+      JSON.stringify({
+
+        symbol: item.symbol,
+
+        marketType,
+
+        valid: result.valid,
+
+        bullish:
+
+          result.bullishPassed ?? null,
+
+        bearish:
+
+          result.bearishPassed ?? null,
+
+        total:
+
+          result.totalConditions ?? null,
+
+        ema9:
+
+          result.indicators?.ema?.ema9 ?? null,
+
+        ema15:
+
+          result.indicators?.ema?.ema15 ?? null,
+
+        rsi:
+
+          result.indicators?.rsi ?? null,
+
+        adx:
+
+          result.indicators?.adx?.adx ?? null,
+
+        volumeRatio:
+
+          result.indicators?.volume?.rolling?.ratio
+
+          ?? null,
+
+        bullishBlocks:
+
+          result.bullishBlocks || [],
+
+        bearishBlocks:
+
+          result.bearishBlocks || [],
+
+        signal: 'WAIT',
+
+        reason: result.reason
+
+      })
+
+    );
+
+    return result;
+
+  } catch (error) {
+
+    logError('V17_TECHNICAL_SCAN', error);
+
+    return technicalWait(error.message);
+
+  }
+
+}
+
+// ==========================================
+// PART 6 FINAL CONFIGURATION LOGS
+// ==========================================
+
+console.log('================================');
+
+console.log('[V17 ADVANCED TECHNICAL ENGINE LOADED]');
+
+console.log('[EMA 9/15 EXACT CROSS READY]');
+
+console.log('[EMA CONTINUATION READY]');
+
+console.log('[EMA SLOPE GAP PROTECTION READY]');
+
+console.log('[FUTURES VWAP RETEST READY]');
+
+console.log('[RSI ADX ATR READY]');
+
+console.log('[RELATIVE VOLUME 1.5X READY]');
+
+console.log('[TIME MATCHED VOLUME READY]');
+
+console.log('[HH HL LH LL READY]');
+
+console.log('[SUPPORT RESISTANCE PIVOT READY]');
+
+console.log('[CANDLE BODY WICK ANALYSIS READY]');
+
+console.log('[STOCK DAILY TREND READY]');
+
+console.log('[FAKE BREAKOUT PROTECTION READY]');
+
+console.log('[CONSOLIDATION PROTECTION READY]');
+
+console.log('[ONE CANDLE SPIKE PROTECTION READY]');
+
+console.log('[OVEREXTENSION PROTECTION READY]');
+
+console.log('[CONTINUOUS MOMENTUM READY]');
+
+console.log('[INDEPENDENT FNO STOCK ANALYSIS]');
+
+console.log('[COMPLETED CANDLE ONLY]');
+
+console.log('[LIVE UPSTOX DATA ONLY]');
+
+console.log('[MISSING CRITICAL DATA = WAIT]');
+
+console.log('[CASH STOCK SCANNER DISABLED]');
+
+console.log('[MIDCPNIFTY DISABLED]');
+
+console.log('[AUTO ORDER DISABLED]');
+
+console.log('[MANUAL TRADE ONLY]');
+
+console.log('================================');
+
+// ==========================================
+// END OF PART 6B-2
+// ==========================================
+    
+// ==========================================
+// SMART TRADE INDIA V17 PRO
+// PART 7A-1 - ADVANCED GAP ENGINE
+// ==========================================
+
+const GAP_CONFIG = Object.freeze({
+
+  INDEX_MIN_GAP_PERCENT: 0.25,
+
+  STOCK_MIN_GAP_PERCENT: 0.50,
+
+  INDEX_LARGE_GAP_PERCENT: 1.00,
+
+  STOCK_LARGE_GAP_PERCENT: 2.00,
+
+  OPENING_RANGE_CANDLES: 2,
+
+  REVERSAL_RETRACEMENT: 0.50,
+
+  EXHAUSTION_ATR: 2.50,
+
+  BREAKOUT_BUFFER_ATR: 0.10,
+
+  MIN_MOMENTUM_VOLUME: 1.50,
+
+  BIG_MOMENTUM_VOLUME: 2.00,
+
+  BIG_MOMENTUM_ATR: 1.20,
+
+  MIN_DEPTH_RATIO: 1.50,
+
+  MAX_FUTURES_SPREAD_PERCENT: 0.20,
+
+  MAX_OPENING_CONFIRMATIONS: 500
+
+});
+
+const GAP_ENGINE = {
+
+  openingConfirmations: new Map(),
+
+  results: new Map(),
+
+  lastCleanup: null
+
+};
+
+// ==========================================
+// GAP ENGINE WAIT RESPONSE
+// ==========================================
+
+function gapWait(reason, extra = {}) {
+
+  return {
+
+    valid: false,
+
+    pattern: 'WAIT',
+
+    direction: 'WAIT',
+
+    signal: 'WAIT',
+
+    tradeEntryAllowed: false,
+
+    reason,
+
+    ...extra
+
+  };
+
+}
+
+// ==========================================
+// VERIFIED OPENING SESSION
+// ==========================================
+
+function getVerifiedOpeningSession(candles) {
+
+  if (!Array.isArray(candles)) {
+
+    return gapWait('CANDLES_MISSING');
+
+  }
+
+  const session = getTechnicalSessionCandles(
+
+    candles
+
+  );
+
+  if (!session.length) {
+
+    return gapWait('OPENING_SESSION_MISSING');
+
+  }
+
+  const openingTime = Date.parse(
+
+    `${istDate()}T09:15:00+05:30`
+
+  );
+
+  const now = Date.now();
+
+  for (let i = 0; i < session.length; i++) {
+
+    const candle = session[i];
+
+    if (
+
+      candle.source !== 'UPSTOX' ||
+
+      candle.completed !== true ||
+
+      candle.timestamp !==
+
+        openingTime + i * CANDLE_MS ||
+
+      candle.timestamp + CANDLE_MS > now ||
+
+      ![
+
+        candle.open,
+
+        candle.high,
+
+        candle.low,
+
+        candle.close
+
+      ].every(Number.isFinite) ||
+
+      candle.low <= 0 ||
+
+      candle.high < Math.max(
+
+        candle.open,
+
+        candle.close
+
+      ) ||
+
+      candle.low > Math.min(
+
+        candle.open,
+
+        candle.close
+
+      )
+
+    ) {
+
+      return gapWait(
+
+        'OPENING_CANDLE_VALIDATION_FAILED'
+
+      );
+
+    }
+
+  }
+
+  return {
+
+    valid: true,
+
+    session,
+
+    first: session[0],
+
+    latest: session.at(-1),
+
+    openingTime,
+
+    completedCandles: session.length
+
+  };
+
+}
+
+// ==========================================
+// PREVIOUS COMPLETED SESSION CLOSE
+// ==========================================
+
+function getVerifiedPreviousClose(candles) {
+
+  const today = istDate();
+
+  const previous = candles.filter(c =>
+
+    c.completed === true &&
+
+    c.source === 'UPSTOX' &&
+
+    istDate(new Date(c.timestamp)) < today
+
+  ).at(-1);
+
+  if (
+
+    !previous ||
+
+    !Number.isFinite(previous.close) ||
+
+    previous.close <= 0
+
+  ) {
+
+    return null;
+
+  }
+
+  const date = istDate(
+
+    new Date(previous.timestamp)
+
+  );
+
+  const expected = Date.parse(
+
+    `${date}T15:25:00+05:30`
+
+  );
+
+  if (previous.timestamp !== expected) {
+
+    return null;
+
+  }
+
+  return {
+
+    close: previous.close,
+
+    date,
+
+    timestamp: previous.timestamp
+
+  };
+
+}
+
+// ==========================================
+// GAP UP DOWN FLAT DETECTION
+// ==========================================
+
+function detectOpeningGap(marketData) {
+
+  if (
+
+    !marketData?.valid ||
+
+    marketData.source !== 'UPSTOX'
+
+  ) {
+
+    return gapWait('UPSTOX_DATA_REQUIRED');
+
+  }
+
+  const candles = marketData.candles;
+
+  const opening = getVerifiedOpeningSession(
+
+    candles
+
+  );
+
+  if (!opening.valid) return opening;
+
+  const previous = getVerifiedPreviousClose(
+
+    candles
+
+  );
+
+  if (!previous) {
+
+    return gapWait('PREVIOUS_CLOSE_MISSING');
+
+  }
+
+  const isStock =
+
+    marketData.marketType === 'STOCK';
+
+  const minimumGap = isStock
+
+    ? GAP_CONFIG.STOCK_MIN_GAP_PERCENT
+
+    : GAP_CONFIG.INDEX_MIN_GAP_PERCENT;
+
+  const largeGap = isStock
+
+    ? GAP_CONFIG.STOCK_LARGE_GAP_PERCENT
+
+    : GAP_CONFIG.INDEX_LARGE_GAP_PERCENT;
+
+  const gapPercent = percentChange(
+
+    opening.first.open,
+
+    previous.close
+
+  );
+
+  if (!Number.isFinite(gapPercent)) {
+
+    return gapWait('GAP_CALCULATION_FAILED');
+
+  }
+
+  const gapType =
+
+    gapPercent >= minimumGap
+
+      ? 'GAP_UP'
+
+      : gapPercent <= -minimumGap
+
+        ? 'GAP_DOWN'
+
+        : 'FLAT_OPENING';
+
+  return {
+
+    valid: true,
+
+    gapType,
+
+    gapPercent,
+
+    gapPoints:
+
+      opening.first.open - previous.close,
+
+    previousClose: previous.close,
+
+    previousSessionDate: previous.date,
+
+    openingPrice: opening.first.open,
+
+    currentPrice: opening.latest.close,
+
+    largeGap:
+
+      Math.abs(gapPercent) >= largeGap,
+
+    source: 'UPSTOX'
+
+  };
+
+}
+
+// ==========================================
+// 09:15 - 09:25 OPENING RANGE
+// ==========================================
+
+function calculateOpeningRange(candles) {
+
+  const opening = getVerifiedOpeningSession(
+
+    candles
+
+  );
+
+  if (!opening.valid) return opening;
+
+  if (
+
+    opening.session.length <
+
+      GAP_CONFIG.OPENING_RANGE_CANDLES
+
+  ) {
+
+    return gapWait(
+
+      'OPENING_RANGE_FORMING'
+
+    );
+
+  }
+
+  const rangeCandles = opening.session.slice(
+
+    0,
+
+    GAP_CONFIG.OPENING_RANGE_CANDLES
+
+  );
+
+  const high = Math.max(
+
+    ...rangeCandles.map(c => c.high)
+
+  );
+
+  const low = Math.min(
+
+    ...rangeCandles.map(c => c.low)
+
+  );
+
+  return {
+
+    valid: true,
+
+    high,
+
+    low,
+
+    midpoint: (high + low) / 2,
+
+    range: high - low,
+
+    openingPrice: rangeCandles[0].open,
+
+    completedAt:
+
+      rangeCandles.at(-1).timestamp +
+
+      CANDLE_MS,
+
+    breakoutReady:
+
+      opening.session.length >
+
+        GAP_CONFIG.OPENING_RANGE_CANDLES
+
+  };
+
+}
+
+// ==========================================
+// OPENING RANGE BREAKOUT BREAKDOWN
+// ==========================================
+
+function analyzeOpeningRangeBreakout(
+
+  candles,
+
+  technical
+
+) {
+
+  const range = calculateOpeningRange(
+
+    candles
+
+  );
+
+  if (!range.valid) return range;
+
+  if (!range.breakoutReady) {
+
+    return {
+
+      ...range,
+
+      valid: true,
+
+      direction: 'WAIT',
+
+      bullishBreakout: false,
+
+      bearishBreakdown: false,
+
+      reason: 'WAIT_FOR_POST_RANGE_CANDLE'
+
+    };
+
+  }
+
+  const latest = candles.at(-1);
+
+  const atr = calculateATR(
+
+    candles.slice(0, -1)
+
+  );
+
+  const strength = analyzeCandleStrength(
+
+    latest
+
+  );
+
+  const volume = technical?.indicators?.volume;
+
+  if (
+
+    !strength.valid ||
+
+    !volume?.valid ||
+
+    !Number.isFinite(atr) ||
+
+    atr <= 0
+
+  ) {
+
+    return gapWait('ORB_DATA_MISSING');
+
+  }
+
+  const buffer =
+
+    atr * GAP_CONFIG.BREAKOUT_BUFFER_ATR;
+
+  const bullishBreakout =
+
+    latest.close > range.high + buffer &&
+
+    strength.strongBullish &&
+
+    volume.passed;
+
+  const bearishBreakdown =
+
+    latest.close < range.low - buffer &&
+
+    strength.strongBearish &&
+
+    volume.passed;
+
+  return {
+
+    ...range,
+
+    valid: true,
+
+    bullishBreakout,
+
+    bearishBreakdown,
+
+    fakeBullishBreakout:
+
+      latest.high > range.high &&
+
+      latest.close <= range.high,
+
+    fakeBearishBreakdown:
+
+      latest.low < range.low &&
+
+      latest.close >= range.low,
+
+    direction:
+
+      bullishBreakout
+
+        ? 'BULLISH'
+
+        : bearishBreakdown
+
+          ? 'BEARISH'
+
+          : 'WAIT',
+
+    buffer,
+
+    source: 'UPSTOX'
+
+  };
+
+}
+
+console.log('[V17 GAP DETECTION LOADED]');
+
+console.log('[GAP UP DOWN FLAT READY]');
+
+console.log('[OPENING RANGE 09:15-09:25 READY]');
+
+console.log('[OPENING RANGE BREAKOUT READY]');
+
+// ==========================================
+// END OF PART 7A-1
+// ==========================================
+    
+// ==========================================
+// SMART TRADE INDIA V17 PRO
+// PART 7A-2 - GAP PATTERN INTELLIGENCE
+// ==========================================
+
+function analyzeGapPatterns(
+
+  marketData,
+
+  technical
+
+) {
+
+  const gap = detectOpeningGap(
+
+    marketData
+
+  );
+
+  if (!gap.valid) return gap;
+
+  const candles = marketData.candles;
+
+  const opening = getVerifiedOpeningSession(
+
+    candles
+
+  );
+
+  if (!opening.valid) return opening;
+
+  const latest = opening.latest;
+
+  const strength = analyzeCandleStrength(
+
+    latest
+
+  );
+
+  const vwap = technical?.indicators?.vwap;
+
+  const volume = technical?.indicators?.volume;
+
+  if (
+
+    !strength.valid ||
+
+    !vwap?.valid ||
+
+    !volume?.valid
+
+  ) {
+
+    return gapWait(
+
+      'GAP_CONFIRMATION_DATA_MISSING',
+
+      { gap }
+
+    );
+
+  }
+
+  const priceAboveOpen =
+
+    latest.close > gap.openingPrice;
+
+  const priceBelowOpen =
+
+    latest.close < gap.openingPrice;
+
+  const gapSize = Math.abs(gap.gapPoints);
+
+  let retracement = null;
+
+  if (gapSize > 0) {
+
+    retracement =
+
+      gap.gapType === 'GAP_UP'
+
+        ? (
+
+            gap.openingPrice -
+
+            latest.close
+
+          ) / gapSize
+
+        : gap.gapType === 'GAP_DOWN'
+
+          ? (
+
+              latest.close -
+
+              gap.openingPrice
+
+            ) / gapSize
+
+          : null;
+
+  }
+
+  const bullishConfirmation =
+
+    strength.strongBullish &&
+
+    vwap.aboveVWAP &&
+
+    volume.passed;
+
+  const bearishConfirmation =
+
+    strength.strongBearish &&
+
+    vwap.belowVWAP &&
+
+    volume.passed;
+
+  let pattern = 'WAIT';
+
+  let direction = 'WAIT';
+
+  // ========================================
+  // GAP UP CONTINUATION
+  // ========================================
+
+  if (
+
+    gap.gapType === 'GAP_UP' &&
+
+    priceAboveOpen &&
+
+    bullishConfirmation
+
+  ) {
+
+    pattern = 'GAP_UP_CONTINUATION';
+
+    direction = 'BULLISH';
+
+  }
+
+  // ========================================
+  // GAP UP REVERSAL
+  // ========================================
+
+  else if (
+
+    gap.gapType === 'GAP_UP' &&
+
+    priceBelowOpen &&
+
+    retracement >=
+
+      GAP_CONFIG.REVERSAL_RETRACEMENT &&
+
+    bearishConfirmation
+
+  ) {
+
+    pattern = 'GAP_UP_REVERSAL';
+
+    direction = 'BEARISH';
+
+  }
+
+  // ========================================
+  // GAP DOWN CONTINUATION
+  // ========================================
+
+  else if (
+
+    gap.gapType === 'GAP_DOWN' &&
+
+    priceBelowOpen &&
+
+    bearishConfirmation
+
+  ) {
+
+    pattern = 'GAP_DOWN_CONTINUATION';
+
+    direction = 'BEARISH';
+
+  }
+
+  // ========================================
+  // GAP DOWN REVERSAL
+  // ========================================
+
+  else if (
+
+    gap.gapType === 'GAP_DOWN' &&
+
+    priceAboveOpen &&
+
+    retracement >=
+
+      GAP_CONFIG.REVERSAL_RETRACEMENT &&
+
+    bullishConfirmation
+
+  ) {
+
+    pattern = 'GAP_DOWN_REVERSAL';
+
+    direction = 'BULLISH';
+
+  }
+
+  // ========================================
+  // FLAT OPENING
+  // ========================================
+
+  else if (
+
+    gap.gapType === 'FLAT_OPENING'
+
+  ) {
+
+    pattern = 'FLAT_OPENING';
+
+    direction = 'WAIT';
+
+  }
+
+  return {
+
+    valid: true,
+
+    ...gap,
+
+    pattern,
+
+    direction,
+
+    retracementPercent:
+
+      retracement === null
+
+        ? null
+
+        : retracement * 100,
+
+    gapFilled:
+
+      gap.gapType === 'GAP_UP'
+
+        ? opening.session.some(c =>
+
+            c.low <= gap.previousClose
+
+          )
+
+        : gap.gapType === 'GAP_DOWN'
+
+          ? opening.session.some(c =>
+
+              c.high >= gap.previousClose
+
+            )
+
+          : null,
+
+    bullishConfirmation,
+
+    bearishConfirmation,
+
+    priceAboveOpen,
+
+    priceBelowOpen,
+
+    tradeEntryAllowed: false,
+
+    signal: 'WAIT',
+
+    source: 'UPSTOX'
+
+  };
+
+}
+
+// ==========================================
+// GAP EXHAUSTION PROTECTION
+// ==========================================
+
+function analyzeGapExhaustion(
+
+  marketData,
+
+  gapPattern
+
+) {
+
+  if (!gapPattern?.valid) {
+
+    return gapWait('GAP_PATTERN_MISSING');
+
+  }
+
+  const candles = marketData.candles;
+
+  const opening = getVerifiedOpeningSession(
+
+    candles
+
+  );
+
+  if (!opening.valid) return opening;
+
+  const previousCandles = candles.filter(c =>
+
+    c.timestamp < opening.openingTime
+
+  );
+
+  const previousATR = calculateATR(
+
+    previousCandles
+
+  );
+
+  if (
+
+    !Number.isFinite(previousATR) ||
+
+    previousATR <= 0
+
+  ) {
+
+    return gapWait('PRE_OPEN_ATR_MISSING');
+
+  }
+
+  const latest = opening.latest;
+
+  const strength = analyzeCandleStrength(
+
+    latest
+
+  );
+
+  if (!strength.valid) {
+
+    return gapWait('CANDLE_STRENGTH_MISSING');
+
+  }
+
+  const gapATR =
+
+    Math.abs(gapPattern.gapPoints) /
+
+    previousATR;
+
+  const largeGapATR =
+
+    gapATR >= GAP_CONFIG.EXHAUSTION_ATR;
+
+  const bullishExhaustion =
+
+    gapPattern.gapType === 'GAP_UP' &&
+
+    largeGapATR &&
+
+    (
+
+      strength.upperWickPercent >= 40 ||
+
+      strength.strongBearish ||
+
+      latest.close < gapPattern.openingPrice
+
+    );
+
+  const bearishExhaustion =
+
+    gapPattern.gapType === 'GAP_DOWN' &&
+
+    largeGapATR &&
+
+    (
+
+      strength.lowerWickPercent >= 40 ||
+
+      strength.strongBullish ||
+
+      latest.close > gapPattern.openingPrice
+
+    );
+
+  return {
+
+    valid: true,
+
+    gapATR,
+
+    previousATR,
+
+    largeGapATR,
+
+    bullishExhaustion,
+
+    bearishExhaustion,
+
+    blockBullishContinuation:
+
+      bullishExhaustion,
+
+    blockBearishContinuation:
+
+      bearishExhaustion,
+
+    status:
+
+      bullishExhaustion
+
+        ? 'GAP_UP_EXHAUSTION'
+
+        : bearishExhaustion
+
+          ? 'GAP_DOWN_EXHAUSTION'
+
+          : 'NO_EXHAUSTION_DETECTED'
+
+  };
+
+}
+
+// ==========================================
+// EARLY REVERSAL WARNING
+// ==========================================
+
+function analyzeEarlyReversal(
+
+  marketData,
+
+  technical
+
+) {
+
+  const candles = marketData.candles;
+
+  if (
+
+    !Array.isArray(candles) ||
+
+    candles.length < 3
+
+  ) {
+
+    return gapWait('REVERSAL_HISTORY_MISSING');
+
+  }
+
+  const latest = candles.at(-1);
+
+  const previous = candles.at(-2);
+
+  if (
+
+    latest.timestamp - previous.timestamp !==
+
+    CANDLE_MS
+
+  ) {
+
+    return gapWait('REVERSAL_CANDLE_GAP');
+
+  }
+
+  const strength = analyzeCandleStrength(
+
+    latest
+
+  );
+
+  const ema = technical?.indicators?.ema;
+
+  const vwap = technical?.indicators?.vwap;
+
+  const volume = technical?.indicators?.volume;
+
+  if (
+
+    !strength.valid ||
+
+    !ema?.valid ||
+
+    !vwap?.valid ||
+
+    !volume?.valid
+
+  ) {
+
+    return gapWait('REVERSAL_DATA_MISSING');
+
+  }
+
+  const bullishReversal =
+
+    strength.strongBullish &&
+
+    latest.close > previous.high &&
+
+    vwap.crossUp &&
+
+    volume.passed;
+
+  const bearishReversal =
+
+    strength.strongBearish &&
+
+    latest.close < previous.low &&
+
+    vwap.crossDown &&
+
+    volume.passed;
+
+  return {
+
+    valid: true,
+
+    bullishReversal,
+
+    bearishReversal,
+
+    emaCrossUp: ema.crossUp,
+
+    emaCrossDown: ema.crossDown,
+
+    warning:
+
+      bullishReversal
+
+        ? 'EARLY_BULLISH_REVERSAL'
+
+        : bearishReversal
+
+          ? 'EARLY_BEARISH_REVERSAL'
+
+          : 'NONE',
+
+    requiresFurtherConfirmation: true,
+
+    tradeEntryAllowed: false
+
+  };
+
+}
+
+console.log('[ALL FOUR GAP PATTERNS READY]');
+
+console.log('[FLAT OPENING DETECTION READY]');
+
+console.log('[GAP EXHAUSTION PROTECTION READY]');
+
+console.log('[EARLY REVERSAL WARNING READY]');
+
+// ==========================================
+// END OF PART 7A-2
+// ==========================================
+    
+// ==========================================
+// SMART TRADE INDIA V17 PRO
+// PART 7B-1 - MARKET DEPTH INTELLIGENCE
+// ==========================================
+
+const DEPTH_ENGINE = {
+
+  quotes: new Map(),
+
+  maxQuotes: 250
+
+};
+
+// ==========================================
+// VALIDATE UPSTOX FUTURES QUOTE
+// ==========================================
+
+function analyzeFuturesMarketDepth(
+
+  quote,
+
+  expectedKey
+
+) {
+
+  if (
+
+    !quote ||
+
+    !expectedKey ||
+
+    quote.instrument_token !== expectedKey ||
+
+    !/^(NSE_FO|BSE_FO)\|/.test(expectedKey)
+
+  ) {
+
+    return gapWait('FUTURES_QUOTE_MISMATCH');
+
+  }
+
+  const timestamp = parseMarketTimestamp(
+
+    quote.timestamp
+
+  );
+
+  const age = timestamp === null
+
+    ? Infinity
+
+    : Date.now() - timestamp;
+
+  if (
+
+    age < 0 ||
+
+    age > CONFIG.QUOTE_MAX_AGE_MS
+
+  ) {
+
+    return gapWait('MARKET_DEPTH_STALE');
+
+  }
+
+  const buyDepth = quote.depth?.buy;
+
+  const sellDepth = quote.depth?.sell;
+
+  if (
+
+    !Array.isArray(buyDepth) ||
+
+    !Array.isArray(sellDepth) ||
+
+    !buyDepth.length ||
+
+    !sellDepth.length
+
+  ) {
+
+    return gapWait('MARKET_DEPTH_MISSING');
+
+  }
+
+  const normalize = rows =>
+
+    rows.slice(0, 5).map(row => ({
+
+      price: safeNumber(row.price),
+
+      quantity: safeNumber(row.quantity)
+
+    })).filter(row =>
+
+      row.price !== null &&
+
+      row.quantity !== null &&
+
+      row.price > 0 &&
+
+      row.quantity > 0
+
+    );
+
+  const bids = normalize(buyDepth)
+
+    .sort((a, b) => b.price - a.price);
+
+  const asks = normalize(sellDepth)
+
+    .sort((a, b) => a.price - b.price);
+
+  if (!bids.length || !asks.length) {
+
+    return gapWait('VALID_DEPTH_LEVELS_MISSING');
+
+  }
+
+  const bestBid = bids[0].price;
+
+  const bestAsk = asks[0].price;
+
+  if (bestAsk <= bestBid) {
+
+    return gapWait('INVALID_BID_ASK_SPREAD');
+
+  }
+
+  const bidQuantity = bids.reduce(
+
+    (sum, row) => sum + row.quantity,
+
+    0
+
+  );
+
+  const askQuantity = asks.reduce(
+
+    (sum, row) => sum + row.quantity,
+
+    0
+
+  );
+
+  const midpoint = (bestBid + bestAsk) / 2;
+
+  const spreadPercent =
+
+    (bestAsk - bestBid) / midpoint * 100;
+
+  const buyingRatio =
+
+    bidQuantity / askQuantity;
+
+  const sellingRatio =
+
+    askQuantity / bidQuantity;
+
+  const imbalancePercent =
+
+    (
+
+      bidQuantity - askQuantity
+
+    ) /
+
+    (
+
+      bidQuantity + askQuantity
+
+    ) * 100;
+
+  const liquidityPassed =
+
+    spreadPercent <=
+
+      GAP_CONFIG.MAX_FUTURES_SPREAD_PERCENT;
+
+  return {
+
+    valid: true,
+
+    instrumentKey: expectedKey,
+
+    source: 'UPSTOX',
+
+    timestamp,
+
+    bestBid,
+
+    bestAsk,
+
+    bidQuantity,
+
+    askQuantity,
+
+    buyingRatio,
+
+    sellingRatio,
+
+    imbalancePercent,
+
+    spreadPercent,
+
+    liquidityPassed,
+
+    buyingPressure:
+
+      liquidityPassed &&
+
+      buyingRatio >=
+
+        GAP_CONFIG.MIN_DEPTH_RATIO,
+
+    sellingPressure:
+
+      liquidityPassed &&
+
+      sellingRatio >=
+
+        GAP_CONFIG.MIN_DEPTH_RATIO,
+
+    calculationType:
+
+      'VISIBLE_ORDER_BOOK_IMBALANCE',
+
+    actualExecutedBuySellVolume: null,
+
+    tradeEntryAllowed: false
+
+  };
+
+}
+
+// ==========================================
+// LIVE UPSTOX DEPTH REQUEST
+// ==========================================
+
+async function getLiveFuturesDepth(
+
+  futureKey,
+
+  marketType
+
+) {
+
+  if (
+
+    typeof futureKey !== 'string' ||
+
+    !/^(NSE_FO|BSE_FO)\|/.test(futureKey)
+
+  ) {
+
+    return gapWait('INVALID_FUTURES_KEY');
+
+  }
+
+  const cached = getLimitedCache(
+
+    DEPTH_ENGINE.quotes,
+
+    futureKey
+
+  );
+
+  if (
+
+    cached &&
+
+    Date.now() - cached.timestamp >= 0 &&
+
+    Date.now() - cached.timestamp <= 3000
+
+  ) {
+
+    return cached;
+
+  }
+
+  try {
+
+    const response = await getBatchMarketQuotes(
+
+      [futureKey],
+
+      marketType === 'INDEX'
+
+        ? 'INDEX'
+
+        : 'STOCK'
+
+    );
+
+    const quote = response.quotes.get(
+
+      futureKey
+
+    );
+
+    const result = analyzeFuturesMarketDepth(
+
+      quote,
+
+      futureKey
+
+    );
+
+    if (result.valid) {
+
+      setLimitedCache(
+
+        DEPTH_ENGINE.quotes,
+
+        futureKey,
+
+        result,
+
+        DEPTH_ENGINE.maxQuotes
+
+      );
+
+    }
+
+    return result;
+
+  } catch (error) {
+
+    logError('V17_MARKET_DEPTH', error);
+
+    return gapWait('MARKET_DEPTH_API_FAILED');
+
+  }
+
+}
+
+// ==========================================
+// BIG MOMENTUM DETECTION
+// ==========================================
+
+function analyzeBigMomentum(
+
+  marketData,
+
+  technical,
+
+  depth
+
+) {
+
+  const candles = marketData.candles;
+
+  if (
+
+    !Array.isArray(candles) ||
+
+    candles.length < 30
+
+  ) {
+
+    return gapWait('MOMENTUM_HISTORY_MISSING');
+
+  }
+
+  const latest = candles.at(-1);
+
+  const previous = candles.at(-2);
+
+  const atr = calculateATR(
+
+    candles.slice(0, -1)
+
+  );
+
+  const strength = analyzeCandleStrength(
+
+    latest
+
+  );
+
+  const volume = technical?.indicators?.volume;
+
+  const adx = technical?.indicators?.adx;
+
+  const vwap = technical?.indicators?.vwap;
+
+  if (
+
+    !strength.valid ||
+
+    !volume?.valid ||
+
+    !adx?.valid ||
+
+    !vwap?.valid ||
+
+    !depth?.valid ||
+
+    !Number.isFinite(atr) ||
+
+    atr <= 0
+
+  ) {
+
+    return gapWait('BIG_MOMENTUM_DATA_MISSING');
+
+  }
+
+  const priceChange =
+
+    latest.close - previous.close;
+
+  const bodyATR = strength.body / atr;
+
+  const volumeRatio = volume.rolling?.ratio;
+
+  if (!Number.isFinite(volumeRatio)) {
+
+    return gapWait('VOLUME_RATIO_MISSING');
+
+  }
+
+  const highVolume =
+
+    volume.passed &&
+
+    volumeRatio >=
+
+      GAP_CONFIG.BIG_MOMENTUM_VOLUME;
+
+  const strongMovement =
+
+    bodyATR >=
+
+      GAP_CONFIG.BIG_MOMENTUM_ATR;
+
+  const spikeBlocked =
+
+    technical.indicators.spike?.valid !== true ||
+
+    technical.indicators.spike.spikeDetected;
+
+  const bullishMomentum =
+
+    priceChange > 0 &&
+
+    strength.strongBullish &&
+
+    highVolume &&
+
+    strongMovement &&
+
+    adx.passed &&
+
+    adx.bullish &&
+
+    vwap.aboveVWAP &&
+
+    depth.buyingPressure &&
+
+    depth.liquidityPassed &&
+
+    !spikeBlocked;
+
+  const bearishMomentum =
+
+    priceChange < 0 &&
+
+    strength.strongBearish &&
+
+    highVolume &&
+
+    strongMovement &&
+
+    adx.passed &&
+
+    adx.bearish &&
+
+    vwap.belowVWAP &&
+
+    depth.sellingPressure &&
+
+    depth.liquidityPassed &&
+
+    !spikeBlocked;
+
+  return {
+
+    valid: true,
+
+    bullishMomentum,
+
+    bearishMomentum,
+
+    priceChange,
+
+    bodyATR,
+
+    volumeRatio,
+
+    highVolume,
+
+    strongMovement,
+
+    spikeBlocked,
+
+    direction:
+
+      bullishMomentum
+
+        ? 'BULLISH'
+
+        : bearishMomentum
+
+          ? 'BEARISH'
+
+          : 'WAIT',
+
+    signal: 'WAIT',
+
+    tradeEntryAllowed: false
+
+  };
+
+}
+
+// ==========================================
+// CONTINUOUS BULLISH BEARISH MOMENTUM
+// ==========================================
+
+function analyzeSustainedMomentum(
+
+  marketData,
+
+  technical,
+
+  depth
+
+) {
+
+  const momentum = analyzeContinuousMomentum(
+
+    marketData.candles
+
+  );
+
+  const ema = technical?.indicators?.ema;
+
+  const volume = technical?.indicators?.volume;
+
+  const adx = technical?.indicators?.adx;
+
+  const vwap = technical?.indicators?.vwap;
+
+  if (
+
+    !momentum.valid ||
+
+    !ema?.valid ||
+
+    !volume?.valid ||
+
+    !adx?.valid ||
+
+    !vwap?.valid ||
+
+    !depth?.valid
+
+  ) {
+
+    return gapWait(
+
+      'SUSTAINED_MOMENTUM_DATA_MISSING'
+
+    );
+
+  }
+
+  return {
+
+    valid: true,
+
+    bullish:
+
+      momentum.continuousBullish &&
+
+      ema.bullishSlope &&
+
+      ema.trend === 'BULLISH' &&
+
+      volume.passed &&
+
+      adx.passed &&
+
+      adx.bullish &&
+
+      vwap.aboveVWAP &&
+
+      depth.buyingPressure &&
+
+      depth.liquidityPassed,
+
+    bearish:
+
+      momentum.continuousBearish &&
+
+      ema.bearishSlope &&
+
+      ema.trend === 'BEARISH' &&
+
+      volume.passed &&
+
+      adx.passed &&
+
+      adx.bearish &&
+
+      vwap.belowVWAP &&
+
+      depth.sellingPressure &&
+
+      depth.liquidityPassed,
+
+    candles: CONFIG.MOMENTUM_CANDLES,
+
+    bullishSteps: momentum.bullishSteps,
+
+    bearishSteps: momentum.bearishSteps,
+
+    source: 'UPSTOX'
+
+  };
+
+}
+
+console.log('[V17 BIG MOMENTUM ENGINE READY]');
+
+console.log('[CONTINUOUS BULLISH MOMENTUM READY]');
+
+console.log('[CONTINUOUS BEARISH MOMENTUM READY]');
+
+console.log('[LIVE FUTURES MARKET DEPTH READY]');
+
+console.log('[BUYING SELLING PRESSURE READY]');
+
+console.log('[BID ASK LIQUIDITY PROTECTION READY]');
+
+// ==========================================
+// END OF PART 7B-1
+// ==========================================
+    
+// ==========================================
+// SMART TRADE INDIA V17 PRO
+// PART 7B-2 - OPENING CONFIRMATION ENGINE
+// ==========================================
+
+function analyzeOpeningConfirmation(
+
+  marketData,
+
+  technical
+
+) {
+
+  const opening = getVerifiedOpeningSession(
+
+    marketData.candles
+
+  );
+
+  if (!opening.valid) return opening;
+
+  const first = opening.session[0];
+
+  const second = opening.session[1];
+
+  const firstStrength =
+
+    analyzeCandleStrength(first);
+
+  if (!firstStrength.valid) {
+
+    return gapWait('FIRST_CANDLE_INVALID');
+
+  }
+
+  const firstDirection =
+
+    firstStrength.strongBullish
+
+      ? 'BULLISH'
+
+      : firstStrength.strongBearish
+
+        ? 'BEARISH'
+
+        : 'NEUTRAL';
+
+  const result = {
+
+    valid: true,
+
+    symbol: marketData.symbol,
+
+    marketType: marketData.marketType,
+
+    date: istDate(),
+
+    firstConfirmation: {
+
+      time: '09:20',
+
+      direction: firstDirection,
+
+      open: first.open,
+
+      close: first.close,
+
+      high: first.high,
+
+      low: first.low,
+
+      bodyPercent: firstStrength.bodyPercent,
+
+      candleTime: first.timestamp,
+
+      completed: true
+
+    },
+
+    secondConfirmation: null,
+
+    direction: 'WAIT',
+
+    pattern: 'FIRST_CANDLE_WATCH',
+
+    signal: 'WAIT',
+
+    tradeEntryAllowed: false
+
+  };
+
+  if (!second) return result;
+
+  const secondStrength =
+
+    analyzeCandleStrength(second);
+
+  if (!secondStrength.valid) {
+
+    return gapWait('SECOND_CANDLE_INVALID');
+
+  }
+
+  const secondDirection =
+
+    secondStrength.strongBullish
+
+      ? 'BULLISH'
+
+      : secondStrength.strongBearish
+
+        ? 'BEARISH'
+
+        : 'NEUTRAL';
+
+  result.secondConfirmation = {
+
+    time: '09:25',
+
+    direction: secondDirection,
+
+    open: second.open,
+
+    close: second.close,
+
+    high: second.high,
+
+    low: second.low,
+
+    bodyPercent: secondStrength.bodyPercent,
+
+    candleTime: second.timestamp,
+
+    completed: true
+
+  };
+
+  const bullishContinuation =
+
+    firstDirection === 'BULLISH' &&
+
+    secondDirection === 'BULLISH' &&
+
+    second.close > first.high;
+
+  const bearishContinuation =
+
+    firstDirection === 'BEARISH' &&
+
+    secondDirection === 'BEARISH' &&
+
+    second.close < first.low;
+
+  const bullishReversal =
+
+    firstDirection === 'BEARISH' &&
+
+    secondDirection === 'BULLISH' &&
+
+    second.close > first.high;
+
+  const bearishReversal =
+
+    firstDirection === 'BULLISH' &&
+
+    secondDirection === 'BEARISH' &&
+
+    second.close < first.low;
+
+  if (bullishContinuation) {
+
+    result.pattern = 'BULLISH_CONTINUATION';
+
+    result.direction = 'BULLISH';
+
+  } else if (bearishContinuation) {
+
+    result.pattern = 'BEARISH_CONTINUATION';
+
+    result.direction = 'BEARISH';
+
+  } else if (bullishReversal) {
+
+    result.pattern = 'BULLISH_REVERSAL';
+
+    result.direction = 'BULLISH';
+
+  } else if (bearishReversal) {
+
+    result.pattern = 'BEARISH_REVERSAL';
+
+    result.direction = 'BEARISH';
+
+  } else {
+
+    result.pattern = 'OPENING_CONFLICT_WAIT';
+
+  }
+
+  return result;
+
+}
+
+// ==========================================
+// OPENING CONFIRMATION CACHE
+// ==========================================
+
+function saveOpeningConfirmation(result) {
+
+  if (!result?.valid || !result.symbol) {
+
+    return false;
+
+  }
+
+  const key = [
+
+    result.date,
+
+    result.marketType,
+
+    result.symbol
+
+  ].join(':');
+
+  setLimitedCache(
+
+    GAP_ENGINE.openingConfirmations,
+
+    key,
+
+    result,
+
+    GAP_CONFIG.MAX_OPENING_CONFIRMATIONS
+
+  );
+
+  return true;
+
+}
+
+// ==========================================
+// OPENING CACHE CLEANUP
+// ==========================================
+
+function cleanupOpeningConfirmations() {
+
+  const today = istDate();
+
+  for (const [key, value] of
+
+    GAP_ENGINE.openingConfirmations
+
+  ) {
+
+    if (value.date !== today) {
+
+      GAP_ENGINE.openingConfirmations.delete(
+
+        key
+
+      );
+
+    }
+
+  }
+
+  for (const [key, value] of
+
+    DEPTH_ENGINE.quotes
+
+  ) {
+
+    if (
+
+      Date.now() - value.timestamp >
+
+        CONFIG.QUOTE_MAX_AGE_MS
+
+    ) {
+
+      DEPTH_ENGINE.quotes.delete(key);
+
+    }
+
+  }
+
+  GAP_ENGINE.lastCleanup = Date.now();
+
+}
+
+// ==========================================
+// SCANNER UNIVERSE VALIDATION
+// ==========================================
+
+function isV17MomentumUniverse(
+
+  marketData
+
+) {
+
+  if (!marketData?.symbol) return false;
+
+  if (marketData.marketType === 'INDEX') {
+
+    return INDEX_NAMES.includes(
+
+      marketData.symbol
+
+    );
+
+  }
+
+  if (marketData.marketType === 'STOCK') {
+
+    return state.stocks.some(stock =>
+
+      stock.symbol === marketData.symbol
+
+    );
+
+  }
+
+  return false;
+
+}
+
+// ==========================================
+// UNIFIED GAP AND MOMENTUM ENGINE
+// ==========================================
+
+async function analyzeAdvancedGapMomentum(
+
+  marketData,
+
+  technical
+
+) {
+
+  if (
+
+    !marketData?.valid ||
+
+    marketData.source !== 'UPSTOX' ||
+
+    !isV17MomentumUniverse(marketData)
+
+  ) {
+
+    return gapWait('INVALID_SCANNER_UNIVERSE');
+
+  }
+
+  if (
+
+    !validateMasterGeneration(
+
+      marketData.generation
+
+    )
+
+  ) {
+
+    return gapWait('INSTRUMENT_MASTER_CHANGED');
+
+  }
+
+  const candles = marketData.candles;
+
+  if (
+
+    !Array.isArray(candles) ||
+
+    !candles.length ||
+
+    !isFreshCandle(candles.at(-1))
+
+  ) {
+
+    return gapWait('FRESH_CANDLE_REQUIRED');
+
+  }
+
+  cleanupOpeningConfirmations();
+
+  const opening = analyzeOpeningConfirmation(
+
+    marketData,
+
+    technical
+
+  );
+
+  saveOpeningConfirmation(opening);
+
+  const gap = analyzeGapPatterns(
+
+    marketData,
+
+    technical
+
+  );
+
+  const exhaustion = analyzeGapExhaustion(
+
+    marketData,
+
+    gap
+
+  );
+
+  const openingRange =
+
+    analyzeOpeningRangeBreakout(
+
+      candles,
+
+      technical
+
+    );
+
+  const reversal = analyzeEarlyReversal(
+
+    marketData,
+
+    technical
+
+  );
+
+  const futureKey =
+
+    candles.at(-1).futureKey;
+
+  const volume = technical?.indicators?.volume;
+
+  const strength = technical?.indicators?.strength;
+
+  // Avoid additional REST depth requests
+  // for weak candidates.
+
+  const depthCandidate =
+
+    volume?.valid === true &&
+
+    volume.passed === true &&
+
+    (
+
+      strength?.strongBullish ||
+
+      strength?.strongBearish
+
+    );
+
+  const depth = depthCandidate
+
+    ? await getLiveFuturesDepth(
+
+        futureKey,
+
+        marketData.marketType
+
+      )
+
+    : gapWait('DEPTH_CANDIDATE_NOT_QUALIFIED');
+
+  const bigMomentum = analyzeBigMomentum(
+
+    marketData,
+
+    technical,
+
+    depth
+
+  );
+
+  const sustainedMomentum =
+
+    analyzeSustainedMomentum(
+
+      marketData,
+
+      technical,
+
+      depth
+
+    );
+
+  if (
+
+    !validateMasterGeneration(
+
+      marketData.generation
+
+    ) ||
+
+    !isFreshCandle(candles.at(-1))
+
+  ) {
+
+    return gapWait('SCAN_DATA_EXPIRED');
+
+  }
+
+  const bullishBlocks = [
+
+    ...(technical?.bullishBlocks || [])
+
+  ];
+
+  const bearishBlocks = [
+
+    ...(technical?.bearishBlocks || [])
+
+  ];
+
+  const commonBlocks = [];
+
+  if (!technical?.valid) {
+
+    commonBlocks.push(
+
+      'TECHNICAL_VALIDATION_INCOMPLETE'
+
+    );
+
+  }
+
+  if (!gap.valid) {
+
+    commonBlocks.push('GAP_DATA_MISSING');
+
+  }
+
+  if (!exhaustion.valid) {
+
+    commonBlocks.push(
+
+      'EXHAUSTION_DATA_MISSING'
+
+    );
+
+  }
+
+  if (!depth.valid) {
+
+    commonBlocks.push('MARKET_DEPTH_MISSING');
+
+  }
+
+  if (
+
+    depth.valid &&
+
+    !depth.liquidityPassed
+
+  ) {
+
+    commonBlocks.push('LOW_LIQUIDITY');
+
+  }
+
+  if (!opening.secondConfirmation) {
+
+    commonBlocks.push(
+
+      'SECOND_OPENING_CONFIRMATION_PENDING'
+
+    );
+
+  }
+
+  if (exhaustion.blockBullishContinuation) {
+
+    bullishBlocks.push('GAP_UP_EXHAUSTION');
+
+  }
+
+  if (exhaustion.blockBearishContinuation) {
+
+    bearishBlocks.push('GAP_DOWN_EXHAUSTION');
+
+  }
+
+  if (openingRange.fakeBullishBreakout) {
+
+    bullishBlocks.push(
+
+      'FAKE_OPENING_RANGE_BREAKOUT'
+
+    );
+
+  }
+
+  if (openingRange.fakeBearishBreakdown) {
+
+    bearishBlocks.push(
+
+      'FAKE_OPENING_RANGE_BREAKDOWN'
+
+    );
+
+  }
+
+  bullishBlocks.push(...commonBlocks);
+
+  bearishBlocks.push(...commonBlocks);
+
+  const bullishConditions = {
+
+    gapContinuation:
+
+      gap.pattern === 'GAP_UP_CONTINUATION',
+
+    gapReversal:
+
+      gap.pattern === 'GAP_DOWN_REVERSAL',
+
+    openingRangeBreakout:
+
+      openingRange.bullishBreakout === true,
+
+    bigMomentum:
+
+      bigMomentum.bullishMomentum === true,
+
+    sustainedMomentum:
+
+      sustainedMomentum.bullish === true,
+
+    buyingPressure:
+
+      depth.buyingPressure === true,
+
+    liquidity:
+
+      depth.liquidityPassed === true,
+
+    earlyReversal:
+
+      reversal.bullishReversal === true,
+
+    openingConfirmation:
+
+      opening.direction === 'BULLISH'
+
+  };
+
+  const bearishConditions = {
+
+    gapContinuation:
+
+      gap.pattern === 'GAP_DOWN_CONTINUATION',
+
+    gapReversal:
+
+      gap.pattern === 'GAP_UP_REVERSAL',
+
+    openingRangeBreakdown:
+
+      openingRange.bearishBreakdown === true,
+
+    bigMomentum:
+
+      bigMomentum.bearishMomentum === true,
+
+    sustainedMomentum:
+
+      sustainedMomentum.bearish === true,
+
+    sellingPressure:
+
+      depth.sellingPressure === true,
+
+    liquidity:
+
+      depth.liquidityPassed === true,
+
+    earlyReversal:
+
+      reversal.bearishReversal === true,
+
+    openingConfirmation:
+
+      opening.direction === 'BEARISH'
+
+  };
+
+  const bullishSetup =
+
+    bullishConditions.gapContinuation ||
+
+    bullishConditions.gapReversal ||
+
+    bullishConditions.openingRangeBreakout ||
+
+    bullishConditions.bigMomentum ||
+
+    bullishConditions.sustainedMomentum;
+
+  const bearishSetup =
+
+    bearishConditions.gapContinuation ||
+
+    bearishConditions.gapReversal ||
+
+    bearishConditions.openingRangeBreakdown ||
+
+    bearishConditions.bigMomentum ||
+
+    bearishConditions.sustainedMomentum;
+
+  const conflict = bullishSetup && bearishSetup;
+
+  if (conflict) {
+
+    bullishBlocks.push('DIRECTION_CONFLICT');
+
+    bearishBlocks.push('DIRECTION_CONFLICT');
+
+  }
+
+  const result = {
+
+    valid: commonBlocks.length === 0,
+
+    symbol: marketData.symbol,
+
+    marketType: marketData.marketType,
+
+    source: 'UPSTOX',
+
+    generation: marketData.generation,
+
+    candleTime: candles.at(-1).timestamp,
+
+    gap,
+
+    exhaustion,
+
+    opening,
+
+    openingRange,
+
+    reversal,
+
+    depth,
+
+    bigMomentum,
+
+    sustainedMomentum,
+
+    bullishConditions,
+
+    bearishConditions,
+
+    bullishBlocks: [...new Set(bullishBlocks)],
+
+    bearishBlocks: [...new Set(bearishBlocks)],
+
+    bullishCandidate:
+
+      bullishSetup &&
+
+      !conflict &&
+
+      bullishBlocks.length === 0,
+
+    bearishCandidate:
+
+      bearishSetup &&
+
+      !conflict &&
+
+      bearishBlocks.length === 0,
+
+    independentStockMomentum:
+
+      marketData.marketType === 'STOCK',
+
+    signal: 'WAIT',
+
+    tradeEntryAllowed: false,
+
+    reason: 'FINAL_100_POINT_SCORING_REQUIRED',
+
+    updatedAt: Date.now()
+
+  };
+
+  const cacheKey =
+
+    `${marketData.marketType}:${marketData.symbol}`;
+
+  setLimitedCache(
+
+    GAP_ENGINE.results,
+
+    cacheKey,
+
+    result,
+
+    250
+
+  );
+
+  console.log(
+
+    '[V17 GAP MOMENTUM]',
+
+    JSON.stringify({
+
+      symbol: result.symbol,
+
+      marketType: result.marketType,
+
+      gapPercent: gap.gapPercent ?? null,
+
+      gapPattern: gap.pattern,
+
+      openingPattern: opening.pattern,
+
+      bigMomentum: bigMomentum.direction,
+
+      buyingPressure: depth.buyingPressure ?? null,
+
+      sellingPressure: depth.sellingPressure ?? null,
+
+      bullishCandidate: result.bullishCandidate,
+
+      bearishCandidate: result.bearishCandidate,
+
+      bullishBlocks: result.bullishBlocks,
+
+      bearishBlocks: result.bearishBlocks,
+
+      signal: 'WAIT'
+
+    })
+
+  );
+
+  return result;
+
+}
+
+// ==========================================
+// GAP MOMENTUM DASHBOARD STATUS
+// ==========================================
+
+function getGapMomentumStatus() {
+
+  const now = Date.now();
+
+  return {
+
+    source: 'UPSTOX',
+
+    openingConfirmations: [
+
+      ...GAP_ENGINE.openingConfirmations.values()
+
+    ].filter(item =>
+
+      item.date === istDate()
+
+    ),
+
+    results: [
+
+      ...GAP_ENGINE.results.values()
+
+    ].filter(item =>
+
+      now - item.updatedAt <=
+
+        CONFIG.SIGNAL_EXPIRY_MS &&
+
+      item.generation ===
+
+        item.generation &&
+
+      validateMasterGeneration(
+
+        item.generation
+
+      )
+
+    ),
+
+    depthCacheSize:
+
+      DEPTH_ENGINE.quotes.size,
+
+    lastCleanup: GAP_ENGINE.lastCleanup,
+
+    autoOrder: false,
+
+    manualTradeOnly: true
+
+  };
+
+}
+
+// ==========================================
+// PART 7 FINAL CONFIGURATION LOGS
+// ==========================================
+
+console.log('================================');
+
+console.log('[V17 GAP MOMENTUM ENGINE LOADED]');
+
+console.log('[GAP UP CONTINUATION READY]');
+
+console.log('[GAP UP REVERSAL READY]');
+
+console.log('[GAP DOWN CONTINUATION READY]');
+
+console.log('[GAP DOWN REVERSAL READY]');
+
+console.log('[FLAT OPENING DETECTION READY]');
+
+console.log('[OPENING RANGE BREAKOUT READY]');
+
+console.log('[OPENING RANGE BREAKDOWN READY]');
+
+console.log('[GAP EXHAUSTION PROTECTION READY]');
+
+console.log('[BIG MOMENTUM DETECTION READY]');
+
+console.log('[CONTINUOUS MOMENTUM READY]');
+
+console.log('[BUYING SELLING PRESSURE READY]');
+
+console.log('[MARKET DEPTH LIQUIDITY READY]');
+
+console.log('[EARLY REVERSAL WARNING READY]');
+
+console.log('[09:20 FIRST CONFIRMATION READY]');
+
+console.log('[09:25 SECOND CONFIRMATION READY]');
+
+console.log('[INDEPENDENT NSE FNO MOMENTUM READY]');
+
+console.log('[INDEX PRIORITY ENABLED]');
+
+console.log('[LIVE UPSTOX DATA ONLY]');
+
+console.log('[NO FAKE SIGNALS]');
+
+console.log('[MISSING DATA = WAIT]');
+
+console.log('[CASH STOCK SCANNER DISABLED]');
+
+console.log('[MIDCPNIFTY DISABLED]');
+
+console.log('[AUTO ORDER DISABLED]');
+
+console.log('[MANUAL TRADE ONLY]');
+
+console.log('================================');
+
+// ==========================================
+// END OF PART 7B-2
+// ==========================================
+    
