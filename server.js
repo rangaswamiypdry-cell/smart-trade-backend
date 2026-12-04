@@ -43116,7 +43116,27 @@ async function v17ExecuteFinalStartup() {
 // Do not activate until all actual adapters
 // are connected and integration tests pass.
 
-// void v17ExecuteFinalStartup();
+ if (require.main === module) {
+  (async () => {
+    const preflight = v17FinalPreflight();
+    const adapters = v17GetFinalAdapterStatus();
+
+    if (preflight.valid && adapters.allRegistered) {
+      await v17ExecuteFinalStartup();
+      return;
+    }
+
+    state.ready = false;
+    await startV17HTTPServer();
+    console.warn('[V17 SCANNER WAIT]', {
+      errors: preflight.errors,
+      missingEngines: adapters.pending
+    });
+  })().catch(error => {
+    console.error('[V17 SERVICE START FAILED]', error);
+    process.exitCode = 1;
+  });
+ }
 
 // ==========================================
 // FINAL CONFIGURATION LOGS
