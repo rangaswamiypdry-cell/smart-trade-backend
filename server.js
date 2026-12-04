@@ -40668,3 +40668,2504 @@ console.log('[FINAL SERVER STARTUP PENDING]');
 // END OF PART 15A-5D
 // ==========================================
   
+
+// ==========================================
+// SMART TRADE INDIA V17 PRO
+// PART 15B-1A - FINAL HTTP CONFIGURATION
+// ==========================================
+
+const V17_FINAL_HTTP_CONFIG = Object.freeze({
+
+  HOST: '0.0.0.0',
+
+  PORT: Number(process.env.PORT || 10000),
+
+  HEALTH_PATH: '/health',
+
+  DASHBOARD_PATH: '/',
+
+  API_SECURITY: true,
+
+  CORS_PROTECTION: true,
+
+  REQUEST_TIMEOUT_MS: 15000,
+
+  HEADERS_TIMEOUT_MS: 10000,
+
+  KEEP_ALIVE_TIMEOUT_MS: 5000,
+
+  MAX_CONNECTIONS: 100,
+
+  DASHBOARD_REFRESH_MS: 1000,
+
+  RAM_TARGET_MB: 250,
+
+  SOURCE: 'UPSTOX',
+
+  AUTO_ORDER: false,
+
+  MANUAL_TRADE_ONLY: true
+
+});
+
+// ==========================================
+// FINAL HTTP STATE
+// ==========================================
+
+const V17_FINAL_HTTP = {
+
+  adapter: null,
+
+  starting: false,
+
+  running: false,
+
+  stopping: false,
+
+  server: null,
+
+  startedAt: null,
+
+  lastError: null
+
+};
+
+// ==========================================
+// REGISTER HTTP ADAPTER
+// ==========================================
+
+function v17RegisterFinalHTTPAdapter(adapter) {
+
+  const methods = [
+
+    'initialize',
+
+    'validateRoutes',
+
+    'validateSecurity',
+
+    'start',
+
+    'stop',
+
+    'getStatus'
+
+  ];
+
+  if (
+
+    V17_FINAL_HTTP.adapter ||
+
+    V17_FINAL_HTTP.starting ||
+
+    V17_FINAL_HTTP.running ||
+
+    state.shuttingDown
+
+  ) {
+
+    throw new Error('HTTP_ADAPTER_LOCKED');
+
+  }
+
+  if (!adapter || typeof adapter !== 'object') {
+
+    throw new Error('HTTP_ADAPTER_REQUIRED');
+
+  }
+
+  for (const method of methods) {
+
+    if (typeof adapter[method] !== 'function') {
+
+      throw new Error(
+
+        'HTTP_METHOD_MISSING: ' + method
+
+      );
+
+    }
+
+  }
+
+  V17_FINAL_HTTP.adapter = adapter;
+
+  console.log('[FINAL HTTP ADAPTER REGISTERED]');
+
+}
+
+// ==========================================
+// END OF PART 15B-1A
+// ==========================================
+
+// ==========================================
+// SMART TRADE INDIA V17 PRO
+// PART 15B-1B - HTTP SAFETY VALIDATION
+// ==========================================
+
+async function v17ValidateFinalHTTP() {
+
+  const errors = [];
+
+  const port = V17_FINAL_HTTP_CONFIG.PORT;
+
+  if (
+
+    !Number.isInteger(port) ||
+
+    port < 1 ||
+
+    port > 65535
+
+  ) {
+
+    errors.push('INVALID_HTTP_PORT');
+
+  }
+
+  if (CONFIG.AUTO_ORDER !== false) {
+
+    errors.push('AUTO_ORDER_BLOCK_REQUIRED');
+
+  }
+
+  if (CONFIG.MANUAL_TRADE_ONLY !== true) {
+
+    errors.push('MANUAL_MODE_REQUIRED');
+
+  }
+
+  if (CONFIG.DATA_SOURCE !== 'UPSTOX') {
+
+    errors.push('INVALID_DATA_SOURCE');
+
+  }
+
+  if (
+
+    (process.env.SCANNER_API_KEY || '').length < 16
+
+  ) {
+
+    errors.push('SECURE_API_KEY_REQUIRED');
+
+  }
+
+  const requiredFiles = [
+
+    'index.html',
+
+    'v17-dashboard.js',
+
+    'package.json',
+
+    'MarketDataFeedV3.proto'
+
+  ];
+
+  for (const filename of requiredFiles) {
+
+    const location = path.join(
+
+      __dirname,
+
+      filename
+
+    );
+
+    try {
+
+      const info = fs.statSync(location);
+
+      if (!info.isFile() || info.size === 0) {
+
+        errors.push('INVALID_FILE: ' + filename);
+
+      }
+
+    } catch {
+
+      errors.push('MISSING_FILE: ' + filename);
+
+    }
+
+  }
+
+  const adapter = V17_FINAL_HTTP.adapter;
+
+  if (!adapter) {
+
+    errors.push('HTTP_ADAPTER_MISSING');
+
+  } else {
+
+    try {
+
+      const routes = await adapter.validateRoutes();
+
+      if (routes !== true) {
+
+        errors.push('HTTP_ROUTE_VALIDATION_FAILED');
+
+      }
+
+      const security =
+
+        await adapter.validateSecurity();
+
+      if (security !== true) {
+
+        errors.push('HTTP_SECURITY_VALIDATION_FAILED');
+
+      }
+
+    } catch (error) {
+
+      errors.push('HTTP_VALIDATION_ERROR');
+
+      logError('V17_HTTP_VALIDATION', error);
+
+    }
+
+  }
+
+  return {
+
+    valid: errors.length === 0,
+
+    errors,
+
+    port,
+
+    source: 'UPSTOX',
+
+    autoOrder: false,
+
+    manualTradeOnly: true
+
+  };
+
+}
+
+// ==========================================
+// END OF PART 15B-1B
+// ==========================================
+    
+// ==========================================
+// SMART TRADE INDIA V17 PRO
+// PART 15B-1C - FINAL HTTP SERVER START
+// ==========================================
+
+async function v17StartFinalHTTPServer() {
+
+  if (
+
+    V17_FINAL_HTTP.starting ||
+
+    V17_FINAL_HTTP.running ||
+
+    V17_FINAL_HTTP.stopping ||
+
+    state.shuttingDown
+
+  ) {
+
+    return {
+
+      valid: false,
+
+      reason: 'HTTP_START_BLOCKED'
+
+    };
+
+  }
+
+  const adapter = V17_FINAL_HTTP.adapter;
+
+  if (!adapter) {
+
+    return {
+
+      valid: false,
+
+      reason: 'HTTP_ADAPTER_MISSING'
+
+    };
+
+  }
+
+  V17_FINAL_HTTP.starting = true;
+
+  try {
+
+    const initialized =
+
+      await adapter.initialize({
+
+        ...V17_FINAL_HTTP_CONFIG
+
+      });
+
+    if (initialized !== true) {
+
+      throw new Error('HTTP_INITIALIZE_FAILED');
+
+    }
+
+    const validation =
+
+      await v17ValidateFinalHTTP();
+
+    if (!validation.valid) {
+
+      console.error(
+
+        '[HTTP VALIDATION FAILED]',
+
+        validation.errors
+
+      );
+
+      throw new Error('HTTP_VALIDATION_FAILED');
+
+    }
+
+    if (state.shuttingDown) {
+
+      throw new Error('HTTP_START_CANCELLED');
+
+    }
+
+    const server = await adapter.start({
+
+      host: V17_FINAL_HTTP_CONFIG.HOST,
+
+      port: V17_FINAL_HTTP_CONFIG.PORT
+
+    });
+
+    if (
+
+      !server ||
+
+      typeof server.address !== 'function' ||
+
+      server.listening !== true
+
+    ) {
+
+      throw new Error('HTTP_SERVER_NOT_LISTENING');
+
+    }
+
+    V17_FINAL_HTTP.server = server;
+
+    if (state.shuttingDown) {
+
+      throw new Error('HTTP_START_CANCELLED');
+
+    }
+
+    const address = server.address();
+
+    if (
+
+      !address ||
+
+      address.port !== V17_FINAL_HTTP_CONFIG.PORT ||
+
+      address.address !== '0.0.0.0'
+
+    ) {
+
+      throw new Error('HTTP_BINDING_MISMATCH');
+
+    }
+
+    server.requestTimeout = 15000;
+
+    server.headersTimeout = 10000;
+
+    server.keepAliveTimeout = 5000;
+
+    server.maxConnections = 100;
+
+    V17_FINAL_HTTP.running = true;
+
+    V17_FINAL_HTTP.startedAt = Date.now();
+
+    V17_FINAL_HTTP.lastError = null;
+
+    console.log('================================');
+
+    console.log('[V17 HTTP SERVER LISTENING]');
+
+    console.log('[HOST]', address.address);
+
+    console.log('[PORT]', address.port);
+
+    console.log('[HEALTH CHECK PATH /health]');
+
+    console.log('[LIVE ENTRY DISABLED]');
+
+    console.log('[AUTO ORDER DISABLED]');
+
+    console.log('[MANUAL TRADE ONLY]');
+
+    console.log('================================');
+
+    return {
+
+      valid: true,
+
+      running: true,
+
+      port: address.port,
+
+      tradeEntryAllowed: false
+
+    };
+
+  } catch (error) {
+
+    V17_FINAL_HTTP.lastError =
+
+      'HTTP_START_FAILED';
+
+    logError('V17_HTTP_START', error);
+
+    await v17StopFinalHTTPServer();
+
+    return {
+
+      valid: false,
+
+      reason: 'HTTP_START_FAILED'
+
+    };
+
+  } finally {
+
+    V17_FINAL_HTTP.starting = false;
+
+  }
+
+}
+
+// ==========================================
+// END OF PART 15B-1C
+// ==========================================
+
+// ==========================================
+// SMART TRADE INDIA V17 PRO
+// PART 15B-1D - HTTP STOP AND STATUS
+// ==========================================
+
+async function v17StopFinalHTTPServer() {
+
+  if (V17_FINAL_HTTP.stopping) {
+
+    return false;
+
+  }
+
+  V17_FINAL_HTTP.stopping = true;
+
+  V17_FINAL_HTTP.running = false;
+
+  try {
+
+    const adapter = V17_FINAL_HTTP.adapter;
+
+    if (adapter) {
+
+      const stopped = await adapter.stop();
+
+      if (stopped !== true) {
+
+        throw new Error('HTTP_STOP_NOT_CONFIRMED');
+
+      }
+
+    }
+
+    if (
+
+      V17_FINAL_HTTP.server &&
+
+      V17_FINAL_HTTP.server.listening
+
+    ) {
+
+      throw new Error('HTTP_SERVER_STILL_LISTENING');
+
+    }
+
+    V17_FINAL_HTTP.server = null;
+
+    console.log('[FINAL HTTP SERVER STOPPED]');
+
+    return true;
+
+  } catch (error) {
+
+    logError('V17_HTTP_STOP', error);
+
+    return false;
+
+  } finally {
+
+    V17_FINAL_HTTP.stopping = false;
+
+  }
+
+}
+
+// ==========================================
+// FINAL HTTP STATUS
+// ==========================================
+
+function v17GetFinalHTTPStatus() {
+
+  const listening = Boolean(
+
+    V17_FINAL_HTTP.server &&
+
+    V17_FINAL_HTTP.server.listening
+
+  );
+
+  return {
+
+    version: CONFIG.VERSION,
+
+    source: 'UPSTOX',
+
+    adapterRegistered:
+
+      Boolean(V17_FINAL_HTTP.adapter),
+
+    running: V17_FINAL_HTTP.running,
+
+    listening,
+
+    starting: V17_FINAL_HTTP.starting,
+
+    port: V17_FINAL_HTTP_CONFIG.PORT,
+
+    startedAt: V17_FINAL_HTTP.startedAt,
+
+    lastError: V17_FINAL_HTTP.lastError,
+
+    ramMB: Math.round(
+
+      process.memoryUsage().rss / 1024 / 1024
+
+    ),
+
+    ready:
+
+      state.ready === true &&
+
+      listening &&
+
+      !state.shuttingDown,
+
+    autoOrder: false,
+
+    manualTradeOnly: true
+
+  };
+
+}
+
+// ==========================================
+// FINAL HEALTH CHECK PAYLOAD
+// ==========================================
+
+function v17GetFinalHealthPayload() {
+
+  const httpStatus = v17GetFinalHTTPStatus();
+
+  const healthy =
+
+    httpStatus.listening &&
+
+    httpStatus.running &&
+
+    !state.shuttingDown;
+
+  return {
+
+    statusCode: healthy ? 200 : 503,
+
+    body: {
+
+      status: healthy ? 'OK' : 'UNAVAILABLE',
+
+      version: CONFIG.VERSION,
+
+      ready: httpStatus.ready,
+
+      source: 'UPSTOX',
+
+      uptimeSeconds: Math.floor(process.uptime()),
+
+      timestamp: new Date().toISOString(),
+
+      autoOrder: false,
+
+      manualTradeOnly: true
+
+    }
+
+  };
+
+}
+
+// ==========================================
+// CONFIGURATION LOGS
+// ==========================================
+
+console.log('[V17 FINAL HTTP CONTROLLER LOADED]');
+
+console.log('[HTTP PORT CONFIGURED]');
+
+console.log('[HTTP DUPLICATE START GUARD LOADED]');
+
+console.log('[HEALTH CHECK PAYLOAD READY]');
+
+console.log('[DASHBOARD ROUTE VALIDATION REQUIRED]');
+
+console.log('[API SECURITY VALIDATION REQUIRED]');
+
+console.log('[CORS VALIDATION REQUIRED]');
+
+console.log('[HTTP TIMEOUT PROTECTION CONFIGURED]');
+
+console.log('[RAM TARGET 250 MB]');
+
+console.log('[LIVE UPSTOX DATA ONLY]');
+
+console.log('[AUTO HEDGE SELECTION DISABLED]');
+
+console.log('[AUTO MARGIN VERIFICATION DISABLED]');
+
+console.log('[AUTO ORDER DISABLED]');
+
+console.log('[MANUAL TRADE ONLY]');
+
+console.log('[HTTP ADAPTER CONNECTION PENDING]');
+
+console.log('[FINAL STARTUP EXECUTION PENDING]');
+
+// ==========================================
+// END OF PART 15B-1D
+// ==========================================
+  
+// ==========================================
+// SMART TRADE INDIA V17 PRO
+// PART 15B-2A - SHUTDOWN INTEGRATION
+// ==========================================
+
+let v17FinalShutdownRegistered = false;
+
+// ==========================================
+// VALIDATE ENGINE STOP RESULT
+// ==========================================
+
+async function v17RequireEngineStop(name, handler) {
+
+  const result = await handler();
+
+  if (result !== true) {
+
+    throw new Error(
+
+      'ENGINE_STOP_NOT_CONFIRMED: ' + name
+
+    );
+
+  }
+
+  return true;
+
+}
+
+// ==========================================
+// WAIT FOR ACTIVE SCANS
+// ==========================================
+
+async function v17WaitForActiveScans(
+
+  timeoutMs = 5000
+
+) {
+
+  const deadline = Date.now() + timeoutMs;
+
+  while (Date.now() < deadline) {
+
+    const active = Object.values(
+
+      state.scanLocks || {}
+
+    ).some(value => value === true);
+
+    if (
+
+      !active &&
+
+      !v17FinalManualScanRunning
+
+    ) {
+
+      return true;
+
+    }
+
+    await sleep(100);
+
+  }
+
+  throw new Error('ACTIVE_SCAN_DRAIN_TIMEOUT');
+
+}
+
+// ==========================================
+// PERSISTENT HISTORY FINAL SAVE
+// ==========================================
+
+async function v17SaveBeforeShutdown() {
+
+  const adapter = V17_FINAL_RECOVERY.adapter;
+
+  if (!adapter) {
+
+    throw new Error('RECOVERY_ADAPTER_MISSING');
+
+  }
+
+  if (
+
+    !V17_FINAL_RECOVERY.completed ||
+
+    !V17_FINAL_RECOVERY.recovered
+
+  ) {
+
+    throw new Error(
+
+      'UNRECOVERED_STATE_SAVE_BLOCKED'
+
+    );
+
+  }
+
+  const result = await adapter.saveState();
+
+  if (!result || result.valid !== true) {
+
+    throw new Error('FINAL_STATE_SAVE_FAILED');
+
+  }
+
+  console.log('[FINAL TRADE HISTORY SAVED]');
+
+  console.log('[FINAL RISK LEDGER SAVED]');
+
+  return true;
+
+}
+
+// ==========================================
+// END OF PART 15B-2A
+// ==========================================
+  
+// ==========================================
+// SMART TRADE INDIA V17 PRO
+// PART 15B-2B - ENGINE SHUTDOWN HANDLERS
+// ==========================================
+
+function v17RegisterFinalShutdownHandlers() {
+
+  if (v17FinalShutdownRegistered) {
+
+    return true;
+
+  }
+
+  if (V17_SHUTDOWN.running) {
+
+    throw new Error('SHUTDOWN_IN_PROGRESS');
+
+  }
+
+  // 1. Lock new trade entries.
+
+  v17RegisterShutdownHandler(
+
+    'CAPITAL_PROTECTION',
+
+    async () => {
+
+      state.ready = false;
+
+      state.shuttingDown = true;
+
+      v17LockRecoveredCapital(
+
+        'SERVER_SHUTDOWN'
+
+      );
+
+      if (state.validation) {
+
+        state.validation.liveApproved = false;
+
+        state.validation.liveDataVerified = false;
+
+      }
+
+      return true;
+
+    }
+
+  );
+
+  // 2. Stop automatic scanner.
+
+  v17RegisterShutdownHandler(
+
+    'SCANNER_SCHEDULER',
+
+    async () => {
+
+      return await v17RequireEngineStop(
+
+        'SCANNER_SCHEDULER',
+
+        v17StopFinalScheduler
+
+      );
+
+    }
+
+  );
+
+  // 3. Stop morning scheduler.
+
+  v17RegisterShutdownHandler(
+
+    'MORNING_SCHEDULER',
+
+    async () => {
+
+      await stopMorningScheduler();
+
+      return true;
+
+    }
+
+  );
+
+  // 4. Stop instrument refresh.
+
+  v17RegisterShutdownHandler(
+
+    'INSTRUMENT_REFRESH',
+
+    async () => {
+
+      await stopInstrumentRefreshMonitor();
+
+      return true;
+
+    }
+
+  );
+
+  // 5. Stop HTTP requests.
+
+  v17RegisterShutdownHandler(
+
+    'HTTP_SERVER',
+
+    async () => {
+
+      return await v17RequireEngineStop(
+
+        'HTTP_SERVER',
+
+        v17StopFinalHTTPServer
+
+      );
+
+    }
+
+  );
+
+  // 6. Wait for active scanner jobs.
+
+  v17RegisterShutdownHandler(
+
+    'ACTIVE_SCAN_DRAIN',
+
+    async () => {
+
+      return await v17WaitForActiveScans();
+
+    }
+
+  );
+
+  // 7. Stop live market engine.
+
+  v17RegisterShutdownHandler(
+
+    'LIVE_WEBSOCKET',
+
+    async () => {
+
+      return await v17RequireEngineStop(
+
+        'LIVE_WEBSOCKET',
+
+        v17StopFinalLiveEngine
+
+      );
+
+    }
+
+  );
+
+  // 8. Stop trade monitoring.
+
+  v17RegisterShutdownHandler(
+
+    'LIVE_TRADE_MONITOR',
+
+    async () => {
+
+      const adapter = v17GetFinalAdapter(
+
+        'LIVE_TRADE_MONITOR'
+
+      );
+
+      if (
+
+        !adapter ||
+
+        typeof adapter.stop !== 'function'
+
+      ) {
+
+        throw new Error(
+
+          'TRADE_MONITOR_STOP_ADAPTER_MISSING'
+
+        );
+
+      }
+
+      return await v17RequireEngineStop(
+
+        'LIVE_TRADE_MONITOR',
+
+        () => adapter.stop()
+
+      );
+
+    }
+
+  );
+
+  // 9. Stop API engine.
+
+  v17RegisterShutdownHandler(
+
+    'UPSTOX_API',
+
+    async () => {
+
+      const adapter = v17GetFinalAdapter(
+
+        'UPSTOX_API'
+
+      );
+
+      if (
+
+        !adapter ||
+
+        typeof adapter.stop !== 'function'
+
+      ) {
+
+        throw new Error(
+
+          'API_STOP_ADAPTER_MISSING'
+
+        );
+
+      }
+
+      return await v17RequireEngineStop(
+
+        'UPSTOX_API',
+
+        () => adapter.stop()
+
+      );
+
+    }
+
+  );
+
+  // 10. Save actual persistent records.
+
+  v17RegisterShutdownHandler(
+
+    'PERSISTENT_HISTORY',
+
+    async () => {
+
+      const requiredStops = [
+
+        'SCANNER_SCHEDULER',
+
+        'MORNING_SCHEDULER',
+
+        'INSTRUMENT_REFRESH',
+
+        'HTTP_SERVER',
+
+        'ACTIVE_SCAN_DRAIN',
+
+        'LIVE_WEBSOCKET',
+
+        'LIVE_TRADE_MONITOR',
+
+        'UPSTOX_API'
+
+      ];
+
+      const failed = requiredStops.some(
+
+        name => V17_SHUTDOWN.errors.includes(name)
+
+      );
+
+      if (failed) {
+
+        throw new Error(
+
+          'UNSAFE_FINAL_SNAPSHOT_BLOCKED'
+
+        );
+
+      }
+
+      return await v17SaveBeforeShutdown();
+
+    }
+
+  );
+
+  // 11. Stop memory monitoring.
+
+  v17RegisterShutdownHandler(
+
+    'MEMORY_MONITOR',
+
+    async () => {
+
+      await stopMemoryMonitor();
+
+      return true;
+
+    }
+
+  );
+
+  v17FinalShutdownRegistered = true;
+
+  console.log(
+
+    '[FINAL SHUTDOWN HANDLERS REGISTERED]'
+
+  );
+
+  return true;
+
+}
+
+// ==========================================
+// END OF PART 15B-2B
+// ==========================================
+        
+// ==========================================
+// SMART TRADE INDIA V17 PRO
+// PART 15B-2C - SHUTDOWN INITIALIZATION
+// ==========================================
+
+function v17InitializeFinalShutdown() {
+
+  if (V17_SHUTDOWN.running) {
+
+    return false;
+
+  }
+
+  v17RegisterFinalShutdownHandlers();
+
+  v17InstallShutdownSignals();
+
+  console.log('[V17 SAFE SHUTDOWN INITIALIZED]');
+
+  console.log('[SIGTERM PROTECTION ENABLED]');
+
+  console.log('[SIGINT PROTECTION ENABLED]');
+
+  console.log('[DUPLICATE SHUTDOWN PROTECTION]');
+
+  return true;
+
+}
+
+// ==========================================
+// FINAL SHUTDOWN INTEGRATION STATUS
+// ==========================================
+
+function v17GetFinalShutdownIntegrationStatus() {
+
+  return {
+
+    registered: v17FinalShutdownRegistered,
+
+    handlerCount:
+
+      V17_SHUTDOWN.handlers.size,
+
+    running: V17_SHUTDOWN.running,
+
+    completed: V17_SHUTDOWN.completed,
+
+    capitalLocked:
+
+      V17_FINAL_RECOVERY.capitalLocked,
+
+    registeredHandlers:
+
+      [...V17_SHUTDOWN.handlers.keys()],
+
+    errors: [...V17_SHUTDOWN.errors],
+
+    autoOrder: false,
+
+    autoPositionExit: false,
+
+    manualTradeOnly: true
+
+  };
+
+}
+
+// ==========================================
+// CONFIGURATION LOGS
+// ==========================================
+
+console.log('[V17 FINAL SHUTDOWN MODULE LOADED]');
+
+console.log('[CAPITAL LOCK INTEGRATION READY]');
+
+console.log('[SCANNER STOP HANDLER READY]');
+
+console.log('[HTTP STOP HANDLER READY]');
+
+console.log('[WEBSOCKET STOP HANDLER READY]');
+
+console.log('[API STOP HANDLER READY]');
+
+console.log('[TRADE MONITOR STOP HANDLER READY]');
+
+console.log('[PERSISTENT HISTORY SAVE HANDLER READY]');
+
+console.log('[RISK LEDGER SAVE HANDLER READY]');
+
+console.log('[ACTIVE SCAN DRAIN PROTECTION READY]');
+
+console.log('[UNSAFE SNAPSHOT PROTECTION READY]');
+
+console.log('[NO AUTOMATIC POSITION EXIT]');
+
+console.log('[AUTO ORDER DISABLED]');
+
+console.log('[MANUAL TRADE ONLY]');
+
+console.log('[FINAL STARTUP EXECUTION PENDING]');
+
+// ==========================================
+// END OF PART 15B-2C
+// ==========================================
+
+// ==========================================
+// SMART TRADE INDIA V17 PRO
+// PART 15B-3A - CRASH PROTECTION
+// ==========================================
+
+const V17_CRASH_CONFIG = Object.freeze({
+
+  ENABLED: true,
+
+  CAPITAL_LOCK_ON_CRASH: true,
+
+  REQUIRE_RECOVERY_ON_RESTART: true,
+
+  RAM_TARGET_MB: 250,
+
+  RAM_WARNING_MB: 300,
+
+  RAM_CRITICAL_MB: 420,
+
+  MONITOR_INTERVAL_MS: 10000,
+
+  FATAL_EXIT_CODE: 1,
+
+  AUTO_ORDER: false,
+
+  MANUAL_TRADE_ONLY: true
+
+});
+
+const V17_CRASH_ENGINE = {
+
+  installed: false,
+
+  fatal: false,
+
+  fatalCount: 0,
+
+  lastCrash: null,
+
+  lastReason: null,
+
+  monitorTimer: null,
+
+  capitalLocked: true
+
+};
+
+// ==========================================
+// EMERGENCY CAPITAL LOCK
+// ==========================================
+
+function v17EmergencyCapitalLock(reason) {
+
+  V17_CRASH_ENGINE.capitalLocked = true;
+
+  V17_CRASH_ENGINE.lastReason = reason;
+
+  state.ready = false;
+
+  if (state.validation) {
+
+    state.validation.liveApproved = false;
+
+    state.validation.liveDataVerified = false;
+
+  }
+
+  v17LockRecoveredCapital(reason);
+
+  v17InvalidateFinalLiveData(reason);
+
+  console.error('[EMERGENCY CAPITAL LOCK]');
+
+  console.error('[LIVE ENTRY DISABLED]');
+
+}
+
+// ==========================================
+// FATAL CRASH HANDLER
+// ==========================================
+
+function v17HandleFatalCrash(reason) {
+
+  if (V17_CRASH_ENGINE.fatal) {
+
+    return;
+
+  }
+
+  V17_CRASH_ENGINE.fatal = true;
+
+  V17_CRASH_ENGINE.fatalCount++;
+
+  V17_CRASH_ENGINE.lastCrash = Date.now();
+
+  V17_CRASH_ENGINE.lastReason = reason;
+
+  process.exitCode = 1;
+
+  try {
+
+    v17EmergencyCapitalLock(reason);
+
+    state.shuttingDown = true;
+
+    state.running = false;
+
+    clearTimeout(
+
+      V17_CRASH_ENGINE.monitorTimer
+
+    );
+
+    V17_CRASH_ENGINE.monitorTimer = null;
+
+    console.error('[V17 FATAL CRASH]', reason);
+
+    console.error('[RESTART RECOVERY REQUIRED]');
+
+    console.error('[MANUAL POSITION CHECK REQUIRED]');
+
+  } finally {
+
+    // Fatal exceptions may leave memory inconsistent.
+    // Do not overwrite verified persistent records.
+
+    process.exit(1);
+
+  }
+
+}
+
+// ==========================================
+// END OF PART 15B-3A
+// ==========================================
+    
+// ==========================================
+// SMART TRADE INDIA V17 PRO
+// PART 15B-3B - RUNTIME PROTECTION
+// ==========================================
+
+async function v17CrashProtectionTick() {
+
+  if (
+
+    V17_CRASH_ENGINE.fatal ||
+
+    state.shuttingDown
+
+  ) {
+
+    return;
+
+  }
+
+  try {
+
+    const ramMB =
+
+      process.memoryUsage().rss / 1024 / 1024;
+
+    state.ramMB = Math.round(ramMB);
+
+    // Critical RAM protection.
+
+    if (
+
+      ramMB >= V17_CRASH_CONFIG.RAM_CRITICAL_MB
+
+    ) {
+
+      v17EmergencyCapitalLock(
+
+        'CRITICAL_RAM_PRESSURE'
+
+      );
+
+      console.error(
+
+        '[CRITICAL RAM MB]',
+
+        Math.round(ramMB)
+
+      );
+
+      process.exitCode = 1;
+
+      await v17SafeShutdown(
+
+        'CRITICAL_RAM_PRESSURE'
+
+      );
+
+      return;
+
+    }
+
+    // RAM warning.
+
+    if (
+
+      ramMB >= V17_CRASH_CONFIG.RAM_WARNING_MB
+
+    ) {
+
+      console.warn(
+
+        '[RAM WARNING MB]',
+
+        Math.round(ramMB)
+
+      );
+
+    }
+
+    // Upstox authentication protection.
+
+    if (
+
+      V17_FINAL_LIVE.tokenBlocked === true ||
+
+      API_ENGINE.authFailed === true
+
+    ) {
+
+      v17EmergencyCapitalLock(
+
+        'UPSTOX_TOKEN_INVALID'
+
+      );
+
+      console.error('[UPSTOX TOKEN ERROR]');
+
+      console.error('[NEW ENTRY BLOCKED]');
+
+    }
+
+  } catch (error) {
+
+    v17EmergencyCapitalLock(
+
+      'RUNTIME_PROTECTION_ERROR'
+
+    );
+
+    logError('V17_CRASH_MONITOR', error);
+
+  } finally {
+
+    if (
+
+      !state.shuttingDown &&
+
+      !V17_CRASH_ENGINE.fatal &&
+
+      V17_CRASH_ENGINE.installed
+
+    ) {
+
+      V17_CRASH_ENGINE.monitorTimer =
+
+        setTimeout(
+
+          () => {
+
+            void v17CrashProtectionTick();
+
+          },
+
+          V17_CRASH_CONFIG.MONITOR_INTERVAL_MS
+
+        );
+
+    }
+
+  }
+
+}
+
+// ==========================================
+// STOP CRASH MONITOR
+// ==========================================
+
+function v17StopCrashProtectionMonitor() {
+
+  V17_CRASH_ENGINE.installed = false;
+
+  clearTimeout(
+
+    V17_CRASH_ENGINE.monitorTimer
+
+  );
+
+  V17_CRASH_ENGINE.monitorTimer = null;
+
+  console.log('[CRASH MONITOR STOPPED]');
+
+  return true;
+
+}
+
+// ==========================================
+// END OF PART 15B-3B
+// ==========================================
+    
+// ==========================================
+// SMART TRADE INDIA V17 PRO
+// PART 15B-3C - RESTART RECOVERY GATE
+// ==========================================
+
+function v17ValidateRestartRecovery() {
+
+  const errors = [];
+
+  const recovery =
+
+    v17GetFinalRecoveryStatus();
+
+  if (recovery.completed !== true) {
+
+    errors.push('HISTORY_RECOVERY_PENDING');
+
+  }
+
+  if (recovery.recovered !== true) {
+
+    errors.push('RISK_LEDGER_NOT_RECOVERED');
+
+  }
+
+  if (recovery.reconciliationRequired) {
+
+    errors.push('TRADE_RECONCILIATION_REQUIRED');
+
+  }
+
+  if (V17_FINAL_LIVE.tokenBlocked) {
+
+    errors.push('UPSTOX_TOKEN_BLOCKED');
+
+  }
+
+  if (V17_CRASH_ENGINE.fatal) {
+
+    errors.push('FATAL_CRASH_ACTIVE');
+
+  }
+
+  if (CONFIG.AUTO_ORDER !== false) {
+
+    errors.push('AUTO_ORDER_MUST_BE_DISABLED');
+
+  }
+
+  if (CONFIG.MANUAL_TRADE_ONLY !== true) {
+
+    errors.push('MANUAL_MODE_REQUIRED');
+
+  }
+
+  return {
+
+    valid: errors.length === 0,
+
+    errors,
+
+    capitalLocked: true,
+
+    tradeEntryAllowed: false,
+
+    source: 'UPSTOX',
+
+    autoOrder: false,
+
+    manualTradeOnly: true
+
+  };
+
+}
+
+// ==========================================
+// FATAL EVENT LISTENERS
+// ==========================================
+
+let v17FatalListenersInstalled = false;
+
+function v17InstallFinalCrashProtection() {
+
+  if (V17_CRASH_ENGINE.installed) {
+
+    return true;
+
+  }
+
+  if (
+
+    V17_CRASH_ENGINE.fatal ||
+
+    state.shuttingDown
+
+  ) {
+
+    return false;
+
+  }
+
+  // Prevent conflicting fatal handlers.
+
+  if (!v17FatalListenersInstalled) {
+
+    if (
+
+      process.listenerCount(
+
+        'uncaughtException'
+
+      ) > 0 ||
+
+      process.listenerCount(
+
+        'unhandledRejection'
+
+      ) > 0
+
+    ) {
+
+      console.error(
+
+        '[EXISTING CRASH HANDLER REVIEW REQUIRED]'
+
+      );
+
+      return false;
+
+    }
+
+    process.on(
+
+      'uncaughtException',
+
+      () => {
+
+        v17HandleFatalCrash(
+
+          'UNCAUGHT_EXCEPTION'
+
+        );
+
+      }
+
+    );
+
+    process.on(
+
+      'unhandledRejection',
+
+      () => {
+
+        v17HandleFatalCrash(
+
+          'UNHANDLED_REJECTION'
+
+        );
+
+      }
+
+    );
+
+    v17FatalListenersInstalled = true;
+
+  }
+
+  V17_CRASH_ENGINE.installed = true;
+
+  void v17CrashProtectionTick();
+
+  console.log('[FINAL CRASH PROTECTION STARTED]');
+
+  return true;
+
+}
+
+// ==========================================
+// END OF PART 15B-3C
+// ==========================================
+
+// ==========================================
+// SMART TRADE INDIA V17 PRO
+// PART 15B-3D - CRASH STATUS
+// ==========================================
+
+function v17GetFinalCrashStatus() {
+
+  return {
+
+    installed:
+
+      V17_CRASH_ENGINE.installed,
+
+    fatal:
+
+      V17_CRASH_ENGINE.fatal,
+
+    fatalCount:
+
+      V17_CRASH_ENGINE.fatalCount,
+
+    lastCrash:
+
+      V17_CRASH_ENGINE.lastCrash,
+
+    lastReason:
+
+      V17_CRASH_ENGINE.lastReason,
+
+    capitalLocked:
+
+      V17_CRASH_ENGINE.capitalLocked,
+
+    restartRecoveryRequired: true,
+
+    tokenBlocked:
+
+      V17_FINAL_LIVE.tokenBlocked,
+
+    ramMB: Math.round(
+
+      process.memoryUsage().rss / 1024 / 1024
+
+    ),
+
+    ramTargetMB: 250,
+
+    ramWarningMB: 300,
+
+    ramCriticalMB: 420,
+
+    tradeEntryAllowed: false,
+
+    autoOrder: false,
+
+    autoPositionExit: false,
+
+    manualTradeOnly: true,
+
+    source: 'UPSTOX'
+
+  };
+
+}
+
+// ==========================================
+// CONFIGURATION LOGS
+// ==========================================
+
+console.log('[V17 CRASH PROTECTION LOADED]');
+
+console.log('[UNCAUGHT EXCEPTION HANDLER READY]');
+
+console.log('[UNHANDLED REJECTION HANDLER READY]');
+
+console.log('[DUPLICATE CRASH PROTECTION READY]');
+
+console.log('[EMERGENCY CAPITAL LOCK READY]');
+
+console.log('[UPSTOX TOKEN PROTECTION READY]');
+
+console.log('[RESTART RECOVERY REQUIRED]');
+
+console.log('[PERSISTENT LEDGER VALIDATION REQUIRED]');
+
+console.log('[RAM TARGET 250 MB]');
+
+console.log('[RAM WARNING 300 MB]');
+
+console.log('[RAM CRITICAL 420 MB]');
+
+console.log('[FATAL EXIT CODE 1]');
+
+console.log('[NO AUTOMATIC POSITION EXIT]');
+
+console.log('[LIVE UPSTOX DATA ONLY]');
+
+console.log('[AUTO ORDER DISABLED]');
+
+console.log('[MANUAL TRADE ONLY]');
+
+console.log('[FINAL STARTUP EXECUTION PENDING]');
+
+// ==========================================
+// END OF PART 15B-3D
+// ==========================================
+
+// ==========================================
+// SMART TRADE INDIA V17 PRO
+// PART 15B-4A - FINAL STARTUP STATE
+// ==========================================
+
+const V17_FINAL_STARTUP = {
+
+  starting: false,
+
+  completed: false,
+
+  failed: false,
+
+  startedAt: null,
+
+  completedAt: null,
+
+  currentStage: 'WAITING',
+
+  completedStages: [],
+
+  errors: [],
+
+  tradeEntryAllowed: false
+
+};
+
+// ==========================================
+// STARTUP STAGE EXECUTION
+// ==========================================
+
+async function v17RunStartupStage(name, handler) {
+
+  if (state.shuttingDown) {
+
+    throw new Error('STARTUP_CANCELLED');
+
+  }
+
+  V17_FINAL_STARTUP.currentStage = name;
+
+  console.log('[STARTUP STAGE]', name);
+
+  const result = await handler();
+
+  if (
+
+    result !== true &&
+
+    (!result || result.valid !== true)
+
+  ) {
+
+    throw new Error(
+
+      'STARTUP_STAGE_FAILED: ' + name
+
+    );
+
+  }
+
+  if (state.shuttingDown) {
+
+    throw new Error('STARTUP_CANCELLED');
+
+  }
+
+  V17_FINAL_STARTUP.completedStages.push(name);
+
+  console.log('[STARTUP STAGE PASSED]', name);
+
+  return result;
+
+}
+
+// ==========================================
+// STARTUP STATUS
+// ==========================================
+
+function v17GetFinalStartupStatus() {
+
+  return {
+
+    version: CONFIG.VERSION,
+
+    starting: V17_FINAL_STARTUP.starting,
+
+    completed: V17_FINAL_STARTUP.completed,
+
+    failed: V17_FINAL_STARTUP.failed,
+
+    currentStage: V17_FINAL_STARTUP.currentStage,
+
+    completedStages: [
+
+      ...V17_FINAL_STARTUP.completedStages
+
+    ],
+
+    errors: [...V17_FINAL_STARTUP.errors],
+
+    startedAt: V17_FINAL_STARTUP.startedAt,
+
+    completedAt: V17_FINAL_STARTUP.completedAt,
+
+    ready: state.ready === true,
+
+    ramMB: Math.round(
+
+      process.memoryUsage().rss / 1024 / 1024
+
+    ),
+
+    source: 'UPSTOX',
+
+    tradeEntryAllowed: false,
+
+    autoOrder: false,
+
+    manualTradeOnly: true
+
+  };
+
+}
+
+// ==========================================
+// END OF PART 15B-4A
+// ==========================================
+
+// ==========================================
+// SMART TRADE INDIA V17 PRO
+// PART 15B-4B - ADAPTER VALIDATION
+// ==========================================
+
+async function v17ValidateStartupConnections() {
+
+  const errors = [];
+
+  const registry = v17GetFinalAdapterStatus();
+
+  if (!registry.allRegistered) {
+
+    for (const name of registry.pending) {
+
+      errors.push('MISSING_ENGINE: ' + name);
+
+    }
+
+  }
+
+  if (!V17_FINAL_RECOVERY.adapter) {
+
+    errors.push('RECOVERY_ADAPTER_MISSING');
+
+  }
+
+  if (!V17_FINAL_LIVE.adapter) {
+
+    errors.push('LIVE_ADAPTER_MISSING');
+
+  }
+
+  if (!V17_FINAL_SCHEDULER.adapter) {
+
+    errors.push('SCHEDULER_ADAPTER_MISSING');
+
+  }
+
+  if (!V17_FINAL_HTTP.adapter) {
+
+    errors.push('HTTP_ADAPTER_MISSING');
+
+  }
+
+  if (
+
+    typeof v17InitializeFinalShutdown !== 'function'
+
+  ) {
+
+    errors.push('SHUTDOWN_ENGINE_MISSING');
+
+  }
+
+  if (
+
+    typeof v17InstallFinalCrashProtection !== 'function'
+
+  ) {
+
+    errors.push('CRASH_ENGINE_MISSING');
+
+  }
+
+  if (errors.length > 0) {
+
+    console.error(
+
+      '[STARTUP CONNECTION ERRORS]',
+
+      errors
+
+    );
+
+    return {
+
+      valid: false,
+
+      errors
+
+    };
+
+  }
+
+  const gate = await v17CheckFinalStartupGate();
+
+  if (!gate.allowed) {
+
+    console.error(
+
+      '[FINAL STARTUP GATE REJECTED]',
+
+      gate
+
+    );
+
+    return {
+
+      valid: false,
+
+      reason: 'STARTUP_GATE_REJECTED'
+
+    };
+
+  }
+
+  return {
+
+    valid: true,
+
+    registeredEngines: registry.registeredCount,
+
+    source: 'UPSTOX',
+
+    autoOrder: false,
+
+    manualTradeOnly: true
+
+  };
+
+}
+
+// ==========================================
+// END OF PART 15B-4B
+// ==========================================
+    
+// ==========================================
+// SMART TRADE INDIA V17 PRO
+// PART 15B-4C - FINAL STARTUP CONTROLLER
+// ==========================================
+
+async function v17StartApplication() {
+
+  if (
+
+    V17_FINAL_STARTUP.starting ||
+
+    V17_FINAL_STARTUP.completed ||
+
+    V17_FINAL_STARTUP.failed ||
+
+    state.running ||
+
+    state.shuttingDown
+
+  ) {
+
+    return {
+
+      valid: false,
+
+      reason: 'DUPLICATE_STARTUP_BLOCKED'
+
+    };
+
+  }
+
+  V17_FINAL_STARTUP.starting = true;
+
+  V17_FINAL_STARTUP.startedAt = Date.now();
+
+  state.ready = false;
+
+  state.validation.liveApproved = false;
+
+  state.validation.liveDataVerified = false;
+
+  let shutdownInitialized = false;
+
+  try {
+
+    console.log('================================');
+
+    console.log(CONFIG.VERSION);
+
+    console.log('[FINAL STARTUP STARTED]');
+
+    console.log('[LIVE UPSTOX DATA ONLY]');
+
+    console.log('[MANUAL TRADE ONLY]');
+
+    console.log('[AUTO ORDER DISABLED]');
+
+    console.log('================================');
+
+    // 1. Validate configuration.
+
+    await v17RunStartupStage(
+
+      'PREFLIGHT',
+
+      v17FinalPreflight
+
+    );
+
+    // 2. Validate actual adapter connections.
+
+    await v17RunStartupStage(
+
+      'ENGINE_CONNECTIONS',
+
+      v17ValidateStartupConnections
+
+    );
+
+    // 3. Initialize safe shutdown.
+
+    await v17RunStartupStage(
+
+      'SAFE_SHUTDOWN',
+
+      v17InitializeFinalShutdown
+
+    );
+
+    shutdownInitialized = true;
+
+    // 4. Initialize crash protection.
+
+    await v17RunStartupStage(
+
+      'CRASH_PROTECTION',
+
+      v17InstallFinalCrashProtection
+
+    );
+
+    // 5. Start HTTP server.
+
+    await v17RunStartupStage(
+
+      'HTTP_SERVER',
+
+      v17StartFinalHTTPServer
+
+    );
+
+    // 6. Start low RAM monitoring.
+
+    await v17RunStartupStage(
+
+      'MEMORY_MONITOR',
+
+      async () => {
+
+        await startMemoryMonitor();
+
+        return true;
+
+      }
+
+    );
+
+    // 7. Recover persistent history.
+
+    await v17RunStartupStage(
+
+      'PERSISTENT_RECOVERY',
+
+      v17RecoverPersistentState
+
+    );
+
+    // 8. Validate restart recovery.
+
+    await v17RunStartupStage(
+
+      'RISK_LEDGER_VALIDATION',
+
+      v17ValidateRestartRecovery
+
+    );
+
+    // 9. Load instruments.
+
+    await v17RunStartupStage(
+
+      'INSTRUMENT_MASTER',
+
+      async () => {
+
+        await loadInstruments();
+
+        return isInstrumentMasterReady() === true;
+
+      }
+
+    );
+
+    // 10. Start Upstox live market engine.
+
+    await v17RunStartupStage(
+
+      'LIVE_WEBSOCKET',
+
+      v17StartFinalLiveEngine
+
+    );
+
+    // 11. Start automatic scheduler.
+
+    await v17RunStartupStage(
+
+      'AUTOMATIC_SCHEDULER',
+
+      v17StartFinalScheduler
+
+    );
+
+    // 12. Final readiness checks.
+
+    await v17RunStartupStage(
+
+      'FINAL_READINESS',
+
+      async () => {
+
+        const httpStatus =
+
+          v17GetFinalHTTPStatus();
+
+        const liveStatus =
+
+          v17GetFinalLiveStatus();
+
+        const schedulerStatus =
+
+          await v17GetFinalSchedulerStatus();
+
+        return (
+
+          httpStatus.listening === true &&
+
+          liveStatus.running === true &&
+
+          schedulerStatus.running === true &&
+
+          V17_FINAL_RECOVERY.completed === true &&
+
+          !state.shuttingDown
+
+        );
+
+      }
+
+    );
+
+    state.running = true;
+
+    state.ready = true;
+
+    V17_FINAL_STARTUP.completed = true;
+
+    V17_FINAL_STARTUP.completedAt = Date.now();
+
+    V17_FINAL_STARTUP.currentStage = 'READY';
+
+    console.log('================================');
+
+    console.log('[V17 STARTUP COMPLETE]');
+
+    console.log('[HTTP SERVER READY]');
+
+    console.log('[RECOVERY VALIDATED]');
+
+    console.log('[LIVE ENGINE STARTED]');
+
+    console.log('[SCHEDULER STARTED]');
+
+    console.log('[LIVE QUOTE VERIFICATION REQUIRED]');
+
+    console.log('[CAPITAL LOCK RETAINED]');
+
+    console.log('[LIVE ENTRY DISABLED]');
+
+    console.log('[AUTO ORDER DISABLED]');
+
+    console.log('[MANUAL TRADE ONLY]');
+
+    console.log('================================');
+
+    return {
+
+      valid: true,
+
+      ready: true,
+
+      tradeEntryAllowed: false
+
+    };
+
+  } catch (error) {
+
+    V17_FINAL_STARTUP.failed = true;
+
+    V17_FINAL_STARTUP.errors.push(
+
+      V17_FINAL_STARTUP.currentStage
+
+    );
+
+    V17_FINAL_STARTUP.currentStage = 'FAILED';
+
+    state.ready = false;
+
+    state.running = false;
+
+    state.validation.liveApproved = false;
+
+    state.validation.liveDataVerified = false;
+
+    v17EmergencyCapitalLock('STARTUP_FAILED');
+
+    logError('V17_FINAL_STARTUP', error);
+
+    process.exitCode = 1;
+
+    if (shutdownInitialized) {
+
+      await v17SafeShutdown('STARTUP_FAILED');
+
+    }
+
+    return {
+
+      valid: false,
+
+      reason: 'STARTUP_FAILED',
+
+      tradeEntryAllowed: false
+
+    };
+
+  } finally {
+
+    V17_FINAL_STARTUP.starting = false;
+
+  }
+
+}
+
+// ==========================================
+// END OF PART 15B-4C
+// ==========================================
+  
+// ==========================================
+// SMART TRADE INDIA V17 PRO
+// PART 15B-4D - FINAL EXECUTION
+// ==========================================
+
+async function v17ExecuteFinalStartup() {
+
+  try {
+
+    const result = await v17StartApplication();
+
+    if (!result || result.valid !== true) {
+
+      console.error('[V17 STARTUP REJECTED]');
+
+      process.exit(1);
+
+    }
+
+  } catch (error) {
+
+    v17HandleFatalCrash(
+
+      'FINAL_STARTUP_EXECUTION_FAILED'
+
+    );
+
+  }
+
+}
+
+// ==========================================
+// STARTUP EXECUTION LOCK
+// ==========================================
+
+// Do not activate until all actual adapters
+// are connected and integration tests pass.
+
+// void v17ExecuteFinalStartup();
+
+// ==========================================
+// FINAL CONFIGURATION LOGS
+// ==========================================
+
+console.log('[V17 FINAL STARTUP CONTROLLER LOADED]');
+
+console.log('[NIFTY CONFIGURED]');
+
+console.log('[BANKNIFTY CONFIGURED]');
+
+console.log('[SENSEX CONFIGURED]');
+
+console.log('[FINNIFTY CONFIGURED]');
+
+console.log('[NSE FNO UNIVERSE CONFIGURED]');
+
+console.log('[NSE CASH SCANNER DISABLED]');
+
+console.log('[BSE CASH SCANNER DISABLED]');
+
+console.log('[MIDCPNIFTY DISABLED]');
+
+console.log('[RAM TARGET 250 MB]');
+
+console.log('[CAPITAL 120000]');
+
+console.log('[MAX TRADE RISK 1200]');
+
+console.log('[MAX DAILY LOSS 2400]');
+
+console.log('[LIVE UPSTOX DATA ONLY]');
+
+console.log('[AUTO HEDGE SELECTION DISABLED]');
+
+console.log('[AUTO MARGIN VERIFICATION DISABLED]');
+
+console.log('[AUTO ORDER DISABLED]');
+
+console.log('[MANUAL TRADE ONLY]');
+
+console.log('[ADAPTER CONNECTION REVIEW REQUIRED]');
+
+console.log('[FINAL INTEGRATION TEST REQUIRED]');
+
+console.log('[STARTUP EXECUTION LOCKED]');
+
+// ==========================================
+// END OF PART 15B-4D
+// END OF SMART TRADE INDIA V17 PRO
+// ==========================================
+  
