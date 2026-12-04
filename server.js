@@ -19167,3 +19167,2803 @@ console.log('================================');
 // END OF PART 7B-2
 // ==========================================
     
+
+// ==========================================
+// SMART TRADE INDIA V17 PRO
+// PART 8A-1 - FUTURES OI INTELLIGENCE
+// ==========================================
+
+const V17_OI_CONFIG = Object.freeze({
+
+  MIN_PRICE_CHANGE_PERCENT: 0.05,
+
+  MIN_OI_CHANGE_PERCENT: 0.20,
+
+  STRONG_OI_CHANGE_PERCENT: 0.50,
+
+  VERY_STRONG_OI_CHANGE_PERCENT: 1.00,
+
+  MAX_CACHE_SIZE: 250,
+
+  LIVE_QUOTE_MAX_AGE_MS: 10000
+
+});
+
+const V17_OI_ENGINE = {
+
+  patterns: new Map(),
+
+  liveSnapshots: new Map(),
+
+  generation: null,
+
+  lastCleanup: null
+
+};
+
+// ==========================================
+// OI WAIT RESPONSE
+// ==========================================
+
+function v17OIWait(reason, extra = {}) {
+
+  return {
+
+    valid: false,
+
+    pattern: 'WAIT',
+
+    direction: 'WAIT',
+
+    strength: 'WAIT',
+
+    source: 'UPSTOX',
+
+    signal: 'WAIT',
+
+    tradeEntryAllowed: false,
+
+    reason,
+
+    ...extra
+
+  };
+
+}
+
+// ==========================================
+// VALIDATE FUTURES CONTRACT
+// ==========================================
+
+function v17ValidateFuture(
+
+  futureKey,
+
+  generation
+
+) {
+
+  if (
+
+    !isInstrumentMasterReady() ||
+
+    generation !== MASTER_ENGINE.generation
+
+  ) {
+
+    return false;
+
+  }
+
+  const instrument = getInstrumentByKey(
+
+    futureKey
+
+  );
+
+  return Boolean(
+
+    instrument &&
+
+    instrument.instrument_type === 'FUT' &&
+
+    isValidExpiry(instrument.expiry) &&
+
+    MASTER_ENGINE.futuresByUnderlying.get(
+
+      instrument.underlying_key
+
+    )?.instrument_key === futureKey
+
+  );
+
+}
+
+// ==========================================
+// CLASSIFY FUTURES OI PATTERN
+// ==========================================
+
+function v17ClassifyOI(
+
+  currentPrice,
+
+  previousPrice,
+
+  currentOI,
+
+  previousOI
+
+) {
+
+  const values = [
+
+    currentPrice,
+
+    previousPrice,
+
+    currentOI,
+
+    previousOI
+
+  ].map(safeNumber);
+
+  if (values.some(v => v === null || v <= 0)) {
+
+    return v17OIWait('INVALID_FUTURES_OI_DATA');
+
+  }
+
+  const [price, oldPrice, oi, oldOI] = values;
+
+  const priceChange = price - oldPrice;
+
+  const oiChange = oi - oldOI;
+
+  const priceChangePercent =
+
+    percentChange(price, oldPrice);
+
+  const oiChangePercent =
+
+    percentChange(oi, oldOI);
+
+  const priceUp =
+
+    priceChangePercent >=
+
+      V17_OI_CONFIG.MIN_PRICE_CHANGE_PERCENT;
+
+  const priceDown =
+
+    priceChangePercent <=
+
+      -V17_OI_CONFIG.MIN_PRICE_CHANGE_PERCENT;
+
+  const oiUp =
+
+    oiChangePercent >=
+
+      V17_OI_CONFIG.MIN_OI_CHANGE_PERCENT;
+
+  const oiDown =
+
+    oiChangePercent <=
+
+      -V17_OI_CONFIG.MIN_OI_CHANGE_PERCENT;
+
+  let pattern = 'NEUTRAL_OI';
+
+  let direction = 'WAIT';
+
+  if (priceUp && oiUp) {
+
+    pattern = 'LONG_BUILDUP';
+
+    direction = 'BULLISH';
+
+  } else if (priceDown && oiUp) {
+
+    pattern = 'SHORT_BUILDUP';
+
+    direction = 'BEARISH';
+
+  } else if (priceDown && oiDown) {
+
+    pattern = 'LONG_UNWINDING';
+
+    direction = 'BEARISH';
+
+  } else if (priceUp && oiDown) {
+
+    pattern = 'SHORT_COVERING';
+
+    direction = 'BULLISH';
+
+  }
+
+  const absoluteOIChange =
+
+    Math.abs(oiChangePercent);
+
+  const strength =
+
+    direction === 'WAIT'
+
+      ? 'NEUTRAL'
+
+      : absoluteOIChange >=
+
+          V17_OI_CONFIG.VERY_STRONG_OI_CHANGE_PERCENT
+
+        ? 'VERY_STRONG'
+
+        : absoluteOIChange >=
+
+            V17_OI_CONFIG.STRONG_OI_CHANGE_PERCENT
+
+          ? 'STRONG'
+
+          : 'MODERATE';
+
+  return {
+
+    valid: true,
+
+    pattern,
+
+    direction,
+
+    strength,
+
+    currentPrice: price,
+
+    previousPrice: oldPrice,
+
+    currentOI: oi,
+
+    previousOI: oldOI,
+
+    priceChange,
+
+    priceChangePercent,
+
+    oiChange,
+
+    oiChangePercent,
+
+    oiIncreasing: oiChange > 0,
+
+    oiDecreasing: oiChange < 0,
+
+    bullish: direction === 'BULLISH',
+
+    bearish: direction === 'BEARISH',
+
+    source: 'UPSTOX',
+
+    signal: 'WAIT',
+
+    tradeEntryAllowed: false
+
+  };
+
+}
+
+// ==========================================
+// COMPLETED 5 MIN FUTURES OI
+// ==========================================
+
+function v17AnalyzeCompletedOI(marketData) {
+
+  if (
+
+    !marketData?.valid ||
+
+    marketData.source !== 'UPSTOX' ||
+
+    !Array.isArray(marketData.candles) ||
+
+    marketData.candles.length < 2
+
+  ) {
+
+    return v17OIWait('FUTURES_HISTORY_MISSING');
+
+  }
+
+  const current = marketData.candles.at(-1);
+
+  const previous = marketData.candles.at(-2);
+
+  if (
+
+    current.completed !== true ||
+
+    previous.completed !== true ||
+
+    current.source !== 'UPSTOX' ||
+
+    previous.source !== 'UPSTOX' ||
+
+    !isFreshCandle(current)
+
+  ) {
+
+    return v17OIWait('COMPLETED_FRESH_OI_REQUIRED');
+
+  }
+
+  if (
+
+    current.futureKey !== previous.futureKey ||
+
+    !v17ValidateFuture(
+
+      current.futureKey,
+
+      marketData.generation
+
+    )
+
+  ) {
+
+    return v17OIWait('FUTURES_ROLLOVER_BLOCK');
+
+  }
+
+  if (
+
+    current.timestamp - previous.timestamp !==
+
+      CANDLE_MS
+
+  ) {
+
+    return v17OIWait('OI_CANDLE_GAP');
+
+  }
+
+  const result = v17ClassifyOI(
+
+    current.futureClose,
+
+    previous.futureClose,
+
+    current.futureOI,
+
+    previous.futureOI
+
+  );
+
+  if (!result.valid) return result;
+
+  const output = {
+
+    ...result,
+
+    symbol: marketData.symbol,
+
+    marketType: marketData.marketType,
+
+    futureKey: current.futureKey,
+
+    futureExpiry:
+
+      getInstrumentByKey(current.futureKey).expiry,
+
+    candleTime: current.timestamp,
+
+    generation: marketData.generation,
+
+    comparisonType: 'COMPLETED_5_MIN',
+
+    updatedAt: Date.now()
+
+  };
+
+  setLimitedCache(
+
+    V17_OI_ENGINE.patterns,
+
+    current.futureKey,
+
+    output,
+
+    V17_OI_CONFIG.MAX_CACHE_SIZE
+
+  );
+
+  return output;
+
+}
+
+// ==========================================
+// FUTURES ROLLOVER CACHE PROTECTION
+// ==========================================
+
+function v17CleanupOICache() {
+
+  if (
+
+    V17_OI_ENGINE.generation !==
+
+      MASTER_ENGINE.generation
+
+  ) {
+
+    V17_OI_ENGINE.patterns.clear();
+
+    V17_OI_ENGINE.liveSnapshots.clear();
+
+    V17_OI_ENGINE.generation =
+
+      MASTER_ENGINE.generation;
+
+    console.log('[V17 OI ROLLOVER CACHE RESET]');
+
+  }
+
+  for (const [key, item] of
+
+    V17_OI_ENGINE.patterns
+
+  ) {
+
+    if (
+
+      !v17ValidateFuture(key, item.generation) ||
+
+      Date.now() - item.updatedAt >
+
+        CONFIG.SIGNAL_EXPIRY_MS
+
+    ) {
+
+      V17_OI_ENGINE.patterns.delete(key);
+
+    }
+
+  }
+
+  for (const [key, item] of
+
+    V17_OI_ENGINE.liveSnapshots
+
+  ) {
+
+    if (
+
+      !v17ValidateFuture(key, item.generation) ||
+
+      Date.now() - item.timestamp >
+
+        V17_OI_CONFIG.LIVE_QUOTE_MAX_AGE_MS
+
+    ) {
+
+      V17_OI_ENGINE.liveSnapshots.delete(key);
+
+    }
+
+  }
+
+  V17_OI_ENGINE.lastCleanup = Date.now();
+
+}
+
+console.log('[V17 LONG BUILDUP READY]');
+
+console.log('[V17 SHORT BUILDUP READY]');
+
+console.log('[V17 LONG UNWINDING READY]');
+
+console.log('[V17 SHORT COVERING READY]');
+
+console.log('[FUTURES ROLLOVER PROTECTION LOADED]');
+
+console.log('[OI INCREASE NOT MANDATORY]');
+
+// ==========================================
+// END OF PART 8A-1
+// ==========================================
+    
+// ==========================================
+// SMART TRADE INDIA V17 PRO
+// PART 8A-2 - LIVE FUTURES OI ENGINE
+// ==========================================
+
+function v17AnalyzeLiveOI(
+
+  quote,
+
+  completedCandle,
+
+  generation
+
+) {
+
+  if (
+
+    !quote ||
+
+    !completedCandle ||
+
+    completedCandle.completed !== true ||
+
+    completedCandle.source !== 'UPSTOX' ||
+
+    !isFreshCandle(completedCandle)
+
+  ) {
+
+    return v17OIWait('LIVE_OI_BASELINE_MISSING');
+
+  }
+
+  const futureKey = completedCandle.futureKey;
+
+  if (
+
+    quote.instrument_token !== futureKey ||
+
+    !v17ValidateFuture(futureKey, generation)
+
+  ) {
+
+    return v17OIWait('LIVE_OI_CONTRACT_MISMATCH');
+
+  }
+
+  const timestamp = parseMarketTimestamp(
+
+    quote.timestamp
+
+  );
+
+  const age = Date.now() - timestamp;
+
+  if (
+
+    !Number.isFinite(timestamp) ||
+
+    age < 0 ||
+
+    age > V17_OI_CONFIG.LIVE_QUOTE_MAX_AGE_MS ||
+
+    timestamp <
+
+      completedCandle.timestamp + CANDLE_MS
+
+  ) {
+
+    return v17OIWait('LIVE_OI_QUOTE_STALE');
+
+  }
+
+  const result = v17ClassifyOI(
+
+    quote.last_price,
+
+    completedCandle.futureClose,
+
+    quote.oi,
+
+    completedCandle.futureOI
+
+  );
+
+  if (!result.valid) return result;
+
+  const output = {
+
+    ...result,
+
+    futureKey,
+
+    generation,
+
+    timestamp,
+
+    liveVolume: safeNumber(quote.volume),
+
+    baselineTime: completedCandle.timestamp,
+
+    comparisonType: 'LIVE_VS_COMPLETED_CANDLE',
+
+    monitoringOnly: true,
+
+    tradeEntryAllowed: false
+
+  };
+
+  setLimitedCache(
+
+    V17_OI_ENGINE.liveSnapshots,
+
+    futureKey,
+
+    output,
+
+    V17_OI_CONFIG.MAX_CACHE_SIZE
+
+  );
+
+  return output;
+
+}
+
+// ==========================================
+// LIVE OI REST BACKUP
+// ==========================================
+
+async function v17FetchLiveOI(marketData) {
+
+  if (
+
+    !marketData?.valid ||
+
+    marketData.source !== 'UPSTOX' ||
+
+    !Array.isArray(marketData.candles)
+
+  ) {
+
+    return v17OIWait('MARKET_DATA_MISSING');
+
+  }
+
+  const candle = marketData.candles.at(-1);
+
+  if (
+
+    !candle ||
+
+    !v17ValidateFuture(
+
+      candle.futureKey,
+
+      marketData.generation
+
+    )
+
+  ) {
+
+    return v17OIWait('INVALID_FUTURES_CONTRACT');
+
+  }
+
+  v17CleanupOICache();
+
+  const cached = getLimitedCache(
+
+    V17_OI_ENGINE.liveSnapshots,
+
+    candle.futureKey
+
+  );
+
+  if (
+
+    cached &&
+
+    cached.baselineTime === candle.timestamp &&
+
+    Date.now() - cached.timestamp >= 0 &&
+
+    Date.now() - cached.timestamp <= 3000
+
+  ) {
+
+    return cached;
+
+  }
+
+  try {
+
+    const response = await getBatchMarketQuotes(
+
+      [candle.futureKey],
+
+      marketData.marketType === 'INDEX'
+
+        ? 'INDEX'
+
+        : 'STOCK'
+
+    );
+
+    const quote = response.quotes.get(
+
+      candle.futureKey
+
+    );
+
+    return v17AnalyzeLiveOI(
+
+      quote,
+
+      candle,
+
+      marketData.generation
+
+    );
+
+  } catch (error) {
+
+    logError('V17_LIVE_OI', error);
+
+    return v17OIWait('LIVE_OI_API_FAILED');
+
+  }
+
+}
+
+// ==========================================
+// FUTURES OI DASHBOARD STATUS
+// ==========================================
+
+function getV17OIStatus() {
+
+  v17CleanupOICache();
+
+  const patterns = [
+
+    ...V17_OI_ENGINE.patterns.values()
+
+  ];
+
+  const sortByStrength = (a, b) =>
+
+    Math.abs(b.oiChangePercent) -
+
+    Math.abs(a.oiChangePercent);
+
+  return {
+
+    source: 'UPSTOX',
+
+    bullish: patterns.filter(
+
+      item => item.direction === 'BULLISH'
+
+    ).sort(sortByStrength),
+
+    bearish: patterns.filter(
+
+      item => item.direction === 'BEARISH'
+
+    ).sort(sortByStrength),
+
+    neutral: patterns.filter(
+
+      item => item.direction === 'WAIT'
+
+    ),
+
+    liveOI: [
+
+      ...V17_OI_ENGINE.liveSnapshots.values()
+
+    ],
+
+    total: patterns.length,
+
+    generation: MASTER_ENGINE.generation,
+
+    updatedAt: Date.now()
+
+  };
+
+}
+
+console.log('[V17 LIVE FUTURES OI ENGINE LOADED]');
+
+console.log('[LIVE OI CHANGE PERCENTAGE READY]');
+
+console.log('[COMPLETED OI SCORING READY]');
+
+console.log('[OI STRENGTH RANKING READY]');
+
+console.log('[LIVE OI MONITORING ONLY]');
+
+console.log('[MISSING OI DATA = WAIT]');
+
+// ==========================================
+// END OF PART 8A-2
+// ==========================================
+    
+// ==========================================
+// SMART TRADE INDIA V17 PRO
+// PART 8A-2 - LIVE FUTURES OI ENGINE
+// ==========================================
+
+function v17AnalyzeLiveOI(
+
+  quote,
+
+  completedCandle,
+
+  generation
+
+) {
+
+  if (
+
+    !quote ||
+
+    !completedCandle ||
+
+    completedCandle.completed !== true ||
+
+    completedCandle.source !== 'UPSTOX' ||
+
+    !isFreshCandle(completedCandle)
+
+  ) {
+
+    return v17OIWait('LIVE_OI_BASELINE_MISSING');
+
+  }
+
+  const futureKey = completedCandle.futureKey;
+
+  if (
+
+    quote.instrument_token !== futureKey ||
+
+    !v17ValidateFuture(futureKey, generation)
+
+  ) {
+
+    return v17OIWait('LIVE_OI_CONTRACT_MISMATCH');
+
+  }
+
+  const timestamp = parseMarketTimestamp(
+
+    quote.timestamp
+
+  );
+
+  const age = Date.now() - timestamp;
+
+  if (
+
+    !Number.isFinite(timestamp) ||
+
+    age < 0 ||
+
+    age > V17_OI_CONFIG.LIVE_QUOTE_MAX_AGE_MS ||
+
+    timestamp <
+
+      completedCandle.timestamp + CANDLE_MS
+
+  ) {
+
+    return v17OIWait('LIVE_OI_QUOTE_STALE');
+
+  }
+
+  const result = v17ClassifyOI(
+
+    quote.last_price,
+
+    completedCandle.futureClose,
+
+    quote.oi,
+
+    completedCandle.futureOI
+
+  );
+
+  if (!result.valid) return result;
+
+  const output = {
+
+    ...result,
+
+    futureKey,
+
+    generation,
+
+    timestamp,
+
+    liveVolume: safeNumber(quote.volume),
+
+    baselineTime: completedCandle.timestamp,
+
+    comparisonType: 'LIVE_VS_COMPLETED_CANDLE',
+
+    monitoringOnly: true,
+
+    tradeEntryAllowed: false
+
+  };
+
+  setLimitedCache(
+
+    V17_OI_ENGINE.liveSnapshots,
+
+    futureKey,
+
+    output,
+
+    V17_OI_CONFIG.MAX_CACHE_SIZE
+
+  );
+
+  return output;
+
+}
+
+// ==========================================
+// LIVE OI REST BACKUP
+// ==========================================
+
+async function v17FetchLiveOI(marketData) {
+
+  if (
+
+    !marketData?.valid ||
+
+    marketData.source !== 'UPSTOX' ||
+
+    !Array.isArray(marketData.candles)
+
+  ) {
+
+    return v17OIWait('MARKET_DATA_MISSING');
+
+  }
+
+  const candle = marketData.candles.at(-1);
+
+  if (
+
+    !candle ||
+
+    !v17ValidateFuture(
+
+      candle.futureKey,
+
+      marketData.generation
+
+    )
+
+  ) {
+
+    return v17OIWait('INVALID_FUTURES_CONTRACT');
+
+  }
+
+  v17CleanupOICache();
+
+  const cached = getLimitedCache(
+
+    V17_OI_ENGINE.liveSnapshots,
+
+    candle.futureKey
+
+  );
+
+  if (
+
+    cached &&
+
+    cached.baselineTime === candle.timestamp &&
+
+    Date.now() - cached.timestamp >= 0 &&
+
+    Date.now() - cached.timestamp <= 3000
+
+  ) {
+
+    return cached;
+
+  }
+
+  try {
+
+    const response = await getBatchMarketQuotes(
+
+      [candle.futureKey],
+
+      marketData.marketType === 'INDEX'
+
+        ? 'INDEX'
+
+        : 'STOCK'
+
+    );
+
+    const quote = response.quotes.get(
+
+      candle.futureKey
+
+    );
+
+    return v17AnalyzeLiveOI(
+
+      quote,
+
+      candle,
+
+      marketData.generation
+
+    );
+
+  } catch (error) {
+
+    logError('V17_LIVE_OI', error);
+
+    return v17OIWait('LIVE_OI_API_FAILED');
+
+  }
+
+}
+
+// ==========================================
+// FUTURES OI DASHBOARD STATUS
+// ==========================================
+
+function getV17OIStatus() {
+
+  v17CleanupOICache();
+
+  const patterns = [
+
+    ...V17_OI_ENGINE.patterns.values()
+
+  ];
+
+  const sortByStrength = (a, b) =>
+
+    Math.abs(b.oiChangePercent) -
+
+    Math.abs(a.oiChangePercent);
+
+  return {
+
+    source: 'UPSTOX',
+
+    bullish: patterns.filter(
+
+      item => item.direction === 'BULLISH'
+
+    ).sort(sortByStrength),
+
+    bearish: patterns.filter(
+
+      item => item.direction === 'BEARISH'
+
+    ).sort(sortByStrength),
+
+    neutral: patterns.filter(
+
+      item => item.direction === 'WAIT'
+
+    ),
+
+    liveOI: [
+
+      ...V17_OI_ENGINE.liveSnapshots.values()
+
+    ],
+
+    total: patterns.length,
+
+    generation: MASTER_ENGINE.generation,
+
+    updatedAt: Date.now()
+
+  };
+
+}
+
+console.log('[V17 LIVE FUTURES OI ENGINE LOADED]');
+
+console.log('[LIVE OI CHANGE PERCENTAGE READY]');
+
+console.log('[COMPLETED OI SCORING READY]');
+
+console.log('[OI STRENGTH RANKING READY]');
+
+console.log('[LIVE OI MONITORING ONLY]');
+
+console.log('[MISSING OI DATA = WAIT]');
+
+// ==========================================
+// END OF PART 8A-2
+// ==========================================
+  
+// ==========================================
+// SMART TRADE INDIA V17 PRO
+// PART 8B-1 - 100 POINT STRENGTH ENGINE
+// ==========================================
+
+const V17_SCORE_CONFIG = Object.freeze({
+
+  MIN_CANDIDATE_SCORE: 95,
+
+  MAX_SCORE: 100,
+
+  MIN_DIRECTION_DIFFERENCE: 20,
+
+  OPPOSITE_DIRECTION_BLOCK: 70,
+
+  MAX_RESULTS: 250,
+
+  MAX_SHADOW_RECORDS: 200
+
+});
+
+const V17_SCORE_ENGINE = {
+
+  results: new Map(),
+
+  shadowRecords: [],
+
+  lastDirectionAlerts: new Map(),
+
+  validation: {
+
+    backtestPassed: false,
+
+    liveDataVerified: false,
+
+    liveApproved: false,
+
+    shadowMode: true,
+
+    report: null
+
+  }
+
+};
+
+// ==========================================
+// SCORE QUALITY
+// ==========================================
+
+function v17ScoreQuality(score) {
+
+  if (score >= 95) return 'VERY_VERY_STRONG';
+
+  if (score >= 85) return 'VERY_STRONG';
+
+  if (score >= 70) return 'STRONG';
+
+  if (score >= 50) return 'MODERATE';
+
+  return 'WEAK';
+
+}
+
+// ==========================================
+// WEIGHTED SCORE COMPONENT
+// ==========================================
+
+function v17ScoreComponent(name, checks) {
+
+  const conditions = checks.map(check => ({
+
+    name: check[0],
+
+    passed: check[1] === true,
+
+    points: check[2]
+
+  }));
+
+  return {
+
+    name,
+
+    score: conditions.reduce(
+
+      (sum, item) =>
+
+        sum + (item.passed ? item.points : 0),
+
+      0
+
+    ),
+
+    maximum: conditions.reduce(
+
+      (sum, item) => sum + item.points,
+
+      0
+
+    ),
+
+    conditions
+
+  };
+
+}
+
+// ==========================================
+// DIRECTIONAL SCORE CALCULATION
+// ==========================================
+
+function v17CalculateDirectionScore(
+
+  direction,
+
+  technical,
+
+  momentum,
+
+  oi,
+
+  intelligence
+
+) {
+
+  const bullish = direction === 'BULLISH';
+
+  const t = technical.indicators;
+
+  const g = momentum;
+
+  const isStock = technical.marketType === 'STOCK';
+
+  const c = bullish
+
+    ? technical.bullishConditions
+
+    : technical.bearishConditions;
+
+  const m = bullish
+
+    ? g.bullishConditions
+
+    : g.bearishConditions;
+
+  const oiAligned = oi.direction === direction;
+
+  const setup =
+
+    m.gapContinuation ||
+
+    m.gapReversal ||
+
+    m.openingRangeBreakout ||
+
+    m.openingRangeBreakdown ||
+
+    m.bigMomentum ||
+
+    m.sustainedMomentum;
+
+  const components = [
+
+    // ======================================
+    // EMA AND TREND - 15 POINTS
+    // ======================================
+
+    v17ScoreComponent('EMA_TREND', [
+
+      ['EMA_DIRECTION', c.emaDirection, 4],
+
+      ['CROSS_CONTINUATION',
+
+        c.emaCrossOrContinuation, 4],
+
+      ['EMA_SLOPE', c.emaSlope, 3],
+
+      ['EMA_GAP', c.emaGap, 2],
+
+      ['TREND_ALIGNMENT',
+
+        isStock
+
+          ? c.dailyTrend
+
+          : c.emaDirection && c.emaSlope,
+
+        2]
+
+    ]),
+
+    // ======================================
+    // FUTURES OI - 15 POINTS
+    // ======================================
+
+    v17ScoreComponent('FUTURES_OI', [
+
+      ['OI_DIRECTION', oiAligned, 8],
+
+      ['OI_PRICE_ALIGNMENT',
+
+        oiAligned &&
+
+        (bullish
+
+          ? oi.priceChange > 0
+
+          : oi.priceChange < 0),
+
+        4],
+
+      ['OI_STRENGTH',
+
+        oiAligned &&
+
+        Math.abs(oi.oiChangePercent) >= 0.50,
+
+        3]
+
+    ]),
+
+    // ======================================
+    // RELATIVE VOLUME - 15 POINTS
+    // ======================================
+
+    v17ScoreComponent('RELATIVE_VOLUME', [
+
+      ['ROLLING_VOLUME_1_5X',
+
+        t.volume.rolling?.passed, 6],
+
+      ['TIME_MATCHED_VOLUME_1_5X',
+
+        t.volume.timeMatched?.passed, 6],
+
+      ['COMBINED_VOLUME',
+
+        t.volume.passed, 3]
+
+    ]),
+
+    // ======================================
+    // GAP AND MOMENTUM - 15 POINTS
+    // ======================================
+
+    v17ScoreComponent('GAP_MOMENTUM', [
+
+      ['QUALIFIED_SETUP', setup, 6],
+
+      ['MOMENTUM_OR_REVERSAL',
+
+        m.bigMomentum ||
+
+        m.sustainedMomentum ||
+
+        m.earlyReversal ||
+
+        m.gapReversal,
+
+        5],
+
+      ['OPENING_OR_CURRENT_CONFIRMATION',
+
+        m.openingConfirmation ||
+
+        m.openingRangeBreakout ||
+
+        m.openingRangeBreakdown ||
+
+        m.sustainedMomentum,
+
+        4]
+
+    ]),
+
+    // ======================================
+    // VWAP - 10 POINTS
+    // ======================================
+
+    v17ScoreComponent('VWAP', [
+
+      ['VWAP_DIRECTION', c.vwap, 6],
+
+      ['VWAP_RETEST_OR_CONTINUATION',
+
+        c.vwapRetest ||
+
+        (
+
+          c.vwap &&
+
+          c.momentum &&
+
+          !t.overextension.blocked
+
+        ),
+
+        4]
+
+    ]),
+
+    // ======================================
+    // RSI ADX - 10 POINTS
+    // ======================================
+
+    v17ScoreComponent('RSI_ADX', [
+
+      ['RSI_DIRECTION', c.rsi, 4],
+
+      ['ADX_DIRECTION', c.adx, 4],
+
+      ['ADX_STRENGTH',
+
+        c.adx && t.adx.adx >= 25, 2]
+
+    ]),
+
+    // ======================================
+    // PRICE ACTION - 10 POINTS
+    // ======================================
+
+    v17ScoreComponent('PRICE_ACTION', [
+
+      ['CANDLE_STRENGTH',
+
+        c.candleStrength, 4],
+
+      ['MARKET_STRUCTURE',
+
+        c.marketStructure, 3],
+
+      ['BREAKOUT_OR_MOMENTUM',
+
+        c.breakout || c.momentum, 3]
+
+    ]),
+
+    // ======================================
+    // NEWS INTELLIGENCE - 5 POINTS
+    // ======================================
+
+    v17ScoreComponent('INTELLIGENCE', [
+
+      ['VERIFIED_NEWS_ALIGNMENT',
+
+        intelligence.valid === true &&
+
+        intelligence.newsDirection === direction,
+
+        3],
+
+      ['MARKET_OR_SECTOR_ALIGNMENT',
+
+        intelligence.valid === true &&
+
+        intelligence.contextDirection === direction,
+
+        2]
+
+    ]),
+
+    // ======================================
+    // DEPTH LIQUIDITY - 5 POINTS
+    // ======================================
+
+    v17ScoreComponent('DEPTH_LIQUIDITY', [
+
+      ['LIQUIDITY', m.liquidity, 2],
+
+      ['ORDER_BOOK_PRESSURE',
+
+        bullish
+
+          ? m.buyingPressure
+
+          : m.sellingPressure,
+
+        3]
+
+    ])
+
+  ];
+
+  const score = components.reduce(
+
+    (sum, item) => sum + item.score,
+
+    0
+
+  );
+
+  const maximum = components.reduce(
+
+    (sum, item) => sum + item.maximum,
+
+    0
+
+  );
+
+  if (
+
+    maximum !== V17_SCORE_CONFIG.MAX_SCORE ||
+
+    score < 0 ||
+
+    score > maximum
+
+  ) {
+
+    throw new Error('INVALID_SCORE_ALLOCATION');
+
+  }
+
+  return {
+
+    direction,
+
+    score,
+
+    maximum,
+
+    quality: v17ScoreQuality(score),
+
+    components,
+
+    qualifiedSetup: Boolean(setup)
+
+  };
+
+}
+
+// ==========================================
+// SCORING WAIT RESPONSE
+// ==========================================
+
+function v17ScoreWait(reason, extra = {}) {
+
+  return {
+
+    valid: false,
+
+    direction: 'WAIT',
+
+    signal: 'WAIT',
+
+    bullishScore: null,
+
+    bearishScore: null,
+
+    tradeEntryAllowed: false,
+
+    reason,
+
+    ...extra
+
+  };
+
+}
+
+// ==========================================
+// CRITICAL DATA VALIDATION
+// ==========================================
+
+function v17ValidateScoringData(
+
+  marketData,
+
+  technical,
+
+  momentum,
+
+  oi,
+
+  intelligence
+
+) {
+
+  const t = technical?.indicators;
+
+  const latest = marketData?.candles?.at(-1);
+
+  const generation = MASTER_ENGINE.generation;
+
+  const checks = {
+
+    UPSTOX:
+
+      marketData?.valid === true &&
+
+      marketData.source === 'UPSTOX',
+
+    UNIVERSE:
+
+      isV17MomentumUniverse(marketData),
+
+    MASTER_GENERATION:
+
+      marketData?.generation === generation &&
+
+      technical?.generation === generation &&
+
+      momentum?.generation === generation &&
+
+      oi?.generation === generation,
+
+    CANDLE:
+
+      latest?.completed === true &&
+
+      latest.source === 'UPSTOX' &&
+
+      isFreshCandle(latest),
+
+    SAME_CANDLE:
+
+      momentum?.candleTime === latest?.timestamp &&
+
+      oi?.candleTime === latest?.timestamp &&
+
+      technical?.candleTime === marketData?.candleTime,
+
+    FUTURES_CONTRACT:
+
+      Boolean(latest) &&
+
+      oi?.futureKey === latest.futureKey &&
+
+      v17ValidateFuture(
+
+        latest.futureKey,
+
+        generation
+
+      ),
+
+    TECHNICAL: technical?.valid === true,
+
+    MOMENTUM: momentum?.valid === true,
+
+    OI:
+
+      oi?.valid === true &&
+
+      oi.comparisonType === 'COMPLETED_5_MIN',
+
+    EMA: t?.ema?.valid === true,
+
+    RSI: Number.isFinite(t?.rsi),
+
+    ADX: t?.adx?.valid === true,
+
+    VWAP: t?.vwap?.valid === true,
+
+    VOLUME: t?.volume?.valid === true,
+
+    TIME_MATCHED_VOLUME:
+
+      t?.volume?.timeMatched?.valid === true,
+
+    STRUCTURE: t?.structure?.valid === true,
+
+    DEPTH:
+
+      momentum?.depth?.valid === true &&
+
+      momentum.depth.instrumentKey === latest?.futureKey &&
+
+      Date.now() - momentum.depth.timestamp >= 0 &&
+
+      Date.now() - momentum.depth.timestamp <=
+
+        CONFIG.QUOTE_MAX_AGE_MS,
+
+    NEWS_INTELLIGENCE:
+
+      intelligence?.valid === true &&
+
+      intelligence.symbol === marketData?.symbol &&
+
+      Number.isFinite(intelligence.updatedAt) &&
+
+      Date.now() - intelligence.updatedAt >= 0 &&
+
+      Date.now() - intelligence.updatedAt <=
+
+        CONFIG.NEWS_FRESHNESS_MINUTES * 60000
+
+  };
+
+  const missing = Object.entries(checks)
+
+    .filter(([, passed]) => !passed)
+
+    .map(([name]) => name);
+
+  return {
+
+    valid: missing.length === 0,
+
+    missing,
+
+    checks
+
+  };
+
+}
+
+// ==========================================
+// FINAL DIRECTION CANDIDATE ENGINE
+// ==========================================
+
+function v17RankStrength(
+
+  marketData,
+
+  technical,
+
+  momentum,
+
+  oi,
+
+  intelligence
+
+) {
+
+  const validation = v17ValidateScoringData(
+
+    marketData,
+
+    technical,
+
+    momentum,
+
+    oi,
+
+    intelligence
+
+  );
+
+  if (!validation.valid) {
+
+    return v17ScoreWait(
+
+      'CRITICAL_DATA_MISSING',
+
+      {
+
+        symbol: marketData?.symbol,
+
+        missing: validation.missing,
+
+        checks: validation.checks
+
+      }
+
+    );
+
+  }
+
+  const bullish = v17CalculateDirectionScore(
+
+    'BULLISH',
+
+    technical,
+
+    momentum,
+
+    oi,
+
+    intelligence
+
+  );
+
+  const bearish = v17CalculateDirectionScore(
+
+    'BEARISH',
+
+    technical,
+
+    momentum,
+
+    oi,
+
+    intelligence
+
+  );
+
+  const difference = Math.abs(
+
+    bullish.score - bearish.score
+
+  );
+
+  const winner =
+
+    bullish.score > bearish.score
+
+      ? bullish
+
+      : bearish;
+
+  const opposite =
+
+    winner.direction === 'BULLISH'
+
+      ? bearish
+
+      : bullish;
+
+  const blocks = [];
+
+  if (
+
+    difference <
+
+      V17_SCORE_CONFIG.MIN_DIRECTION_DIFFERENCE ||
+
+    opposite.score >=
+
+      V17_SCORE_CONFIG.OPPOSITE_DIRECTION_BLOCK
+
+  ) {
+
+    blocks.push('DIRECTION_CONFLICT');
+
+  }
+
+  if (
+
+    winner.score <
+
+      V17_SCORE_CONFIG.MIN_CANDIDATE_SCORE
+
+  ) {
+
+    blocks.push('SCORE_BELOW_95');
+
+  }
+
+  if (!winner.qualifiedSetup) {
+
+    blocks.push('QUALIFIED_SETUP_MISSING');
+
+  }
+
+  if (oi.direction !== winner.direction) {
+
+    blocks.push('FUTURES_OI_DIRECTION_CONFLICT');
+
+  }
+
+  if (!technical.indicators.volume.passed) {
+
+    blocks.push('RELATIVE_VOLUME_FAILED');
+
+  }
+
+  if (intelligence.seriousBadNews === true) {
+
+    blocks.push('SERIOUS_BAD_NEWS_BLOCK');
+
+  }
+
+  const directionalBlocks =
+
+    winner.direction === 'BULLISH'
+
+      ? momentum.bullishBlocks
+
+      : momentum.bearishBlocks;
+
+  blocks.push(...(directionalBlocks || []));
+
+  const momentumCandidate =
+
+    winner.direction === 'BULLISH'
+
+      ? momentum.bullishCandidate
+
+      : momentum.bearishCandidate;
+
+  if (!momentumCandidate) {
+
+    blocks.push('MOMENTUM_CANDIDATE_FAILED');
+
+  }
+
+  const candidate = blocks.length === 0;
+
+  const result = {
+
+    valid: true,
+
+    source: 'UPSTOX',
+
+    symbol: marketData.symbol,
+
+    marketType: marketData.marketType,
+
+    futureKey: oi.futureKey,
+
+    generation: marketData.generation,
+
+    candleTime: oi.candleTime,
+
+    bullishScore: bullish.score,
+
+    bearishScore: bearish.score,
+
+    scoreDifference: difference,
+
+    maximumScore: 100,
+
+    bullish,
+
+    bearish,
+
+    strengthScore: winner.score,
+
+    quality: winner.quality,
+
+    direction:
+
+      candidate ? winner.direction : 'WAIT',
+
+    directionAlert:
+
+      !candidate
+
+        ? 'WAIT'
+
+        : winner.direction === 'BULLISH'
+
+          ? 'VERY_VERY_STRONG_BUY_CANDIDATE'
+
+          : 'VERY_VERY_STRONG_SELL_CANDIDATE',
+
+    candidate,
+
+    blocks: [...new Set(blocks)],
+
+    signal: 'WAIT',
+
+    tradeEntryAllowed: false,
+
+    entryStatus: 'ENTRY_VALIDATION_PENDING',
+
+    updatedAt: Date.now()
+
+  };
+
+  setLimitedCache(
+
+    V17_SCORE_ENGINE.results,
+
+    `${result.marketType}:${result.symbol}`,
+
+    result,
+
+    V17_SCORE_CONFIG.MAX_RESULTS
+
+  );
+
+  return result;
+
+}
+
+console.log('[V17 100 POINT SCORE ENGINE LOADED]');
+
+console.log('[SEPARATE BULLISH BEARISH SCORE READY]');
+
+console.log('[95-100 CANDIDATE FILTER READY]');
+
+console.log('[DIRECTION CONFLICT PROTECTION READY]');
+
+console.log('[MISSING CRITICAL DATA = WAIT]');
+
+// ==========================================
+// END OF PART 8B-1
+// ==========================================
+       
+// ==========================================
+// SMART TRADE INDIA V17 PRO
+// PART 8B-2 - SHADOW AND VALIDATION ENGINE
+// ==========================================
+
+const V17_VALIDATION_CONFIG = Object.freeze({
+
+  MIN_BACKTEST_TRADES: 100,
+
+  MIN_OUT_OF_SAMPLE_TRADES: 50,
+
+  MIN_PROFIT_FACTOR: 1.30,
+
+  MAX_DRAWDOWN_PERCENT: 10,
+
+  MIN_SHADOW_SESSIONS: 20,
+
+  MIN_SHADOW_CANDIDATES: 50
+
+});
+
+// ==========================================
+// VALIDATION REPORT INSPECTION
+// ==========================================
+
+function v17InspectBacktestReport(report) {
+
+  if (!report || typeof report !== 'object') {
+
+    return {
+
+      valid: false,
+
+      passed: false,
+
+      reason: 'BACKTEST_REPORT_MISSING'
+
+    };
+
+  }
+
+  const checks = {
+
+    VERSION:
+
+      report.version === CONFIG.VERSION,
+
+    DATA_SOURCE:
+
+      report.source === 'UPSTOX',
+
+    HISTORICAL_DATA:
+
+      report.historicalDataVerified === true,
+
+    OUT_OF_SAMPLE:
+
+      report.outOfSample === true,
+
+    NO_LOOKAHEAD:
+
+      report.lookaheadBiasChecked === true,
+
+    NO_SURVIVORSHIP_BIAS:
+
+      report.survivorshipBiasChecked === true,
+
+    COSTS:
+
+      report.transactionCostsIncluded === true,
+
+    SLIPPAGE:
+
+      report.slippageIncluded === true,
+
+    REALISTIC_EXECUTION:
+
+      report.executionModelVerified === true,
+
+    OPTION_HISTORY:
+
+      report.historicalOptionDataVerified === true,
+
+    TOTAL_TRADES:
+
+      Number.isInteger(report.totalTrades) &&
+
+      report.totalTrades >=
+
+        V17_VALIDATION_CONFIG.MIN_BACKTEST_TRADES,
+
+    OUT_OF_SAMPLE_TRADES:
+
+      Number.isInteger(report.outOfSampleTrades) &&
+
+      report.outOfSampleTrades >=
+
+        V17_VALIDATION_CONFIG.MIN_OUT_OF_SAMPLE_TRADES &&
+
+      report.outOfSampleTrades <= report.totalTrades,
+
+    PROFIT_FACTOR:
+
+      Number.isFinite(report.outOfSampleProfitFactor) &&
+
+      report.outOfSampleProfitFactor >=
+
+        V17_VALIDATION_CONFIG.MIN_PROFIT_FACTOR,
+
+    DRAWDOWN:
+
+      Number.isFinite(report.maxDrawdownPercent) &&
+
+      report.maxDrawdownPercent >= 0 &&
+
+      report.maxDrawdownPercent <=
+
+        V17_VALIDATION_CONFIG.MAX_DRAWDOWN_PERCENT,
+
+    NET_PROFIT:
+
+      Number.isFinite(report.outOfSampleNetProfit) &&
+
+      report.outOfSampleNetProfit > 0
+
+  };
+
+  const failed = Object.entries(checks)
+
+    .filter(([, passed]) => !passed)
+
+    .map(([name]) => name);
+
+  return {
+
+    valid: true,
+
+    passed: failed.length === 0,
+
+    checks,
+
+    failed,
+
+    approvalGranted: false,
+
+    independentVerificationRequired: true
+
+  };
+
+}
+
+// ==========================================
+// BACKTEST REPORT REVIEW
+// ==========================================
+
+function v17ReviewBacktestReport(report) {
+
+  const inspection = v17InspectBacktestReport(
+
+    report
+
+  );
+
+  V17_SCORE_ENGINE.validation.report = {
+
+    ...inspection,
+
+    reviewedAt: Date.now()
+
+  };
+
+  // Report inspection alone cannot
+  // authorize real trade signals.
+
+  V17_SCORE_ENGINE.validation.backtestPassed = false;
+
+  V17_SCORE_ENGINE.validation.liveApproved = false;
+
+  V17_SCORE_ENGINE.validation.shadowMode = true;
+
+  state.validation.backtestPassed = false;
+
+  state.validation.liveApproved = false;
+
+  state.validation.shadowMode = true;
+
+  return inspection;
+
+}
+
+// ==========================================
+// SHADOW CANDIDATE RECORDING
+// ==========================================
+
+function v17RecordShadowCandidate(result) {
+
+  if (
+
+    !result?.valid ||
+
+    !result.candidate ||
+
+    result.source !== 'UPSTOX' ||
+
+    result.generation !== MASTER_ENGINE.generation
+
+  ) {
+
+    return false;
+
+  }
+
+  const id = [
+
+    result.marketType,
+
+    result.symbol,
+
+    result.futureKey,
+
+    result.candleTime,
+
+    result.direction
+
+  ].join(':');
+
+  const exists =
+
+    V17_SCORE_ENGINE.shadowRecords.some(
+
+      item => item.id === id
+
+    );
+
+  if (exists) return false;
+
+  V17_SCORE_ENGINE.shadowRecords.unshift({
+
+    id,
+
+    symbol: result.symbol,
+
+    marketType: result.marketType,
+
+    futureKey: result.futureKey,
+
+    direction: result.direction,
+
+    bullishScore: result.bullishScore,
+
+    bearishScore: result.bearishScore,
+
+    strengthScore: result.strengthScore,
+
+    candleTime: result.candleTime,
+
+    generation: result.generation,
+
+    source: 'UPSTOX',
+
+    date: istDate(),
+
+    recordedAt: Date.now(),
+
+    executionStatus: 'NOT_EXECUTED',
+
+    outcome: 'NOT_EVALUATED',
+
+    realizedProfit: null,
+
+    simulatedProfit: null,
+
+    shadowMode: true,
+
+    tradeEntryAllowed: false
+
+  });
+
+  trimArray(
+
+    V17_SCORE_ENGINE.shadowRecords,
+
+    V17_SCORE_CONFIG.MAX_SHADOW_RECORDS
+
+  );
+
+  return true;
+
+}
+
+// ==========================================
+// DIRECTION ALERT DUPLICATE PROTECTION
+// ==========================================
+
+function v17RegisterDirectionAlert(result) {
+
+  if (!result?.candidate) return false;
+
+  const key = [
+
+    result.marketType,
+
+    result.symbol,
+
+    result.futureKey,
+
+    result.candleTime,
+
+    result.direction
+
+  ].join(':');
+
+  if (
+
+    V17_SCORE_ENGINE.lastDirectionAlerts.has(key)
+
+  ) {
+
+    return false;
+
+  }
+
+  setLimitedCache(
+
+    V17_SCORE_ENGINE.lastDirectionAlerts,
+
+    key,
+
+    Date.now(),
+
+    1000
+
+  );
+
+  return true;
+
+}
+
+// ==========================================
+// DIRECTION AND ENTRY SEPARATION
+// ==========================================
+
+function v17BuildEntryStatus(result) {
+
+  const blocks = [];
+
+  if (!result?.candidate) {
+
+    blocks.push('DIRECTION_NOT_QUALIFIED');
+
+  }
+
+  if (
+
+    result?.generation !==
+
+      MASTER_ENGINE.generation
+
+  ) {
+
+    blocks.push('INSTRUMENT_MASTER_CHANGED');
+
+  }
+
+  const candleAge =
+
+    Date.now() -
+
+    (result?.candleTime + CANDLE_MS);
+
+  if (
+
+    !Number.isFinite(candleAge) ||
+
+    candleAge < 0 ||
+
+    candleAge > CONFIG.SIGNAL_EXPIRY_MS
+
+  ) {
+
+    blocks.push('DIRECTION_SIGNAL_EXPIRED');
+
+  }
+
+  if (
+
+    CONFIG.SHADOW_MODE ||
+
+    V17_SCORE_ENGINE.validation.shadowMode
+
+  ) {
+
+    blocks.push('SHADOW_MODE_ACTIVE');
+
+  }
+
+  if (
+
+    !V17_SCORE_ENGINE.validation.backtestPassed
+
+  ) {
+
+    blocks.push('BACKTEST_NOT_APPROVED');
+
+  }
+
+  if (
+
+    !V17_SCORE_ENGINE.validation.liveDataVerified
+
+  ) {
+
+    blocks.push('LIVE_DATA_NOT_VERIFIED');
+
+  }
+
+  if (
+
+    !V17_SCORE_ENGINE.validation.liveApproved ||
+
+    !CONFIG.LIVE_ENTRY_ENABLED
+
+  ) {
+
+    blocks.push('LIVE_ENTRY_DISABLED');
+
+  }
+
+  if (
+
+    state.dailyPnL?.lossLimitReached === true
+
+  ) {
+
+    blocks.push('DAILY_LOSS_LIMIT_REACHED');
+
+  }
+
+  // Mandatory protection until
+  // Parts 9 and 10 are integrated.
+
+  blocks.push('OPTION_STRIKE_VALIDATION_PENDING');
+
+  blocks.push('RISK_VALIDATION_PENDING');
+
+  if (result?.marketType === 'INDEX') {
+
+    blocks.push('MANUAL_HEDGE_VALIDATION_PENDING');
+
+  }
+
+  return {
+
+    directionAlert:
+
+      result?.directionAlert || 'WAIT',
+
+    signal: 'WAIT',
+
+    entryStatus: 'BLOCKED',
+
+    entryBlocks: [...new Set(blocks)],
+
+    tradeEntryAllowed: false,
+
+    autoOrder: false,
+
+    manualTradeOnly: true
+
+  };
+
+}
+
+// ==========================================
+// UNIFIED V17 SCORING SCANNER
+// ==========================================
+
+async function scanV17Strength(
+
+  item,
+
+  marketType,
+
+  intelligence
+
+) {
+
+  try {
+
+    v17CleanupOICache();
+
+    const marketData = await getScannerMarketData(
+
+      item,
+
+      marketType
+
+    );
+
+    if (!marketData?.valid) {
+
+      return v17ScoreWait(
+
+        marketData?.reason ||
+
+        'MARKET_DATA_UNAVAILABLE'
+
+      );
+
+    }
+
+    const oi = v17AnalyzeCompletedOI(
+
+      marketData
+
+    );
+
+    if (!oi.valid) {
+
+      return v17ScoreWait(
+
+        oi.reason,
+
+        { symbol: item.symbol }
+
+      );
+
+    }
+
+    const technical = analyzeAdvancedTechnicals({
+
+      ...marketData,
+
+      oiPattern: oi
+
+    });
+
+    const momentum =
+
+      await analyzeAdvancedGapMomentum(
+
+        marketData,
+
+        technical
+
+      );
+
+    const result = v17RankStrength(
+
+      marketData,
+
+      technical,
+
+      momentum,
+
+      oi,
+
+      intelligence
+
+    );
+
+    if (!result.valid) {
+
+      return result;
+
+    }
+
+    const entry = v17BuildEntryStatus(
+
+      result
+
+    );
+
+    const output = {
+
+      ...result,
+
+      ...entry,
+
+      oi,
+
+      shadowMode:
+
+        V17_SCORE_ENGINE.validation.shadowMode,
+
+      newDirectionAlert:
+
+        v17RegisterDirectionAlert(result)
+
+    };
+
+    if (output.candidate) {
+
+      v17RecordShadowCandidate(output);
+
+    }
+
+    setLimitedCache(
+
+      V17_SCORE_ENGINE.results,
+
+      `${marketType}:${item.symbol}`,
+
+      output,
+
+      V17_SCORE_CONFIG.MAX_RESULTS
+
+    );
+
+    console.log(
+
+      '[V17 STRENGTH RANKING]',
+
+      JSON.stringify({
+
+        symbol: output.symbol,
+
+        marketType,
+
+        bullishScore: output.bullishScore,
+
+        bearishScore: output.bearishScore,
+
+        quality: output.quality,
+
+        oiPattern: oi.pattern,
+
+        oiChangePercent: oi.oiChangePercent,
+
+        direction: output.direction,
+
+        directionAlert: output.directionAlert,
+
+        candidate: output.candidate,
+
+        entryStatus: output.entryStatus,
+
+        signal: output.signal,
+
+        shadowMode: output.shadowMode,
+
+        blocks: output.blocks,
+
+        entryBlocks: output.entryBlocks
+
+      })
+
+    );
+
+    return output;
+
+  } catch (error) {
+
+    logError('V17_STRENGTH_SCAN', error);
+
+    return v17ScoreWait(
+
+      'STRENGTH_ENGINE_ERROR',
+
+      { symbol: item?.symbol }
+
+    );
+
+  }
+
+}
+
+// ==========================================
+// DASHBOARD STRENGTH RANKING
+// ==========================================
+
+function getV17StrengthStatus() {
+
+  const now = Date.now();
+
+  const results = [
+
+    ...V17_SCORE_ENGINE.results.values()
+
+  ].filter(item =>
+
+    item.generation === MASTER_ENGINE.generation &&
+
+    now - (item.candleTime + CANDLE_MS) >= 0 &&
+
+    now - (item.candleTime + CANDLE_MS) <=
+
+      CONFIG.SIGNAL_EXPIRY_MS
+
+  );
+
+  const bullish = results.filter(item =>
+
+    item.candidate &&
+
+    item.direction === 'BULLISH'
+
+  ).sort((a, b) =>
+
+    b.bullishScore - a.bullishScore
+
+  );
+
+  const bearish = results.filter(item =>
+
+    item.candidate &&
+
+    item.direction === 'BEARISH'
+
+  ).sort((a, b) =>
+
+    b.bearishScore - a.bearishScore
+
+  );
+
+  return {
+
+    version: CONFIG.VERSION,
+
+    source: 'UPSTOX',
+
+    maximumScore: 100,
+
+    minimumCandidateScore: 95,
+
+    totalRanked: results.length,
+
+    bullish,
+
+    bearish,
+
+    results,
+
+    shadowRecords:
+
+      V17_SCORE_ENGINE.shadowRecords.length,
+
+    validation: {
+
+      ...V17_SCORE_ENGINE.validation
+
+    },
+
+    liveEntryEnabled: false,
+
+    autoOrder: false,
+
+    manualTradeOnly: true,
+
+    updatedAt: now
+
+  };
+
+}
+
+// ==========================================
+// PART 8 FINAL CONFIGURATION LOGS
+// ==========================================
+
+console.log('================================');
+
+console.log('[V17 FUTURES OI ENGINE LOADED]');
+
+console.log('[ALL FOUR OI PATTERNS READY]');
+
+console.log('[LIVE OI CHANGE PERCENTAGE READY]');
+
+console.log('[FUTURES ROLLOVER PROTECTION READY]');
+
+console.log('[100 POINT STRENGTH RANKING READY]');
+
+console.log('[BULLISH BEARISH SEPARATE SCORE READY]');
+
+console.log('[95-100 VERY VERY STRONG FILTER READY]');
+
+console.log('[DIRECTION CONFLICT BLOCK READY]');
+
+console.log('[MISSING CRITICAL DATA = WAIT]');
+
+console.log('[DIRECTION ENTRY SEPARATION READY]');
+
+console.log('[SHADOW CANDIDATE RECORDING READY]');
+
+console.log('[BACKTEST REPORT VALIDATOR READY]');
+
+console.log('[BACKTEST APPROVAL PENDING]');
+
+console.log('[LIVE DATA VALIDATION PENDING]');
+
+console.log('[LIVE ENTRY DISABLED]');
+
+console.log('[LIVE UPSTOX DATA ONLY]');
+
+console.log('[NO SYNTHETIC MARKET DATA]');
+
+console.log('[AUTO HEDGE SELECTION DISABLED]');
+
+console.log('[AUTO MARGIN VERIFICATION DISABLED]');
+
+console.log('[AUTO ORDER DISABLED]');
+
+console.log('[MANUAL TRADE ONLY]');
+
+console.log('================================');
+
+// ==========================================
+// END OF PART 8B-2
+// ==========================================
+    
