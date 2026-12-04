@@ -21967,3 +21967,5318 @@ console.log('================================');
 // END OF PART 8B-2
 // ==========================================
     
+// ==========================================
+// SMART TRADE INDIA V17 PRO
+// PART 9A-1 - OPTION SELECTION ENGINE
+// ==========================================
+
+const V17_OPTION_CONFIG = Object.freeze({
+
+  INDEX_MIN_DELTA: 0.30,
+  INDEX_MAX_DELTA: 0.40,
+
+  STOCK_MIN_DELTA: 0.50,
+  STOCK_MAX_DELTA: 0.80,
+
+  MIN_PREMIUM: 5,
+  MAX_PREMIUM: 1000,
+
+  MAX_SPREAD_PERCENT: 2,
+
+  STOP_LOSS_PERCENT: 20,
+  TARGET1_PERCENT: 30,
+  TARGET2_PERCENT: 50,
+
+  MAX_QUOTE_AGE_MS: 10000,
+  MAX_CHAIN_AGE_MS: 10000,
+
+  MAX_SHORTLIST: 12,
+  MAX_CACHE_SIZE: 250,
+
+  INDEX_OTM_ONLY: true,
+
+  AUTO_STRIKE_SELECTION: true,
+  AUTO_HEDGE_SELECTION: false,
+  AUTO_MARGIN_VERIFICATION: false,
+
+  NAKED_SELL_BLOCK: true,
+
+  AUTO_ORDER: false,
+  MANUAL_TRADE_ONLY: true
+
+});
+
+const V17_OPTION_ENGINE = {
+
+  pending: new Map(),
+
+  selections: new Map(),
+
+  chainCache: new Map(),
+
+  liveQuotes: new Map(),
+
+  generation: null,
+
+  stats: {
+
+    requests: 0,
+    selected: 0,
+    rejected: 0,
+    staleQuotes: 0,
+    invalidContracts: 0,
+    liquidityRejected: 0
+
+  }
+
+};
+
+// ==========================================
+// OPTION WAIT RESPONSE
+// ==========================================
+
+function v17OptionWait(reason, extra = {}) {
+
+  return {
+
+    valid: false,
+    source: 'UPSTOX',
+
+    signal: 'WAIT',
+
+    optionSelected: false,
+
+    tradeEntryAllowed: false,
+
+    autoOrder: false,
+
+    manualTradeOnly: true,
+
+    reason,
+
+    ...extra
+
+  };
+
+}
+
+// ==========================================
+// DIRECTION TO OPTION ACTION
+// ==========================================
+
+function v17GetOptionAction(
+
+  marketType,
+
+  direction
+
+) {
+
+  if (
+
+    !['BULLISH', 'BEARISH'].includes(direction)
+
+  ) {
+
+    return null;
+
+  }
+
+  if (marketType === 'INDEX') {
+
+    return direction === 'BULLISH'
+
+      ? { type: 'PE', side: 'SELL' }
+
+      : { type: 'CE', side: 'SELL' };
+
+  }
+
+  if (marketType === 'STOCK') {
+
+    return direction === 'BULLISH'
+
+      ? { type: 'CE', side: 'BUY' }
+
+      : { type: 'PE', side: 'BUY' };
+
+  }
+
+  return null;
+
+}
+
+// ==========================================
+// TIMESTAMP VALIDATION
+// ==========================================
+
+function v17OptionTimestamp(value) {
+
+  if (value === null || value === undefined) {
+
+    return null;
+
+  }
+
+  const numeric = safeNumber(value);
+
+  if (numeric !== null) {
+
+    if (numeric >= 1e12) return numeric;
+
+    if (numeric >= 1e9) return numeric * 1000;
+
+    return null;
+
+  }
+
+  const timestamp = Date.parse(value);
+
+  return Number.isFinite(timestamp)
+
+    ? timestamp
+
+    : null;
+
+}
+
+// ==========================================
+// LIVE QUOTE FRESHNESS
+// ==========================================
+
+function v17IsFreshOptionTimestamp(
+
+  timestamp,
+
+  maxAge = V17_OPTION_CONFIG.MAX_QUOTE_AGE_MS
+
+) {
+
+  if (!Number.isFinite(timestamp)) {
+
+    return false;
+
+  }
+
+  const age = Date.now() - timestamp;
+
+  return age >= 0 && age <= maxAge;
+
+}
+
+// ==========================================
+// REGULAR MARKET WINDOW
+// ==========================================
+
+function v17OptionMarketWindow() {
+
+  const clock = getISTClock();
+
+  return (
+
+    !['Sat', 'Sun'].includes(clock.weekday) &&
+
+    clock.totalMinutes >= 555 &&
+
+    clock.totalMinutes < 930
+
+  );
+
+}
+
+// ==========================================
+// DIRECTION CANDIDATE VALIDATION
+// ==========================================
+
+function v17ValidateOptionCandidate(candidate) {
+
+  if (
+
+    !candidate?.valid ||
+
+    candidate.candidate !== true ||
+
+    candidate.source !== 'UPSTOX' ||
+
+    !Number.isFinite(candidate.strengthScore) ||
+
+    candidate.strengthScore < 95 ||
+
+    candidate.strengthScore > 100 ||
+
+    !['BULLISH', 'BEARISH'].includes(
+
+      candidate.direction
+
+    )
+
+  ) {
+
+    return false;
+
+  }
+
+  if (
+
+    !validateMasterGeneration(
+
+      candidate.generation
+
+    )
+
+  ) {
+
+    return false;
+
+  }
+
+  if (
+
+    candidate.candleTime !==
+
+      expectedCompletedCandle()
+
+  ) {
+
+    return false;
+
+  }
+
+  const age = Date.now() -
+
+    (candidate.candleTime + CANDLE_MS);
+
+  if (
+
+    !Number.isFinite(age) ||
+
+    age < 0 ||
+
+    age >= CONFIG.SIGNAL_EXPIRY_MS
+
+  ) {
+
+    return false;
+
+  }
+
+  const universe =
+
+    candidate.marketType === 'INDEX'
+
+      ? state.indexes
+
+      : candidate.marketType === 'STOCK'
+
+        ? state.stocks
+
+        : [];
+
+  const instrument = universe.find(item =>
+
+    item.symbol === candidate.symbol &&
+
+    item.futureKey === candidate.futureKey
+
+  );
+
+  return Boolean(
+
+    instrument &&
+
+    v17ValidateFuture(
+
+      candidate.futureKey,
+
+      candidate.generation
+
+    )
+
+  );
+
+}
+
+// ==========================================
+// OPTION UNDERLYING KEY
+// ==========================================
+
+function v17GetOptionUnderlying(candidate) {
+
+  const future = getInstrumentByKey(
+
+    candidate.futureKey
+
+  );
+
+  if (!future) return null;
+
+  return future.underlying_key || null;
+
+}
+
+// ==========================================
+// OPTION CONTRACT VALIDATION
+// ==========================================
+
+function v17ValidateOptionContract(
+
+  contract,
+
+  underlyingKey,
+
+  optionType,
+
+  expiry
+
+) {
+
+  if (!contract) return false;
+
+  return (
+
+    contract.underlying_key === underlyingKey &&
+
+    contract.instrument_type === optionType &&
+
+    contract.expiry === expiry &&
+
+    isValidExpiry(contract.expiry) &&
+
+    Number.isFinite(contract.strike_price) &&
+
+    contract.strike_price > 0 &&
+
+    Number.isInteger(contract.lot_size) &&
+
+    contract.lot_size > 0 &&
+
+    Number.isFinite(contract.tick_size) &&
+
+    contract.tick_size > 0 &&
+
+    (
+
+      contract.segment === 'NSE_FO' ||
+
+      contract.segment === 'BSE_FO'
+
+    )
+
+  );
+
+}
+
+// ==========================================
+// OTM STRIKE VALIDATION
+// ==========================================
+
+function v17IsOTMStrike(
+
+  optionType,
+
+  strike,
+
+  spot
+
+) {
+
+  if (
+
+    !Number.isFinite(strike) ||
+
+    !Number.isFinite(spot) ||
+
+    spot <= 0
+
+  ) {
+
+    return false;
+
+  }
+
+  if (optionType === 'CE') {
+
+    return strike > spot;
+
+  }
+
+  if (optionType === 'PE') {
+
+    return strike < spot;
+
+  }
+
+  return false;
+
+}
+
+// ==========================================
+// DELTA RANGE VALIDATION
+// ==========================================
+
+function v17ValidateOptionDelta(
+
+  delta,
+
+  marketType,
+
+  optionType
+
+) {
+
+  if (
+
+    !Number.isFinite(delta) ||
+
+    Math.abs(delta) > 1
+
+  ) {
+
+    return false;
+
+  }
+
+  if (
+
+    optionType === 'CE' && delta <= 0
+
+  ) {
+
+    return false;
+
+  }
+
+  if (
+
+    optionType === 'PE' && delta >= 0
+
+  ) {
+
+    return false;
+
+  }
+
+  const absoluteDelta = Math.abs(delta);
+
+  const min = marketType === 'INDEX'
+
+    ? V17_OPTION_CONFIG.INDEX_MIN_DELTA
+
+    : V17_OPTION_CONFIG.STOCK_MIN_DELTA;
+
+  const max = marketType === 'INDEX'
+
+    ? V17_OPTION_CONFIG.INDEX_MAX_DELTA
+
+    : V17_OPTION_CONFIG.STOCK_MAX_DELTA;
+
+  return (
+
+    absoluteDelta >= min &&
+
+    absoluteDelta <= max
+
+  );
+
+}
+
+console.log('[V17 OPTION CONTRACT ENGINE LOADED]');
+console.log('[AUTOMATIC STRIKE SELECTION READY]');
+console.log('[NEAREST EXPIRY VALIDATION READY]');
+console.log('[INDEX OTM ONLY]');
+console.log('[INDEX DELTA 0.30-0.40]');
+console.log('[STOCK DELTA 0.50-0.80]');
+
+// ==========================================
+// END OF PART 9A-1
+// ==========================================
+    
+// ==========================================
+// SMART TRADE INDIA V17 PRO
+// PART 9A-2 - LIVE OPTION CHAIN ENGINE
+// ==========================================
+
+async function v17FetchOptionChain(
+
+  underlyingKey,
+
+  expiry,
+
+  marketType
+
+) {
+
+  if (
+
+    !underlyingKey ||
+
+    !isValidExpiry(expiry) ||
+
+    state.shuttingDown
+
+  ) {
+
+    throw new Error('INVALID_OPTION_CHAIN_REQUEST');
+
+  }
+
+  const generation = MASTER_ENGINE.generation;
+
+  const cacheKey =
+
+    `${generation}:${underlyingKey}:${expiry}`;
+
+  const cached = getLimitedCache(
+
+    V17_OPTION_ENGINE.chainCache,
+
+    cacheKey
+
+  );
+
+  if (
+
+    cached &&
+
+    Date.now() - cached.requestedAt <= 3000
+
+  ) {
+
+    return cached;
+
+  }
+
+  const requestedAt = Date.now();
+
+  const params = new URLSearchParams({
+
+    instrument_key: underlyingKey,
+
+    expiry_date: expiry
+
+  });
+
+  const response = await api(
+
+    `/v2/option/chain?${params.toString()}`,
+
+    marketType === 'INDEX'
+
+      ? 'INDEX'
+
+      : 'STOCK'
+
+  );
+
+  if (
+
+    !Array.isArray(response.data) ||
+
+    response.data.length === 0
+
+  ) {
+
+    throw new Error('OPTION_CHAIN_EMPTY');
+
+  }
+
+  if (
+
+    !validateMasterGeneration(generation)
+
+  ) {
+
+    throw new Error('OPTION_MASTER_CHANGED');
+
+  }
+
+  if (
+
+    Date.now() - requestedAt >
+
+      V17_OPTION_CONFIG.MAX_CHAIN_AGE_MS
+
+  ) {
+
+    throw new Error('OPTION_CHAIN_REQUEST_EXPIRED');
+
+  }
+
+  const result = {
+
+    source: 'UPSTOX',
+
+    generation,
+
+    underlyingKey,
+
+    expiry,
+
+    requestedAt,
+
+    fetchedAt: Date.now(),
+
+    rows: response.data
+
+  };
+
+  // Small cache to reduce Render RAM.
+
+  setLimitedCache(
+
+    V17_OPTION_ENGINE.chainCache,
+
+    cacheKey,
+
+    result,
+
+    4
+
+  );
+
+  return result;
+
+}
+
+// ==========================================
+// OPTION SPREAD CALCULATION
+// ==========================================
+
+function v17OptionSpread(bid, ask) {
+
+  if (
+
+    !Number.isFinite(bid) ||
+
+    !Number.isFinite(ask) ||
+
+    bid <= 0 ||
+
+    ask < bid
+
+  ) {
+
+    return null;
+
+  }
+
+  return (
+
+    (ask - bid) /
+
+    ((ask + bid) / 2)
+
+  ) * 100;
+
+}
+
+// ==========================================
+// NORMALIZE UPSTOX OPTION CHAIN ROW
+// ==========================================
+
+function v17NormalizeOptionRow(
+
+  row,
+
+  action,
+
+  candidate,
+
+  underlyingKey,
+
+  expiry
+
+) {
+
+  if (
+
+    row.underlying_key !== underlyingKey ||
+
+    row.expiry !== expiry
+
+  ) {
+
+    return null;
+
+  }
+
+  const leg = action.type === 'CE'
+
+    ? row.call_options
+
+    : row.put_options;
+
+  if (!leg?.instrument_key) return null;
+
+  const contract = getInstrumentByKey(
+
+    leg.instrument_key
+
+  );
+
+  if (
+
+    !v17ValidateOptionContract(
+
+      contract,
+
+      underlyingKey,
+
+      action.type,
+
+      expiry
+
+    )
+
+  ) {
+
+    V17_OPTION_ENGINE.stats.invalidContracts++;
+
+    return null;
+
+  }
+
+  const market = leg.market_data;
+
+  const greeks = leg.option_greeks;
+
+  if (!market || !greeks) return null;
+
+  const spot = safeNumber(
+
+    row.underlying_spot_price
+
+  );
+
+  const strike = safeNumber(
+
+    row.strike_price
+
+  );
+
+  const ltp = safeNumber(market.ltp);
+
+  const bid = safeNumber(market.bid_price);
+
+  const ask = safeNumber(market.ask_price);
+
+  const bidQty = safeNumber(market.bid_qty);
+
+  const askQty = safeNumber(market.ask_qty);
+
+  const oi = safeNumber(market.oi);
+
+  const volume = safeNumber(market.volume);
+
+  const delta = safeNumber(greeks.delta);
+
+  if (
+
+    [
+
+      spot, strike, ltp, bid, ask,
+
+      bidQty, askQty, oi, volume, delta
+
+    ].some(value => value === null)
+
+  ) {
+
+    return null;
+
+  }
+
+  if (
+
+    spot <= 0 ||
+
+    strike !== contract.strike_price ||
+
+    ltp < V17_OPTION_CONFIG.MIN_PREMIUM ||
+
+    ltp > V17_OPTION_CONFIG.MAX_PREMIUM ||
+
+    oi <= 0 ||
+
+    volume <= 0 ||
+
+    bidQty <= 0 ||
+
+    askQty <= 0
+
+  ) {
+
+    return null;
+
+  }
+
+  if (
+
+    !v17ValidateOptionDelta(
+
+      delta,
+
+      candidate.marketType,
+
+      action.type
+
+    )
+
+  ) {
+
+    return null;
+
+  }
+
+  const otm = v17IsOTMStrike(
+
+    action.type,
+
+    strike,
+
+    spot
+
+  );
+
+  if (
+
+    candidate.marketType === 'INDEX' &&
+
+    V17_OPTION_CONFIG.INDEX_OTM_ONLY &&
+
+    !otm
+
+  ) {
+
+    return null;
+
+  }
+
+  const spreadPercent = v17OptionSpread(
+
+    bid,
+
+    ask
+
+  );
+
+  if (
+
+    spreadPercent === null ||
+
+    spreadPercent >
+
+      V17_OPTION_CONFIG.MAX_SPREAD_PERCENT
+
+  ) {
+
+    return null;
+
+  }
+
+  const entryReference = action.side === 'BUY'
+
+    ? ask
+
+    : bid;
+
+  if (
+
+    entryReference < V17_OPTION_CONFIG.MIN_PREMIUM ||
+
+    entryReference > V17_OPTION_CONFIG.MAX_PREMIUM
+
+  ) {
+
+    return null;
+
+  }
+
+  return {
+
+    source: 'UPSTOX',
+
+    instrumentKey: contract.instrument_key,
+
+    tradingSymbol: contract.trading_symbol,
+
+    underlyingKey,
+
+    marketType: candidate.marketType,
+
+    optionType: action.type,
+
+    side: action.side,
+
+    expiry,
+
+    strike,
+
+    spot,
+
+    otm,
+
+    ltp,
+
+    bid,
+
+    ask,
+
+    bidQty,
+
+    askQty,
+
+    oi,
+
+    volume,
+
+    delta,
+
+    absoluteDelta: Math.abs(delta),
+
+    gamma: safeNumber(greeks.gamma),
+
+    theta: safeNumber(greeks.theta),
+
+    vega: safeNumber(greeks.vega),
+
+    iv: safeNumber(greeks.iv),
+
+    lotSize: contract.lot_size,
+
+    rawTickSize: contract.tick_size,
+
+    spreadPercent,
+
+    entryReference,
+
+    chainTimestampVerified: false
+
+  };
+
+}
+
+// ==========================================
+// AUTOMATIC OPTION SHORTLIST
+// ==========================================
+
+function v17BuildOptionShortlist(
+
+  chain,
+
+  candidate,
+
+  action
+
+) {
+
+  const results = [];
+
+  for (const row of chain.rows) {
+
+    const option = v17NormalizeOptionRow(
+
+      row,
+
+      action,
+
+      candidate,
+
+      chain.underlyingKey,
+
+      chain.expiry
+
+    );
+
+    if (option) {
+
+      results.push({
+
+        ...option,
+
+        chainRequestedAt: chain.requestedAt,
+
+        chainFetchedAt: chain.fetchedAt
+
+      });
+
+    }
+
+  }
+
+  const targetDelta =
+
+    candidate.marketType === 'INDEX'
+
+      ? 0.35
+
+      : 0.65;
+
+  results.sort((a, b) =>
+
+    a.spreadPercent - b.spreadPercent ||
+
+    Math.abs(a.absoluteDelta - targetDelta) -
+
+      Math.abs(b.absoluteDelta - targetDelta) ||
+
+    b.volume - a.volume ||
+
+    b.oi - a.oi
+
+  );
+
+  return results.slice(
+
+    0,
+
+    V17_OPTION_CONFIG.MAX_SHORTLIST
+
+  );
+
+}
+
+console.log('[LIVE UPSTOX OPTION CHAIN READY]');
+console.log('[OPTION GREEKS VALIDATION READY]');
+console.log('[OPTION OI VOLUME FILTER READY]');
+console.log('[PREMIUM 5-1000 FILTER READY]');
+console.log('[MAXIMUM SPREAD 2 PERCENT]');
+console.log('[LOW RAM OPTION SHORTLIST READY]');
+
+// ==========================================
+// END OF PART 9A-2
+// ==========================================
+
+// ==========================================
+// SMART TRADE INDIA V17 PRO
+// PART 9A-3 - LIVE OPTION QUOTE VALIDATION
+// ==========================================
+
+function v17NormalizeLiveOptionQuote(
+
+  quote,
+
+  expectedKey
+
+) {
+
+  if (
+
+    !quote ||
+
+    quote.instrument_token !== expectedKey
+
+  ) {
+
+    return null;
+
+  }
+
+  const timestamp = v17OptionTimestamp(
+
+    quote.timestamp
+
+  );
+
+  const lastTradeTime = v17OptionTimestamp(
+
+    quote.last_trade_time
+
+  );
+
+  if (
+
+    !v17IsFreshOptionTimestamp(timestamp) ||
+
+    !v17IsFreshOptionTimestamp(lastTradeTime)
+
+  ) {
+
+    V17_OPTION_ENGINE.stats.staleQuotes++;
+
+    return null;
+
+  }
+
+  const ltp = safeNumber(quote.last_price);
+
+  const oi = safeNumber(quote.oi);
+
+  const volume = safeNumber(quote.volume);
+
+  const normalizeDepth = rows =>
+
+    (Array.isArray(rows) ? rows : [])
+
+      .map(row => ({
+
+        price: safeNumber(row.price),
+
+        quantity: safeNumber(row.quantity)
+
+      }))
+
+      .filter(row =>
+
+        row.price !== null &&
+
+        row.quantity !== null &&
+
+        row.price > 0 &&
+
+        row.quantity > 0
+
+      );
+
+  const bids = normalizeDepth(
+
+    quote.depth?.buy
+
+  ).sort((a, b) => b.price - a.price);
+
+  const asks = normalizeDepth(
+
+    quote.depth?.sell
+
+  ).sort((a, b) => a.price - b.price);
+
+  if (
+
+    ltp === null ||
+
+    oi === null ||
+
+    volume === null ||
+
+    ltp <= 0 ||
+
+    oi <= 0 ||
+
+    volume <= 0 ||
+
+    !bids.length ||
+
+    !asks.length
+
+  ) {
+
+    return null;
+
+  }
+
+  const bid = bids[0].price;
+
+  const ask = asks[0].price;
+
+  const spreadPercent = v17OptionSpread(
+
+    bid,
+
+    ask
+
+  );
+
+  if (
+
+    spreadPercent === null ||
+
+    spreadPercent >
+
+      V17_OPTION_CONFIG.MAX_SPREAD_PERCENT
+
+  ) {
+
+    V17_OPTION_ENGINE.stats.liquidityRejected++;
+
+    return null;
+
+  }
+
+  return {
+
+    valid: true,
+
+    source: 'UPSTOX',
+
+    instrumentKey: expectedKey,
+
+    timestamp,
+
+    lastTradeTime,
+
+    ltp,
+
+    oi,
+
+    volume,
+
+    bid,
+
+    ask,
+
+    bidQty: bids[0].quantity,
+
+    askQty: asks[0].quantity,
+
+    spreadPercent,
+
+    totalBuyQuantity:
+
+      safeNumber(quote.total_buy_quantity),
+
+    totalSellQuantity:
+
+      safeNumber(quote.total_sell_quantity)
+
+  };
+
+}
+
+// ==========================================
+// VERIFY LIVE SPOT PRICE
+// ==========================================
+
+function v17GetVerifiedSpot(
+
+  quote,
+
+  underlyingKey
+
+) {
+
+  if (
+
+    !quote ||
+
+    quote.instrument_token !== underlyingKey
+
+  ) {
+
+    return null;
+
+  }
+
+  const timestamp = v17OptionTimestamp(
+
+    quote.timestamp
+
+  );
+
+  const price = safeNumber(
+
+    quote.last_price
+
+  );
+
+  if (
+
+    !v17IsFreshOptionTimestamp(timestamp) ||
+
+    price === null ||
+
+    price <= 0
+
+  ) {
+
+    return null;
+
+  }
+
+  return {
+
+    price,
+
+    timestamp,
+
+    source: 'UPSTOX'
+
+  };
+
+}
+
+// ==========================================
+// BATCH LIVE OPTION VERIFICATION
+// ==========================================
+
+async function v17VerifyOptionShortlist(
+
+  shortlist,
+
+  candidate,
+
+  underlyingKey
+
+) {
+
+  if (!shortlist.length) return [];
+
+  const keys = [
+
+    underlyingKey,
+
+    ...shortlist.map(item =>
+
+      item.instrumentKey
+
+    )
+
+  ];
+
+  const response = await getBatchMarketQuotes(
+
+    keys,
+
+    candidate.marketType === 'INDEX'
+
+      ? 'INDEX'
+
+      : 'STOCK'
+
+  );
+
+  const spot = v17GetVerifiedSpot(
+
+    response.quotes.get(underlyingKey),
+
+    underlyingKey
+
+  );
+
+  if (!spot) return [];
+
+  const results = [];
+
+  for (const option of shortlist) {
+
+    if (
+
+      Date.now() - option.chainRequestedAt >
+
+        V17_OPTION_CONFIG.MAX_CHAIN_AGE_MS
+
+    ) {
+
+      continue;
+
+    }
+
+    const quote = v17NormalizeLiveOptionQuote(
+
+      response.quotes.get(option.instrumentKey),
+
+      option.instrumentKey
+
+    );
+
+    if (!quote) continue;
+
+    const otm = v17IsOTMStrike(
+
+      option.optionType,
+
+      option.strike,
+
+      spot.price
+
+    );
+
+    if (
+
+      candidate.marketType === 'INDEX' &&
+
+      !otm
+
+    ) {
+
+      continue;
+
+    }
+
+    const entry = option.side === 'BUY'
+
+      ? quote.ask
+
+      : quote.bid;
+
+    const availableQty = option.side === 'BUY'
+
+      ? quote.askQty
+
+      : quote.bidQty;
+
+    if (
+
+      entry < V17_OPTION_CONFIG.MIN_PREMIUM ||
+
+      entry > V17_OPTION_CONFIG.MAX_PREMIUM ||
+
+      quote.ltp < V17_OPTION_CONFIG.MIN_PREMIUM ||
+
+      quote.ltp > V17_OPTION_CONFIG.MAX_PREMIUM ||
+
+      availableQty < option.lotSize
+
+    ) {
+
+      continue;
+
+    }
+
+    const verified = {
+
+      ...option,
+
+      ...quote,
+
+      spot: spot.price,
+
+      spotTimestamp: spot.timestamp,
+
+      otm,
+
+      entryReference: entry,
+
+      generation: candidate.generation,
+
+      quoteFreshnessVerified: true,
+
+      // REST option-chain Greeks have no
+
+      // individual exchange timestamp.
+
+      greekTimestampVerified: false,
+
+      entryQuoteType: option.side === 'BUY'
+
+        ? 'BEST_ASK'
+
+        : 'BEST_BID'
+
+    };
+
+    setLimitedCache(
+
+      V17_OPTION_ENGINE.liveQuotes,
+
+      option.instrumentKey,
+
+      verified,
+
+      V17_OPTION_CONFIG.MAX_CACHE_SIZE
+
+    );
+
+    results.push(verified);
+
+  }
+
+  results.sort((a, b) =>
+
+    a.spreadPercent - b.spreadPercent ||
+
+    b.volume - a.volume ||
+
+    b.oi - a.oi
+
+  );
+
+  return results;
+
+}
+
+console.log('[LIVE OPTION LTP READY]');
+console.log('[EXCHANGE TIMESTAMP VALIDATION READY]');
+console.log('[STALE OPTION QUOTE REJECTION READY]');
+console.log('[LIVE SPOT OTM REVALIDATION READY]');
+console.log('[BID ASK QUANTITY VALIDATION READY]');
+
+// ==========================================
+// END OF PART 9A-3
+// ==========================================
+
+// ==========================================
+// SMART TRADE INDIA V17 PRO
+// PART 9B-1 - OPTION RISK CALCULATOR
+// ==========================================
+
+// Explicitly configure tick size units
+// after verifying the instrument master.
+//
+// OPTION_TICK_UNIT=PAISE
+// or
+// OPTION_TICK_UNIT=RUPEES
+
+function v17GetOptionTickSize(rawTickSize) {
+
+  const raw = safeNumber(rawTickSize);
+
+  if (raw === null || raw <= 0) {
+
+    return null;
+
+  }
+
+  const unit = process.env.OPTION_TICK_UNIT;
+
+  if (unit === 'PAISE') {
+
+    return raw / 100;
+
+  }
+
+  if (unit === 'RUPEES') {
+
+    return raw;
+
+  }
+
+  return null;
+
+}
+
+// ==========================================
+// PRICE TICK ROUNDING
+// ==========================================
+
+function v17RoundOptionTick(
+
+  price,
+
+  tick,
+
+  mode = 'NEAREST'
+
+) {
+
+  if (
+
+    !Number.isFinite(price) ||
+
+    !Number.isFinite(tick) ||
+
+    price <= 0 ||
+
+    tick <= 0
+
+  ) {
+
+    return null;
+
+  }
+
+  const units = price / tick;
+
+  let rounded;
+
+  if (mode === 'UP') {
+
+    rounded = Math.ceil(units - 1e-9);
+
+  } else if (mode === 'DOWN') {
+
+    rounded = Math.floor(units + 1e-9);
+
+  } else {
+
+    rounded = Math.round(units);
+
+  }
+
+  const result = Number(
+
+    (rounded * tick).toFixed(8)
+
+  );
+
+  return result > 0 ? result : null;
+
+}
+
+// ==========================================
+// OPTION STOP LOSS AND TARGETS
+// ==========================================
+
+function v17CalculateOptionLevels(option) {
+
+  const entry = safeNumber(
+
+    option.entryReference
+
+  );
+
+  const tick = v17GetOptionTickSize(
+
+    option.rawTickSize
+
+  );
+
+  const lotSize = option.lotSize;
+
+  if (
+
+    entry === null ||
+
+    entry <= 0 ||
+
+    tick === null ||
+
+    !Number.isInteger(lotSize) ||
+
+    lotSize <= 0 ||
+
+    !['BUY', 'SELL'].includes(option.side)
+
+  ) {
+
+    return v17OptionWait(
+
+      'OPTION_PRICE_TICK_OR_LOT_INVALID'
+
+    );
+
+  }
+
+  const slPercent =
+
+    V17_OPTION_CONFIG.STOP_LOSS_PERCENT / 100;
+
+  const t1Percent =
+
+    V17_OPTION_CONFIG.TARGET1_PERCENT / 100;
+
+  const t2Percent =
+
+    V17_OPTION_CONFIG.TARGET2_PERCENT / 100;
+
+  const buy = option.side === 'BUY';
+
+  const roundedEntry = v17RoundOptionTick(
+
+    entry,
+
+    tick,
+
+    buy ? 'UP' : 'DOWN'
+
+  );
+
+  if (roundedEntry === null) {
+
+    return v17OptionWait('ENTRY_ROUNDING_FAILED');
+
+  }
+
+  const stopLoss = v17RoundOptionTick(
+
+    roundedEntry *
+
+      (buy ? 1 - slPercent : 1 + slPercent),
+
+    tick,
+
+    buy ? 'DOWN' : 'UP'
+
+  );
+
+  const target1 = v17RoundOptionTick(
+
+    roundedEntry *
+
+      (buy ? 1 + t1Percent : 1 - t1Percent),
+
+    tick,
+
+    buy ? 'DOWN' : 'UP'
+
+  );
+
+  const target2 = v17RoundOptionTick(
+
+    roundedEntry *
+
+      (buy ? 1 + t2Percent : 1 - t2Percent),
+
+    tick,
+
+    buy ? 'DOWN' : 'UP'
+
+  );
+
+  if (
+
+    [stopLoss, target1, target2].some(
+
+      value => value === null
+
+    )
+
+  ) {
+
+    return v17OptionWait(
+
+      'INVALID_OPTION_SL_TARGET'
+
+    );
+
+  }
+
+  const levelsValid = buy
+
+    ? stopLoss < roundedEntry &&
+
+      roundedEntry < target1 &&
+
+      target1 < target2
+
+    : stopLoss > roundedEntry &&
+
+      roundedEntry > target1 &&
+
+      target1 > target2;
+
+  if (!levelsValid) {
+
+    return v17OptionWait(
+
+      'OPTION_LEVEL_DIRECTION_INVALID'
+
+    );
+
+  }
+
+  const riskPoints = Math.abs(
+
+    roundedEntry - stopLoss
+
+  );
+
+  const reward1Points = Math.abs(
+
+    target1 - roundedEntry
+
+  );
+
+  const reward2Points = Math.abs(
+
+    target2 - roundedEntry
+
+  );
+
+  const riskPerLot = Number(
+
+    (riskPoints * lotSize).toFixed(2)
+
+  );
+
+  const reward1PerLot = Number(
+
+    (reward1Points * lotSize).toFixed(2)
+
+  );
+
+  const reward2PerLot = Number(
+
+    (reward2Points * lotSize).toFixed(2)
+
+  );
+
+  return {
+
+    valid: true,
+
+    entry: roundedEntry,
+
+    stopLoss,
+
+    target1,
+
+    target2,
+
+    tickSize: tick,
+
+    lotSize,
+
+    riskPoints,
+
+    reward1Points,
+
+    reward2Points,
+
+    riskPerLot,
+
+    reward1PerLot,
+
+    reward2PerLot,
+
+    rewardRisk1:
+
+      reward1PerLot / riskPerLot,
+
+    rewardRisk2:
+
+      reward2PerLot / riskPerLot,
+
+    premiumValuePerLot:
+
+      roundedEntry * lotSize,
+
+    maximumLossBeforeCharges:
+
+      buy
+
+        ? roundedEntry * lotSize
+
+        : null,
+
+    maximumLossStatus:
+
+      buy
+
+        ? 'FULL_PREMIUM_AT_RISK'
+
+        : 'MANUAL_HEDGE_REQUIRED',
+
+    plannedStopRiskOnly: true,
+
+    chargesIncluded: false,
+
+    slippageIncluded: false
+
+  };
+
+}
+
+// ==========================================
+// CAPITAL RISK PRECHECK
+// ==========================================
+
+function v17OptionRiskPrecheck(
+
+  option,
+
+  levels
+
+) {
+
+  if (!levels?.valid) {
+
+    return v17OptionWait('RISK_LEVELS_MISSING');
+
+  }
+
+  const capital = CONFIG.CAPITAL;
+
+  const maxTradeRisk = CONFIG.MAX_TRADE_RISK;
+
+  const maxDailyLoss = CONFIG.MAX_DAILY_LOSS;
+
+  const blocks = [];
+
+  if (
+
+    !Number.isFinite(capital) ||
+
+    !Number.isFinite(maxTradeRisk) ||
+
+    !Number.isFinite(maxDailyLoss) ||
+
+    capital <= 0 ||
+
+    maxTradeRisk <= 0 ||
+
+    maxDailyLoss <= 0
+
+  ) {
+
+    blocks.push('INVALID_CAPITAL_CONFIGURATION');
+
+  }
+
+  if (levels.riskPerLot > maxTradeRisk) {
+
+    blocks.push('RISK_PER_LOT_EXCEEDS_LIMIT');
+
+  }
+
+  if (state.dailyPnL?.lossLimitReached) {
+
+    blocks.push('DAILY_LOSS_LIMIT_REACHED');
+
+  }
+
+  if (
+
+    option.side === 'BUY' &&
+
+    levels.premiumValuePerLot > capital
+
+  ) {
+
+    blocks.push('INSUFFICIENT_CONFIGURED_CAPITAL');
+
+  }
+
+  const dailyLedgerReady =
+
+    state.dailyPnL?.date === istDate() &&
+
+    Number.isFinite(state.dailyPnL?.realized) &&
+
+    Number.isFinite(state.dailyPnL?.unrealized);
+
+  const dailyLoss = dailyLedgerReady
+
+    ? Math.max(0, -state.dailyPnL.realized) +
+
+      Math.max(0, -state.dailyPnL.unrealized)
+
+    : null;
+
+  const remainingDailyRisk = dailyLedgerReady
+
+    ? Math.max(0, maxDailyLoss - dailyLoss)
+
+    : null;
+
+  if (!dailyLedgerReady) {
+
+    blocks.push('DAILY_RISK_LEDGER_NOT_READY');
+
+  }
+
+  if (
+
+    remainingDailyRisk !== null &&
+
+    levels.riskPerLot > remainingDailyRisk
+
+  ) {
+
+    blocks.push('REMAINING_DAILY_RISK_INSUFFICIENT');
+
+  }
+
+  const plannedRiskBudget =
+
+    remainingDailyRisk === null
+
+      ? 0
+
+      : Math.min(
+
+          maxTradeRisk,
+
+          remainingDailyRisk
+
+        );
+
+  const estimatedLots =
+
+    levels.riskPerLot > 0
+
+      ? Math.floor(
+
+          plannedRiskBudget / levels.riskPerLot
+
+        )
+
+      : 0;
+
+  return {
+
+    valid: true,
+
+    preliminaryRiskPassed: blocks.length === 0,
+
+    capital,
+
+    maxTradeRisk,
+
+    maxDailyLoss,
+
+    dailyLoss,
+
+    remainingDailyRisk,
+
+    plannedRiskPerLot: levels.riskPerLot,
+
+    estimatedLotsByStopRisk: estimatedLots,
+
+    approvedLots: 0,
+
+    activeTradeRiskVerified: false,
+
+    chargesVerified: false,
+
+    finalRiskApproved: false,
+
+    blocks,
+
+    tradeEntryAllowed: false
+
+  };
+
+}
+
+console.log('[OPTION SL 20 PERCENT READY]');
+console.log('[OPTION TARGET1 30 PERCENT READY]');
+console.log('[OPTION TARGET2 50 PERCENT READY]');
+console.log('[RISK PER LOT DISPLAY READY]');
+console.log('[REWARD PER LOT DISPLAY READY]');
+console.log('[TICK SIZE ROUNDING READY]');
+console.log('[CAPITAL RISK PRECHECK READY]');
+
+// ==========================================
+// END OF PART 9B-1
+// ==========================================
+     
+// ==========================================
+// SMART TRADE INDIA V17 PRO
+// PART 9B-2 - OPTION ENTRY PROTECTION
+// ==========================================
+
+function v17OptionEntryProtection(
+
+  candidate,
+
+  option,
+
+  levels,
+
+  risk
+
+) {
+
+  const blocks = [];
+
+  if (
+
+    !v17ValidateOptionCandidate(candidate)
+
+  ) {
+
+    blocks.push('DIRECTION_CANDIDATE_EXPIRED');
+
+  }
+
+  if (!v17OptionMarketWindow()) {
+
+    blocks.push('MARKET_WINDOW_CLOSED');
+
+  }
+
+  if (
+
+    !v17IsFreshOptionTimestamp(option.timestamp) ||
+
+    !v17IsFreshOptionTimestamp(option.lastTradeTime)
+
+  ) {
+
+    blocks.push('OPTION_QUOTE_STALE');
+
+  }
+
+  if (!option.greekTimestampVerified) {
+
+    blocks.push('LIVE_GREEKS_VERIFICATION_PENDING');
+
+  }
+
+  if (!levels.valid) {
+
+    blocks.push('OPTION_LEVELS_INVALID');
+
+  }
+
+  if (!risk.preliminaryRiskPassed) {
+
+    blocks.push(...(risk.blocks || []));
+
+  }
+
+  if (
+
+    CONFIG.SHADOW_MODE ||
+
+    V17_SCORE_ENGINE.validation.shadowMode
+
+  ) {
+
+    blocks.push('SHADOW_MODE_ACTIVE');
+
+  }
+
+  if (
+
+    !V17_SCORE_ENGINE.validation.backtestPassed
+
+  ) {
+
+    blocks.push('BACKTEST_APPROVAL_PENDING');
+
+  }
+
+  if (
+
+    !V17_SCORE_ENGINE.validation.liveDataVerified
+
+  ) {
+
+    blocks.push('LIVE_DATA_VERIFICATION_PENDING');
+
+  }
+
+  if (
+
+    !CONFIG.LIVE_ENTRY_ENABLED ||
+
+    !V17_SCORE_ENGINE.validation.liveApproved
+
+  ) {
+
+    blocks.push('LIVE_ENTRY_DISABLED');
+
+  }
+
+  // Never approve naked short options.
+
+  if (option.side === 'SELL') {
+
+    blocks.push('NAKED_OPTION_SELL_BLOCKED');
+
+    blocks.push('MANUAL_HEDGE_REQUIRED');
+
+    blocks.push('HEDGE_FIRST_CONFIRMATION_REQUIRED');
+
+    blocks.push('MAXIMUM_SPREAD_LOSS_PENDING');
+
+    blocks.push('MANUAL_MARGIN_CHECK_REQUIRED');
+
+  }
+
+  if (option.expiry === istDate()) {
+
+    blocks.push('EXPIRY_DAY_RISK_REVIEW_REQUIRED');
+
+  }
+
+  // Mandatory until Part 10 integration.
+
+  blocks.push('FINAL_RISK_ENGINE_PENDING');
+
+  blocks.push('EXCHANGE_SESSION_VALIDATION_PENDING');
+
+  return {
+
+    signal: 'WAIT',
+
+    entryStatus: 'BLOCKED',
+
+    tradeEntryAllowed: false,
+
+    approvedLots: 0,
+
+    entryBlocks: [...new Set(blocks)],
+
+    hedgeRequired: option.side === 'SELL',
+
+    nakedSellBlocked: option.side === 'SELL',
+
+    autoHedgeSelection: false,
+
+    autoMarginVerification: false,
+
+    autoOrder: false,
+
+    manualTradeOnly: true
+
+  };
+
+}
+
+// ==========================================
+// OPTION CACHE CLEANUP
+// ==========================================
+
+function v17CleanupOptionCache() {
+
+  if (
+
+    V17_OPTION_ENGINE.generation !==
+
+      MASTER_ENGINE.generation
+
+  ) {
+
+    V17_OPTION_ENGINE.chainCache.clear();
+
+    V17_OPTION_ENGINE.selections.clear();
+
+    V17_OPTION_ENGINE.liveQuotes.clear();
+
+    V17_OPTION_ENGINE.generation =
+
+      MASTER_ENGINE.generation;
+
+  }
+
+  for (const [key, value] of
+
+    V17_OPTION_ENGINE.chainCache
+
+  ) {
+
+    if (
+
+      Date.now() - value.requestedAt >
+
+        V17_OPTION_CONFIG.MAX_CHAIN_AGE_MS
+
+    ) {
+
+      V17_OPTION_ENGINE.chainCache.delete(key);
+
+    }
+
+  }
+
+  for (const [key, value] of
+
+    V17_OPTION_ENGINE.liveQuotes
+
+  ) {
+
+    if (
+
+      !v17IsFreshOptionTimestamp(value.timestamp)
+
+    ) {
+
+      V17_OPTION_ENGINE.liveQuotes.delete(key);
+
+    }
+
+  }
+
+  for (const [key, value] of
+
+    V17_OPTION_ENGINE.selections
+
+  ) {
+
+    if (
+
+      !v17IsFreshOptionTimestamp(
+
+        value.option?.timestamp
+
+      )
+
+    ) {
+
+      V17_OPTION_ENGINE.selections.delete(key);
+
+    }
+
+  }
+
+}
+
+// ==========================================
+// INTERNAL AUTOMATIC STRIKE SELECTION
+// ==========================================
+
+async function v17SelectOptionInternal(candidate) {
+
+  if (
+
+    state.shuttingDown ||
+
+    !v17OptionMarketWindow() ||
+
+    !v17ValidateOptionCandidate(candidate)
+
+  ) {
+
+    return v17OptionWait(
+
+      'INVALID_OR_EXPIRED_DIRECTION'
+
+    );
+
+  }
+
+  v17CleanupOptionCache();
+
+  const action = v17GetOptionAction(
+
+    candidate.marketType,
+
+    candidate.direction
+
+  );
+
+  if (!action) {
+
+    return v17OptionWait('OPTION_ACTION_INVALID');
+
+  }
+
+  const underlyingKey = v17GetOptionUnderlying(
+
+    candidate
+
+  );
+
+  if (!underlyingKey) {
+
+    return v17OptionWait('UNDERLYING_KEY_MISSING');
+
+  }
+
+  const nearest = getNearestOptionChain(
+
+    underlyingKey
+
+  );
+
+  if (
+
+    !nearest ||
+
+    !isValidExpiry(nearest.expiry)
+
+  ) {
+
+    return v17OptionWait(
+
+      'NEAREST_EXPIRY_UNAVAILABLE'
+
+    );
+
+  }
+
+  const chain = await v17FetchOptionChain(
+
+    underlyingKey,
+
+    nearest.expiry,
+
+    candidate.marketType
+
+  );
+
+  const shortlist = v17BuildOptionShortlist(
+
+    chain,
+
+    candidate,
+
+    action
+
+  );
+
+  if (!shortlist.length) {
+
+    return v17OptionWait(
+
+      'NO_OPTION_PASSED_CHAIN_FILTERS'
+
+    );
+
+  }
+
+  const verified = await v17VerifyOptionShortlist(
+
+    shortlist,
+
+    candidate,
+
+    underlyingKey
+
+  );
+
+  if (!verified.length) {
+
+    return v17OptionWait(
+
+      'NO_FRESH_LIQUID_OPTION_AVAILABLE'
+
+    );
+
+  }
+
+  if (
+
+    !v17ValidateOptionCandidate(candidate)
+
+  ) {
+
+    return v17OptionWait(
+
+      'DIRECTION_EXPIRED_DURING_SELECTION'
+
+    );
+
+  }
+
+  const eligible = [];
+
+  const rejected = [];
+
+  for (const option of verified) {
+
+    const levels = v17CalculateOptionLevels(
+
+      option
+
+    );
+
+    if (!levels.valid) {
+
+      rejected.push({
+
+        instrumentKey: option.instrumentKey,
+
+        reason: levels.reason
+
+      });
+
+      continue;
+
+    }
+
+    const risk = v17OptionRiskPrecheck(
+
+      option,
+
+      levels
+
+    );
+
+    if (!risk.preliminaryRiskPassed) {
+
+      rejected.push({
+
+        instrumentKey: option.instrumentKey,
+
+        riskPerLot: levels.riskPerLot,
+
+        blocks: risk.blocks
+
+      });
+
+      continue;
+
+    }
+
+    eligible.push({
+
+      option,
+
+      levels,
+
+      risk
+
+    });
+
+  }
+
+  if (!eligible.length) {
+
+    return v17OptionWait(
+
+      'NO_OPTION_PASSED_RISK_PRECHECK',
+
+      { rejected }
+
+    );
+
+  }
+
+  const selected = eligible[0];
+
+  const protection = v17OptionEntryProtection(
+
+    candidate,
+
+    selected.option,
+
+    selected.levels,
+
+    selected.risk
+
+  );
+
+  const result = {
+
+    valid: true,
+
+    source: 'UPSTOX',
+
+    symbol: candidate.symbol,
+
+    marketType: candidate.marketType,
+
+    direction: candidate.direction,
+
+    directionAlert: candidate.directionAlert,
+
+    bullishScore: candidate.bullishScore,
+
+    bearishScore: candidate.bearishScore,
+
+    strengthScore: candidate.strengthScore,
+
+    generation: candidate.generation,
+
+    candleTime: candidate.candleTime,
+
+    optionSelected: true,
+
+    optionAction:
+
+      `${action.type} ${action.side}`,
+
+    option: selected.option,
+
+    levels: selected.levels,
+
+    risk: selected.risk,
+
+    alternatives: eligible.length - 1,
+
+    ...protection,
+
+    selectedAt: Date.now()
+
+  };
+
+  setLimitedCache(
+
+    V17_OPTION_ENGINE.selections,
+
+    `${candidate.marketType}:${candidate.symbol}`,
+
+    result,
+
+    V17_OPTION_CONFIG.MAX_CACHE_SIZE
+
+  );
+
+  return result;
+
+}
+
+// ==========================================
+// DUPLICATE OPTION REQUEST PROTECTION
+// ==========================================
+
+async function v17SelectOption(candidate) {
+
+  if (!v17ValidateOptionCandidate(candidate)) {
+
+    return v17OptionWait(
+
+      'INVALID_DIRECTION_CANDIDATE'
+
+    );
+
+  }
+
+  const key = [
+
+    candidate.generation,
+
+    candidate.marketType,
+
+    candidate.symbol,
+
+    candidate.candleTime,
+
+    candidate.direction
+
+  ].join(':');
+
+  if (V17_OPTION_ENGINE.pending.has(key)) {
+
+    return V17_OPTION_ENGINE.pending.get(key);
+
+  }
+
+  if (V17_OPTION_ENGINE.pending.size >= 10) {
+
+    return v17OptionWait('OPTION_ENGINE_BUSY');
+
+  }
+
+  V17_OPTION_ENGINE.stats.requests++;
+
+  const task = (async () => {
+
+    try {
+
+      const result = await
+
+        v17SelectOptionInternal(candidate);
+
+      if (result.valid) {
+
+        V17_OPTION_ENGINE.stats.selected++;
+
+      } else {
+
+        V17_OPTION_ENGINE.stats.rejected++;
+
+      }
+
+      console.log(
+
+        '[V17 OPTION SELECTION]',
+
+        JSON.stringify({
+
+          symbol: candidate.symbol,
+
+          action: result.optionAction ?? null,
+
+          strike: result.option?.strike ?? null,
+
+          expiry: result.option?.expiry ?? null,
+
+          delta: result.option?.delta ?? null,
+
+          ltp: result.option?.ltp ?? null,
+
+          entry: result.levels?.entry ?? null,
+
+          stopLoss: result.levels?.stopLoss ?? null,
+
+          target1: result.levels?.target1 ?? null,
+
+          target2: result.levels?.target2 ?? null,
+
+          riskPerLot:
+
+            result.levels?.riskPerLot ?? null,
+
+          signal: 'WAIT',
+
+          reason: result.reason ?? null,
+
+          entryBlocks: result.entryBlocks ?? []
+
+        })
+
+      );
+
+      return result;
+
+    } catch (error) {
+
+      V17_OPTION_ENGINE.stats.rejected++;
+
+      logError('V17_OPTION_SELECTION', error);
+
+      return v17OptionWait(
+
+        'OPTION_SELECTION_FAILED'
+
+      );
+
+    }
+
+  })();
+
+  V17_OPTION_ENGINE.pending.set(key, task);
+
+  try {
+
+    return await task;
+
+  } finally {
+
+    V17_OPTION_ENGINE.pending.delete(key);
+
+  }
+
+}
+
+// ==========================================
+// OPTION DASHBOARD STATUS
+// ==========================================
+
+function getV17OptionStatus() {
+
+  v17CleanupOptionCache();
+
+  return {
+
+    version: CONFIG.VERSION,
+
+    source: 'UPSTOX',
+
+    selections: [
+
+      ...V17_OPTION_ENGINE.selections.values()
+
+    ],
+
+    liveQuotes: [
+
+      ...V17_OPTION_ENGINE.liveQuotes.values()
+
+    ],
+
+    pendingRequests:
+
+      V17_OPTION_ENGINE.pending.size,
+
+    chainCacheSize:
+
+      V17_OPTION_ENGINE.chainCache.size,
+
+    stats: {
+
+      ...V17_OPTION_ENGINE.stats
+
+    },
+
+    nakedSellBlock: true,
+
+    autoHedgeSelection: false,
+
+    autoMarginVerification: false,
+
+    autoOrder: false,
+
+    manualTradeOnly: true,
+
+    updatedAt: Date.now()
+
+  };
+
+}
+
+// ==========================================
+// PART 9 FINAL CONFIGURATION LOGS
+// ==========================================
+
+console.log('================================');
+
+console.log('[V17 OPTION SELECTION ENGINE LOADED]');
+
+console.log('[AUTOMATIC STRIKE SELECTION READY]');
+console.log('[NEAREST EXPIRY READY]');
+
+console.log('[INDEX BULLISH = PE SELL]');
+console.log('[INDEX BEARISH = CE SELL]');
+
+console.log('[STOCK BULLISH = CE BUY]');
+console.log('[STOCK BEARISH = PE BUY]');
+
+console.log('[INDEX OTM ONLY]');
+console.log('[INDEX DELTA 0.30-0.40]');
+console.log('[STOCK DELTA 0.50-0.80]');
+
+console.log('[PREMIUM 5-1000]');
+console.log('[MAXIMUM SPREAD 2 PERCENT]');
+
+console.log('[OPTION OI VOLUME REQUIRED]');
+console.log('[AUTOMATIC LOT SIZE READY]');
+console.log('[LIVE OPTION LTP READY]');
+
+console.log('[SL 20 PERCENT]');
+console.log('[TARGET1 30 PERCENT]');
+console.log('[TARGET2 50 PERCENT]');
+
+console.log('[RISK PER LOT DISPLAY READY]');
+console.log('[REWARD PER LOT DISPLAY READY]');
+
+console.log('[STALE QUOTE PROTECTION READY]');
+console.log('[DUPLICATE REQUEST PROTECTION READY]');
+
+console.log('[NAKED SELL BLOCK ENABLED]');
+console.log('[MANUAL HEDGE REQUIRED]');
+
+console.log('[AUTO HEDGE SELECTION DISABLED]');
+console.log('[AUTO MARGIN VERIFICATION DISABLED]');
+console.log('[AUTO ORDER DISABLED]');
+
+console.log('[LIVE UPSTOX DATA ONLY]');
+console.log('[NO FAKE SIGNALS]');
+console.log('[MANUAL TRADE ONLY]');
+
+console.log('[FINAL RISK VALIDATION PENDING]');
+console.log('[LIVE ENTRY DISABLED]');
+
+console.log('================================');
+
+// ==========================================
+// END OF PART 9B-2
+// ==========================================
+    
+// ==========================================
+// SMART TRADE INDIA V17 PRO
+// PART 10A-1 - CAPITAL PROTECTION ENGINE
+// ==========================================
+
+const V17_RISK_CONFIG = Object.freeze({
+
+  CAPITAL: 120000,
+
+  MAX_TRADE_RISK: 1200,
+
+  MAX_DAILY_LOSS: 2400,
+
+  MAX_ACTIVE_RISK: 2400,
+
+  EXPIRY_DAY_ENTRY_BLOCK: true,
+
+  REQUIRE_MANUAL_MARGIN_CHECK: true,
+
+  REQUIRE_ACTUAL_FILL_CONFIRMATION: true,
+
+  REQUIRE_CHARGES_ESTIMATE: true,
+
+  REQUIRE_SLIPPAGE_ESTIMATE: true,
+
+  MANUAL_HEDGE_ONLY: true,
+
+  HEDGE_FIRST_REQUIRED: true,
+
+  SHORT_EXIT_FIRST_REQUIRED: true,
+
+  NAKED_SELL_BLOCK: true,
+
+  AUTO_HEDGE_SELECTION: false,
+
+  AUTO_MARGIN_VERIFICATION: false,
+
+  AUTO_ORDER: false,
+
+  MANUAL_TRADE_ONLY: true
+
+});
+
+const V17_RISK_ENGINE = {
+
+  date: null,
+
+  initialized: false,
+
+  reconciled: false,
+
+  capitalLocked: true,
+
+  lockReason: 'LEDGER_NOT_INITIALIZED',
+
+  realizedPnL: null,
+
+  unrealizedPnL: null,
+
+  pnlUpdatedAt: null,
+
+  availableFunds: null,
+
+  reservations: new Map(),
+
+  manualTrades: new Map(),
+
+  closedTrades: [],
+
+  processedEvents: new Set(),
+
+  stats: {
+
+    riskChecks: 0,
+
+    approved: 0,
+
+    rejected: 0,
+
+    hedgeChecks: 0,
+
+    capitalLocks: 0
+
+  }
+
+};
+
+// ==========================================
+// RISK REJECTION RESPONSE
+// ==========================================
+
+function v17RiskWait(reason, extra = {}) {
+
+  return {
+
+    valid: false,
+
+    signal: 'WAIT',
+
+    riskApproved: false,
+
+    tradeEntryAllowed: false,
+
+    autoOrder: false,
+
+    manualTradeOnly: true,
+
+    reason,
+
+    ...extra
+
+  };
+
+}
+
+// ==========================================
+// CAPITAL PROTECTION LOCK
+// ==========================================
+
+function v17LockCapital(reason) {
+
+  V17_RISK_ENGINE.capitalLocked = true;
+
+  V17_RISK_ENGINE.lockReason = reason;
+
+  V17_RISK_ENGINE.stats.capitalLocks++;
+
+  console.warn(
+
+    '[V17 CAPITAL PROTECTION LOCK]',
+
+    reason
+
+  );
+
+  return v17RiskWait(reason);
+
+}
+
+// ==========================================
+// MONEY ROUNDING
+// ==========================================
+
+function v17RiskMoney(value) {
+
+  return Number.isFinite(value)
+
+    ? Math.round(value * 100) / 100
+
+    : null;
+
+}
+
+// ==========================================
+// CHARGES AND SLIPPAGE VALIDATION
+// ==========================================
+
+function v17ValidateTradeCosts(input) {
+
+  const charges = safeNumber(
+
+    input?.estimatedRoundTripCharges
+
+  );
+
+  const slippage = safeNumber(
+
+    input?.estimatedRoundTripSlippage
+
+  );
+
+  if (
+
+    charges === null ||
+
+    slippage === null ||
+
+    charges <= 0 ||
+
+    slippage < 0 ||
+
+    input?.costsConfirmed !== true
+
+  ) {
+
+    return v17RiskWait(
+
+      'TRADE_COST_ESTIMATE_REQUIRED'
+
+    );
+
+  }
+
+  return {
+
+    valid: true,
+
+    charges,
+
+    slippage,
+
+    totalCosts: charges + slippage,
+
+    estimated: true
+
+  };
+
+}
+
+console.log('[V17 CAPITAL 120000]');
+
+console.log('[MAX TRADE RISK 1200]');
+
+console.log('[MAX DAILY LOSS 2400]');
+
+console.log('[CAPITAL PROTECTION LOCK LOADED]');
+
+console.log('[MANUAL HEDGE ONLY]');
+
+// ==========================================
+// END OF PART 10A-1
+// ==========================================
+
+// ==========================================
+// PART 10A-2 - MANUAL HEDGE VALIDATION
+// ==========================================
+
+async function v17ValidateManualHedge(
+
+  selection,
+
+  input
+
+) {
+
+  V17_RISK_ENGINE.stats.hedgeChecks++;
+
+  if (
+
+    !selection?.valid ||
+
+    selection.optionSelected !== true ||
+
+    selection.option?.side !== 'SELL' ||
+
+    selection.source !== 'UPSTOX'
+
+  ) {
+
+    return v17RiskWait(
+
+      'VALID_SHORT_OPTION_REQUIRED'
+
+    );
+
+  }
+
+  const short = getInstrumentByKey(
+
+    selection.option.instrumentKey
+
+  );
+
+  const hedge = getInstrumentByKey(
+
+    input?.hedgeInstrumentKey
+
+  );
+
+  if (!short || !hedge) {
+
+    return v17RiskWait(
+
+      'MANUAL_HEDGE_CONTRACT_MISSING'
+
+    );
+
+  }
+
+  if (
+
+    !validateMasterGeneration(
+
+      selection.generation
+
+    )
+
+  ) {
+
+    return v17RiskWait(
+
+      'INSTRUMENT_MASTER_CHANGED'
+
+    );
+
+  }
+
+  const sameContractGroup =
+
+    short.instrument_key !==
+
+      hedge.instrument_key &&
+
+    short.underlying_key ===
+
+      hedge.underlying_key &&
+
+    short.instrument_type ===
+
+      hedge.instrument_type &&
+
+    short.expiry === hedge.expiry &&
+
+    short.segment === hedge.segment &&
+
+    short.lot_size === hedge.lot_size;
+
+  if (!sameContractGroup) {
+
+    return v17RiskWait(
+
+      'HEDGE_CONTRACT_MISMATCH'
+
+    );
+
+  }
+
+  if (
+
+    !['CE', 'PE'].includes(
+
+      short.instrument_type
+
+    ) ||
+
+    !isValidExpiry(short.expiry)
+
+  ) {
+
+    return v17RiskWait(
+
+      'INVALID_HEDGE_EXPIRY_OR_TYPE'
+
+    );
+
+  }
+
+  // Bull put spread:
+  // Sell higher strike PE.
+  // Buy lower strike PE.
+  //
+  // Bear call spread:
+  // Sell lower strike CE.
+  // Buy higher strike CE.
+
+  const strikeValid =
+
+    short.instrument_type === 'PE'
+
+      ? hedge.strike_price < short.strike_price
+
+      : hedge.strike_price > short.strike_price;
+
+  if (!strikeValid) {
+
+    return v17RiskWait(
+
+      'INVALID_PROTECTIVE_HEDGE_STRIKE'
+
+    );
+
+  }
+
+  const lots = safeNumber(input.lots);
+
+  if (
+
+    !Number.isInteger(lots) ||
+
+    lots <= 0
+
+  ) {
+
+    return v17RiskWait('INVALID_LOT_QUANTITY');
+
+  }
+
+  const quantity = lots * short.lot_size;
+
+  const hedgeFill = safeNumber(
+
+    input.hedgeFillPremium
+
+  );
+
+  const hedgeFilledQuantity = safeNumber(
+
+    input.hedgeFilledQuantity
+
+  );
+
+  if (
+
+    hedgeFill === null ||
+
+    hedgeFill <= 0 ||
+
+    hedgeFilledQuantity !== quantity ||
+
+    input.hedgeBuyExecuted !== true ||
+
+    !String(input.hedgeFillReference || '').trim()
+
+  ) {
+
+    return v17RiskWait(
+
+      'HEDGE_BUY_FIRST_CONFIRMATION_REQUIRED'
+
+    );
+
+  }
+
+  const response = await getBatchMarketQuotes(
+
+    [
+
+      short.instrument_key,
+
+      hedge.instrument_key
+
+    ],
+
+    selection.marketType === 'INDEX'
+
+      ? 'INDEX'
+
+      : 'STOCK'
+
+  );
+
+  const shortQuote = v17NormalizeLiveOptionQuote(
+
+    response.quotes.get(short.instrument_key),
+
+    short.instrument_key
+
+  );
+
+  const hedgeQuote = v17NormalizeLiveOptionQuote(
+
+    response.quotes.get(hedge.instrument_key),
+
+    hedge.instrument_key
+
+  );
+
+  if (!shortQuote || !hedgeQuote) {
+
+    return v17RiskWait(
+
+      'FRESH_HEDGE_AND_SHORT_QUOTES_REQUIRED'
+
+    );
+
+  }
+
+  if (shortQuote.bidQty < quantity) {
+
+    return v17RiskWait(
+
+      'SHORT_OPTION_LIQUIDITY_INSUFFICIENT'
+
+    );
+
+  }
+
+  if (
+
+    !validateMasterGeneration(
+
+      selection.generation
+
+    )
+
+  ) {
+
+    return v17RiskWait(
+
+      'MASTER_CHANGED_DURING_HEDGE_CHECK'
+
+    );
+
+  }
+
+  return {
+
+    valid: true,
+
+    source: 'UPSTOX',
+
+    symbol: selection.symbol,
+
+    shortKey: short.instrument_key,
+
+    hedgeKey: hedge.instrument_key,
+
+    shortStrike: short.strike_price,
+
+    hedgeStrike: hedge.strike_price,
+
+    optionType: short.instrument_type,
+
+    expiry: short.expiry,
+
+    shortEntryReference: shortQuote.bid,
+
+    hedgeFillPremium: hedgeFill,
+
+    hedgeLiveLTP: hedgeQuote.ltp,
+
+    hedgeExitReference: hedgeQuote.bid,
+
+    shortLiveLTP: shortQuote.ltp,
+
+    shortQuoteTime: shortQuote.timestamp,
+
+    hedgeQuoteTime: hedgeQuote.timestamp,
+
+    lotSize: short.lot_size,
+
+    lots,
+
+    quantity,
+
+    generation: selection.generation,
+
+    hedgeFillReference:
+
+      String(input.hedgeFillReference),
+
+    hedgeBuyConfirmed: true,
+
+    executionVerification:
+
+      'USER_ATTESTED_NOT_BROKER_VERIFIED',
+
+    autoHedgeSelection: false,
+
+    autoOrder: false
+
+  };
+
+}
+
+console.log('[MANUAL HEDGE STRIKE VALIDATION READY]');
+
+console.log('[SAME EXPIRY HEDGE PROTECTION READY]');
+
+console.log('[HEDGE QUANTITY MATCH READY]');
+
+console.log('[HEDGE BUY FIRST REQUIRED]');
+
+console.log('[LIVE HEDGE QUOTE VALIDATION READY]');
+
+// ==========================================
+// END OF PART 10A-2
+// ==========================================
+    
+// ==========================================
+// PART 10A-3 - SPREAD PAYOFF ENGINE
+// ==========================================
+
+function v17CalculateManualSpreadRisk(
+
+  hedge,
+
+  input
+
+) {
+
+  if (!hedge?.valid) {
+
+    return v17RiskWait(
+
+      'VALID_MANUAL_HEDGE_REQUIRED'
+
+    );
+
+  }
+
+  const costs = v17ValidateTradeCosts(input);
+
+  if (!costs.valid) return costs;
+
+  const width = Math.abs(
+
+    hedge.shortStrike - hedge.hedgeStrike
+
+  );
+
+  const netCredit =
+
+    hedge.shortEntryReference -
+
+    hedge.hedgeFillPremium;
+
+  if (
+
+    !Number.isFinite(width) ||
+
+    !Number.isFinite(netCredit) ||
+
+    width <= 0 ||
+
+    netCredit <= 0 ||
+
+    netCredit >= width
+
+  ) {
+
+    return v17RiskWait(
+
+      'INVALID_CREDIT_SPREAD'
+
+    );
+
+  }
+
+  const quantity = hedge.quantity;
+
+  const grossCredit = netCredit * quantity;
+
+  const grossMaxLoss =
+
+    (width - netCredit) * quantity;
+
+  const grossMaxProfit = grossCredit;
+
+  const maximumLoss =
+
+    grossMaxLoss + costs.totalCosts;
+
+  const maximumProfit =
+
+    grossMaxProfit - costs.totalCosts;
+
+  const breakEven =
+
+    hedge.optionType === 'PE'
+
+      ? hedge.shortStrike - netCredit
+
+      : hedge.shortStrike + netCredit;
+
+  if (
+
+    !Number.isFinite(maximumLoss) ||
+
+    maximumLoss <= 0 ||
+
+    maximumProfit <= 0
+
+  ) {
+
+    return v17RiskWait(
+
+      'INVALID_NET_SPREAD_PAYOFF'
+
+    );
+
+  }
+
+  return {
+
+    valid: true,
+
+    riskType: 'DEFINED_RISK_CREDIT_SPREAD',
+
+    source: 'UPSTOX',
+
+    shortKey: hedge.shortKey,
+
+    hedgeKey: hedge.hedgeKey,
+
+    hedgeFillReference: hedge.hedgeFillReference,
+
+    expiry: hedge.expiry,
+
+    strikeWidth: width,
+
+    netCreditPerUnit: v17RiskMoney(netCredit),
+
+    netCreditTotal: v17RiskMoney(grossCredit),
+
+    maximumLossBeforeCosts:
+
+      v17RiskMoney(grossMaxLoss),
+
+    maximumLoss:
+
+      v17RiskMoney(maximumLoss),
+
+    maximumProfit:
+
+      v17RiskMoney(maximumProfit),
+
+    riskPerLot:
+
+      v17RiskMoney(maximumLoss / hedge.lots),
+
+    rewardPerLot:
+
+      v17RiskMoney(maximumProfit / hedge.lots),
+
+    rewardRiskRatio:
+
+      maximumProfit / maximumLoss,
+
+    breakEvenBeforeCosts:
+
+      v17RiskMoney(breakEven),
+
+    charges: costs.charges,
+
+    slippage: costs.slippage,
+
+    quantity,
+
+    lots: hedge.lots,
+
+    riskWithinLimit:
+
+      maximumLoss <= V17_RISK_CONFIG.MAX_TRADE_RISK,
+
+    hedgeBuyConfirmed: true,
+
+    maximumLossEstimated: true,
+
+    tradeEntryAllowed: false
+
+  };
+
+}
+
+// ==========================================
+// LONG OPTION FULL PREMIUM RISK
+// ==========================================
+
+function v17CalculateLongOptionRisk(
+
+  selection,
+
+  input
+
+) {
+
+  if (
+
+    !selection?.valid ||
+
+    selection.option?.side !== 'BUY' ||
+
+    selection.source !== 'UPSTOX' ||
+
+    !v17IsFreshOptionTimestamp(
+
+      selection.option.timestamp
+
+    )
+
+  ) {
+
+    return v17RiskWait(
+
+      'VALID_FRESH_LONG_OPTION_REQUIRED'
+
+    );
+
+  }
+
+  const lots = safeNumber(input.lots);
+
+  const lotSize = selection.option.lotSize;
+
+  const entry = selection.levels?.entry;
+
+  if (
+
+    !Number.isInteger(lots) ||
+
+    lots <= 0 ||
+
+    !Number.isInteger(lotSize) ||
+
+    lotSize <= 0 ||
+
+    !Number.isFinite(entry) ||
+
+    entry <= 0
+
+  ) {
+
+    return v17RiskWait(
+
+      'INVALID_LONG_OPTION_QUANTITY'
+
+    );
+
+  }
+
+  const costs = v17ValidateTradeCosts(input);
+
+  if (!costs.valid) return costs;
+
+  const quantity = lots * lotSize;
+
+  const premiumRisk = entry * quantity;
+
+  const maximumLoss =
+
+    premiumRisk + costs.totalCosts;
+
+  return {
+
+    valid: true,
+
+    source: 'UPSTOX',
+
+    riskType: 'LONG_OPTION_FULL_PREMIUM',
+
+    instrumentKey: selection.option.instrumentKey,
+
+    expiry: selection.option.expiry,
+
+    quantity,
+
+    lots,
+
+    premiumRisk,
+
+    plannedStopRisk:
+
+      selection.levels.riskPerLot * lots,
+
+    maximumLoss: v17RiskMoney(maximumLoss),
+
+    riskPerLot:
+
+      v17RiskMoney(maximumLoss / lots),
+
+    maximumProfit: null,
+
+    target1Reward:
+
+      v17RiskMoney(
+
+        selection.levels.reward1PerLot *
+
+        lots - costs.totalCosts
+
+      ),
+
+    target2Reward:
+
+      v17RiskMoney(
+
+        selection.levels.reward2PerLot *
+
+        lots - costs.totalCosts
+
+      ),
+
+    charges: costs.charges,
+
+    slippage: costs.slippage,
+
+    riskWithinLimit:
+
+      maximumLoss <= V17_RISK_CONFIG.MAX_TRADE_RISK,
+
+    tradeEntryAllowed: false
+
+  };
+
+}
+
+console.log('[NET CREDIT CALCULATION READY]');
+
+console.log('[MAXIMUM SPREAD LOSS READY]');
+
+console.log('[MAXIMUM SPREAD PROFIT READY]');
+
+console.log('[FULL PREMIUM RISK VALIDATION READY]');
+
+console.log('[CHARGES SLIPPAGE CALCULATION READY]');
+
+// ==========================================
+// END OF PART 10A-3
+// ==========================================
+  
+// ==========================================
+// PART 10B-1 - DAILY RISK LEDGER
+// ==========================================
+
+function v17InitializeDailyRiskLedger(input) {
+
+  if (
+
+    V17_RISK_ENGINE.initialized &&
+
+    V17_RISK_ENGINE.date === istDate()
+
+  ) {
+
+    return v17RiskWait(
+
+      'DAILY_LEDGER_ALREADY_INITIALIZED'
+
+    );
+
+  }
+
+  if (
+
+    V17_RISK_ENGINE.manualTrades.size > 0 ||
+
+    V17_RISK_ENGINE.reservations.size > 0
+
+  ) {
+
+    return v17LockCapital(
+
+      'EXISTING_POSITION_RECONCILIATION_REQUIRED'
+
+    );
+
+  }
+
+  const realized = safeNumber(
+
+    input?.realizedPnL
+
+  );
+
+  const unrealized = safeNumber(
+
+    input?.unrealizedPnL
+
+  );
+
+  const funds = safeNumber(
+
+    input?.availableFunds
+
+  );
+
+  if (
+
+    input?.date !== istDate() ||
+
+    input?.positionsReconciled !== true ||
+
+    input?.noOpenPositions !== true ||
+
+    realized === null ||
+
+    unrealized !== 0 ||
+
+    funds === null ||
+
+    funds < 0
+
+  ) {
+
+    return v17LockCapital(
+
+      'MANUAL_ACCOUNT_RECONCILIATION_REQUIRED'
+
+    );
+
+  }
+
+  V17_RISK_ENGINE.date = istDate();
+
+  V17_RISK_ENGINE.initialized = true;
+
+  V17_RISK_ENGINE.reconciled = true;
+
+  V17_RISK_ENGINE.realizedPnL = realized;
+
+  V17_RISK_ENGINE.unrealizedPnL = unrealized;
+
+  V17_RISK_ENGINE.availableFunds = funds;
+
+  V17_RISK_ENGINE.pnlUpdatedAt = Date.now();
+
+  V17_RISK_ENGINE.capitalLocked = false;
+
+  V17_RISK_ENGINE.lockReason = null;
+
+  v17EvaluateCapitalProtection();
+
+  return getV17RiskStatus();
+
+}
+
+// ==========================================
+// RESERVED AND ACTIVE TRADE RISK
+// ==========================================
+
+function v17GetReservedRisk() {
+
+  let total = 0;
+
+  for (const reservation of
+
+    V17_RISK_ENGINE.reservations.values()
+
+  ) {
+
+    total += reservation.maximumLoss;
+
+  }
+
+  return total;
+
+}
+
+function v17GetActiveTradeRisk() {
+
+  let total = 0;
+
+  for (const trade of
+
+    V17_RISK_ENGINE.manualTrades.values()
+
+  ) {
+
+    total += trade.maximumLoss;
+
+  }
+
+  return total;
+
+}
+
+// ==========================================
+// DAILY CAPITAL PROTECTION
+// ==========================================
+
+function v17EvaluateCapitalProtection() {
+
+  const engine = V17_RISK_ENGINE;
+
+  if (
+
+    !engine.initialized ||
+
+    !engine.reconciled ||
+
+    engine.date !== istDate()
+
+  ) {
+
+    return v17LockCapital(
+
+      'DAILY_LEDGER_NOT_RECONCILED'
+
+    );
+
+  }
+
+  if (
+
+    !Number.isFinite(engine.realizedPnL) ||
+
+    !Number.isFinite(engine.unrealizedPnL)
+
+  ) {
+
+    return v17LockCapital(
+
+      'ACTUAL_PNL_UNAVAILABLE'
+
+    );
+
+  }
+
+  const dailyLoss =
+
+    Math.max(0, -engine.realizedPnL) +
+
+    Math.max(0, -engine.unrealizedPnL);
+
+  const reservedRisk = v17GetReservedRisk();
+
+  const activeRisk = v17GetActiveTradeRisk();
+
+  const totalExposure =
+
+    dailyLoss + reservedRisk + activeRisk;
+
+  const remainingRisk = Math.max(
+
+    0,
+
+    V17_RISK_CONFIG.MAX_DAILY_LOSS -
+
+      totalExposure
+
+  );
+
+  state.dailyPnL.date = engine.date;
+
+  state.dailyPnL.realized = engine.realizedPnL;
+
+  state.dailyPnL.unrealized = engine.unrealizedPnL;
+
+  state.dailyPnL.total =
+
+    engine.realizedPnL + engine.unrealizedPnL;
+
+  state.dailyPnL.lossLimitReached =
+
+    dailyLoss >= V17_RISK_CONFIG.MAX_DAILY_LOSS;
+
+  if (state.dailyPnL.lossLimitReached) {
+
+    return v17LockCapital(
+
+      'DAILY_MAXIMUM_LOSS_REACHED'
+
+    );
+
+  }
+
+  if (
+
+    totalExposure >
+
+      V17_RISK_CONFIG.MAX_DAILY_LOSS
+
+  ) {
+
+    return v17LockCapital(
+
+      'TOTAL_RISK_BUDGET_EXCEEDED'
+
+    );
+
+  }
+
+  return {
+
+    valid: true,
+
+    capitalLocked: engine.capitalLocked,
+
+    dailyLoss,
+
+    reservedRisk,
+
+    activeRisk,
+
+    totalExposure,
+
+    remainingRisk
+
+  };
+
+}
+
+// ==========================================
+// ACTUAL MANUAL PNL UPDATE
+// ==========================================
+
+function v17UpdateActualDailyPnL(input) {
+
+  if (
+
+    !V17_RISK_ENGINE.initialized ||
+
+    V17_RISK_ENGINE.date !== istDate() ||
+
+    input?.reconciled !== true
+
+  ) {
+
+    return v17LockCapital(
+
+      'PNL_RECONCILIATION_REQUIRED'
+
+    );
+
+  }
+
+  const realized = safeNumber(
+
+    input.realizedPnL
+
+  );
+
+  const unrealized = safeNumber(
+
+    input.unrealizedPnL
+
+  );
+
+  if (realized === null || unrealized === null) {
+
+    return v17LockCapital(
+
+      'INVALID_ACTUAL_PNL'
+
+    );
+
+  }
+
+  V17_RISK_ENGINE.realizedPnL = realized;
+
+  V17_RISK_ENGINE.unrealizedPnL = unrealized;
+
+  V17_RISK_ENGINE.pnlUpdatedAt = Date.now();
+
+  return v17EvaluateCapitalProtection();
+
+}
+
+console.log('[DAILY RISK LEDGER LOADED]');
+
+console.log('[ACTIVE TRADE RISK RESERVATION READY]');
+
+console.log('[DAILY LOSS LOCK READY]');
+
+// ==========================================
+// END OF PART 10B-1
+// ==========================================
+  
+// ==========================================
+// PART 10B-2 - MANUAL ENTRY VALIDATION
+// ==========================================
+
+async function v17PrepareManualEntry(
+
+  selection,
+
+  input
+
+) {
+
+  V17_RISK_ENGINE.stats.riskChecks++;
+
+  const reject = (reason, extra = {}) => {
+
+    V17_RISK_ENGINE.stats.rejected++;
+
+    return v17RiskWait(reason, extra);
+
+  };
+
+  if (
+
+    !selection?.valid ||
+
+    selection.optionSelected !== true ||
+
+    selection.source !== 'UPSTOX' ||
+
+    !['BUY', 'SELL'].includes(
+
+      selection.option?.side
+
+    )
+
+  ) {
+
+    return reject('INVALID_OPTION_SELECTION');
+
+  }
+
+  if (
+
+    !validateMasterGeneration(
+
+      selection.generation
+
+    ) ||
+
+    selection.candleTime !==
+
+      expectedCompletedCandle()
+
+  ) {
+
+    return reject('OPTION_SELECTION_EXPIRED');
+
+  }
+
+  if (
+
+    state.shuttingDown ||
+
+    !v17OptionMarketWindow()
+
+  ) {
+
+    return reject('MARKET_WINDOW_CLOSED');
+
+  }
+
+  if (
+
+    await getMorningSessionStatus() !== 'OPEN'
+
+  ) {
+
+    return reject('EXCHANGE_SESSION_UNVERIFIED');
+
+  }
+
+  if (
+
+    !isValidExpiry(selection.option.expiry) ||
+
+    (
+
+      V17_RISK_CONFIG.EXPIRY_DAY_ENTRY_BLOCK &&
+
+      selection.option.expiry === istDate()
+
+    )
+
+  ) {
+
+    return reject('EXPIRY_DAY_ENTRY_BLOCKED');
+
+  }
+
+  if (
+
+    input?.manualMarginChecked !== true ||
+
+    input?.manualFundsChecked !== true
+
+  ) {
+
+    return reject(
+
+      'MANUAL_MARGIN_AND_FUNDS_CHECK_REQUIRED'
+
+    );
+
+  }
+
+  if (
+
+    CONFIG.SHADOW_MODE ||
+
+    !CONFIG.LIVE_ENTRY_ENABLED ||
+
+    !V17_SCORE_ENGINE.validation.backtestPassed ||
+
+    !V17_SCORE_ENGINE.validation.liveDataVerified ||
+
+    !V17_SCORE_ENGINE.validation.liveApproved ||
+
+    V17_SCORE_ENGINE.validation.shadowMode
+
+  ) {
+
+    return reject('LIVE_ENTRY_NOT_APPROVED');
+
+  }
+
+  if (
+
+    !selection.option.greekTimestampVerified
+
+  ) {
+
+    return reject('LIVE_GREEKS_NOT_VERIFIED');
+
+  }
+
+  const ledger = v17EvaluateCapitalProtection();
+
+  if (
+
+    !ledger.valid ||
+
+    V17_RISK_ENGINE.capitalLocked
+
+  ) {
+
+    return reject('CAPITAL_PROTECTION_LOCKED');
+
+  }
+
+  let risk;
+
+  let hedge = null;
+
+  if (selection.option.side === 'SELL') {
+
+    hedge = await v17ValidateManualHedge(
+
+      selection,
+
+      input
+
+    );
+
+    if (!hedge.valid) {
+
+      return reject(
+
+        'NAKED_SELL_BLOCKED',
+
+        { hedgeReason: hedge.reason }
+
+      );
+
+    }
+
+    risk = v17CalculateManualSpreadRisk(
+
+      hedge,
+
+      input
+
+    );
+
+  } else {
+
+    risk = v17CalculateLongOptionRisk(
+
+      selection,
+
+      input
+
+    );
+
+  }
+
+  if (!risk.valid) return risk;
+
+  // Recheck after asynchronous quote requests.
+
+  if (
+
+    state.shuttingDown ||
+
+    !v17OptionMarketWindow() ||
+
+    !validateMasterGeneration(
+
+      selection.generation
+
+    ) ||
+
+    selection.candleTime !==
+
+      expectedCompletedCandle()
+
+  ) {
+
+    return reject('ENTRY_EXPIRED_DURING_CHECK');
+
+  }
+
+  const currentLedger =
+
+    v17EvaluateCapitalProtection();
+
+  if (
+
+    !currentLedger.valid ||
+
+    V17_RISK_ENGINE.capitalLocked
+
+  ) {
+
+    return reject('CAPITAL_PROTECTION_LOCKED');
+
+  }
+
+  const pnlAge =
+
+    Date.now() - V17_RISK_ENGINE.pnlUpdatedAt;
+
+  if (
+
+    !Number.isFinite(pnlAge) ||
+
+    pnlAge < 0 ||
+
+    pnlAge > CONFIG.QUOTE_MAX_AGE_MS
+
+  ) {
+
+    return reject('DAILY_PNL_STALE');
+
+  }
+
+  if (
+
+    risk.maximumLoss >
+
+      V17_RISK_CONFIG.MAX_TRADE_RISK
+
+  ) {
+
+    return reject(
+
+      'MAXIMUM_TRADE_RISK_EXCEEDED',
+
+      { risk }
+
+    );
+
+  }
+
+  if (
+
+    risk.maximumLoss >
+
+      currentLedger.remainingRisk ||
+
+    risk.maximumLoss +
+
+      currentLedger.activeRisk +
+
+      currentLedger.reservedRisk >
+
+        V17_RISK_CONFIG.MAX_ACTIVE_RISK
+
+  ) {
+
+    return reject(
+
+      'DAILY_RISK_BUDGET_INSUFFICIENT',
+
+      { risk }
+
+    );
+
+  }
+
+  const requiredFunds = safeNumber(
+
+    input.manualRequiredFunds
+
+  );
+
+  if (
+
+    requiredFunds === null ||
+
+    requiredFunds <= 0 ||
+
+    requiredFunds >
+
+      V17_RISK_ENGINE.availableFunds ||
+
+    requiredFunds >
+
+      V17_RISK_CONFIG.CAPITAL ||
+
+    (
+
+      selection.option.side === 'BUY' &&
+
+      requiredFunds < risk.maximumLoss
+
+    )
+
+  ) {
+
+    return reject('MANUAL_FUNDS_CHECK_FAILED');
+
+  }
+
+  let reservedFunds = 0;
+
+  for (const r of
+
+    V17_RISK_ENGINE.reservations.values()
+
+  ) {
+
+    reservedFunds += r.requiredFunds;
+
+  }
+
+  if (
+
+    reservedFunds + requiredFunds >
+
+      V17_RISK_ENGINE.availableFunds
+
+  ) {
+
+    return reject('AVAILABLE_FUNDS_RESERVED');
+
+  }
+
+  const optionKey = selection.option.instrumentKey;
+
+  const hedgeKey = hedge?.hedgeKey || null;
+
+  const fillReference =
+
+    hedge?.hedgeFillReference || null;
+
+  const used = [
+
+    ...V17_RISK_ENGINE.reservations.values(),
+
+    ...V17_RISK_ENGINE.manualTrades.values()
+
+  ].some(item =>
+
+    item.optionKey === optionKey ||
+
+    (
+
+      hedgeKey &&
+
+      (
+
+        item.hedgeKey === hedgeKey ||
+
+        item.optionKey === hedgeKey ||
+
+        item.hedgeFillReference === fillReference
+
+      )
+
+    ) ||
+
+    item.hedgeKey === optionKey
+
+  );
+
+  if (used) {
+
+    return reject(
+
+      'DUPLICATE_TRADE_OR_HEDGE_ALLOCATION'
+
+    );
+
+  }
+
+  const id = crypto.randomUUID();
+
+  const reservation = {
+
+    id,
+
+    symbol: selection.symbol,
+
+    optionKey,
+
+    hedgeKey,
+
+    hedgeFillReference: fillReference,
+
+    side: selection.option.side,
+
+    expiry: selection.option.expiry,
+
+    quantity: risk.quantity,
+
+    lots: risk.lots,
+
+    maximumLoss: risk.maximumLoss,
+
+    requiredFunds,
+
+    risk,
+
+    hedge,
+
+    createdAt: Date.now(),
+
+    expiresAt: Date.now() + 10000,
+
+    status: 'RESERVED',
+
+    source: 'UPSTOX'
+
+  };
+
+  V17_RISK_ENGINE.reservations.set(
+
+    id,
+
+    reservation
+
+  );
+
+  V17_RISK_ENGINE.stats.approved++;
+
+  return {
+
+    valid: true,
+
+    reservationId: id,
+
+    riskApproved: true,
+
+    risk,
+
+    hedge,
+
+    expiresAt: reservation.expiresAt,
+
+    signal: 'WAIT',
+
+    entryStatus: 'RISK_RESERVED',
+
+    tradeEntryAllowed: false,
+
+    reason: 'FINAL_EXECUTION_INTEGRATION_PENDING',
+
+    autoOrder: false,
+
+    manualTradeOnly: true
+
+  };
+
+}
+
+// ==========================================
+// RESERVATION EXPIRY PROTECTION
+// ==========================================
+
+function v17CheckExpiredReservations() {
+
+  for (const item of
+
+    V17_RISK_ENGINE.reservations.values()
+
+  ) {
+
+    if (
+
+      item.status === 'RESERVED' &&
+
+      Date.now() > item.expiresAt
+
+    ) {
+
+      item.status = 'RECONCILIATION_REQUIRED';
+
+      // Do not silently release risk.
+      // A manual fill may have occurred.
+
+      v17LockCapital(
+
+        'EXPIRED_RESERVATION_RECONCILE'
+
+      );
+
+    }
+
+  }
+
+}
+
+console.log('[MANUAL ENTRY RISK VALIDATION READY]');
+
+console.log('[NAKED SELL BLOCK READY]');
+
+console.log('[EXPIRY DAY ENTRY BLOCK READY]');
+
+console.log('[DUPLICATE HEDGE ALLOCATION BLOCK READY]');
+
+console.log('[RISK RESERVATION READY]');
+
+// ==========================================
+// END OF PART 10B-2
+// ==========================================
+    
+// ==========================================
+// PART 10B-3 - MANUAL FILL AND EXIT ENGINE
+// ==========================================
+
+function v17RegisterActualManualFill(input) {
+
+  const reservation =
+
+    V17_RISK_ENGINE.reservations.get(
+
+      input?.reservationId
+
+    );
+
+  const fillReference =
+
+    String(input?.fillReference || '').trim();
+
+  if (
+
+    !reservation ||
+
+    !fillReference ||
+
+    input?.actualFillConfirmed !== true ||
+
+    input.instrumentKey !== reservation.optionKey ||
+
+    input.side !== reservation.side
+
+  ) {
+
+    return v17LockCapital(
+
+      'UNRECONCILED_MANUAL_FILL'
+
+    );
+
+  }
+
+  if (
+
+    V17_RISK_ENGINE.processedEvents.has(
+
+      fillReference
+
+    )
+
+  ) {
+
+    return v17RiskWait('DUPLICATE_FILL_EVENT');
+
+  }
+
+  const fillPrice = safeNumber(input.fillPrice);
+
+  const quantity = safeNumber(input.quantity);
+
+  if (
+
+    fillPrice === null ||
+
+    fillPrice <= 0 ||
+
+    quantity !== reservation.quantity
+
+  ) {
+
+    return v17LockCapital(
+
+      'PARTIAL_OR_INVALID_FILL_RECONCILE'
+
+    );
+
+  }
+
+  let maximumLoss;
+
+  if (reservation.side === 'SELL') {
+
+    if (!reservation.hedge?.hedgeBuyConfirmed) {
+
+      return v17LockCapital(
+
+        'NAKED_SHORT_POSITION_RECONCILE'
+
+      );
+
+    }
+
+    const actualCredit =
+
+      fillPrice -
+
+      reservation.hedge.hedgeFillPremium;
+
+    maximumLoss = Math.max(
+
+      0,
+
+      (
+
+        reservation.risk.strikeWidth -
+
+        actualCredit
+
+      ) * quantity
+
+    ) +
+
+      reservation.risk.charges +
+
+      reservation.risk.slippage;
+
+  } else {
+
+    maximumLoss =
+
+      fillPrice * quantity +
+
+      reservation.risk.charges +
+
+      reservation.risk.slippage;
+
+  }
+
+  const trade = {
+
+    ...reservation,
+
+    tradeId: reservation.id,
+
+    fillReference,
+
+    actualEntryPrice: fillPrice,
+
+    actualQuantity: quantity,
+
+    maximumLoss: v17RiskMoney(maximumLoss),
+
+    shortClosedQuantity: 0,
+
+    hedgeClosedQuantity: 0,
+
+    shortExitValue: 0,
+
+    hedgeExitValue: 0,
+
+    status: 'ACTIVE',
+
+    openedAt: Date.now(),
+
+    executionVerification: 'USER_ATTESTED',
+
+    autoOrder: false
+
+  };
+
+  // Record actual exposure even when
+  // the manual fill violates a risk limit.
+
+  V17_RISK_ENGINE.manualTrades.set(
+
+    trade.tradeId,
+
+    trade
+
+  );
+
+  V17_RISK_ENGINE.reservations.delete(
+
+    reservation.id
+
+  );
+
+  V17_RISK_ENGINE.processedEvents.add(
+
+    fillReference
+
+  );
+
+  if (
+
+    Date.now() > reservation.expiresAt ||
+
+    maximumLoss > V17_RISK_CONFIG.MAX_TRADE_RISK
+
+  ) {
+
+    v17LockCapital(
+
+      'ACTUAL_FILL_RISK_OR_EXPIRY_VIOLATION'
+
+    );
+
+  }
+
+  v17EvaluateCapitalProtection();
+
+  return {
+
+    valid: true,
+
+    tradeRecorded: true,
+
+    trade,
+
+    capitalLocked: V17_RISK_ENGINE.capitalLocked
+
+  };
+
+}
+
+// ==========================================
+// MANUAL EXIT SEQUENCE VALIDATION
+// ==========================================
+
+function v17ValidateManualExit(
+
+  tradeId,
+
+  leg
+
+) {
+
+  const trade =
+
+    V17_RISK_ENGINE.manualTrades.get(tradeId);
+
+  if (!trade) {
+
+    return v17RiskWait('TRADE_NOT_FOUND');
+
+  }
+
+  if (
+
+    trade.side === 'SELL' &&
+
+    leg === 'HEDGE' &&
+
+    trade.shortClosedQuantity <
+
+      trade.actualQuantity
+
+  ) {
+
+    return v17RiskWait(
+
+      'CLOSE_SHORT_OPTION_FIRST'
+
+    );
+
+  }
+
+  if (
+
+    leg !== 'PRIMARY' &&
+
+    leg !== 'HEDGE'
+
+  ) {
+
+    return v17RiskWait('INVALID_EXIT_LEG');
+
+  }
+
+  if (leg === 'HEDGE' && !trade.hedgeKey) {
+
+    return v17RiskWait('NO_HEDGE_POSITION');
+
+  }
+
+  return {
+
+    valid: true,
+
+    tradeId,
+
+    leg,
+
+    manualExitSequencePassed: true,
+
+    autoOrder: false
+
+  };
+
+}
+
+// ==========================================
+// RECORD ACTUAL MANUAL EXIT FILL
+// ==========================================
+
+function v17RecordManualExitFill(input) {
+
+  const trade =
+
+    V17_RISK_ENGINE.manualTrades.get(
+
+      input?.tradeId
+
+    );
+
+  const reference =
+
+    String(input?.fillReference || '').trim();
+
+  const price = safeNumber(input?.fillPrice);
+
+  const quantity = safeNumber(input?.quantity);
+
+  if (
+
+    !trade ||
+
+    !reference ||
+
+    input.actualFillConfirmed !== true ||
+
+    price === null ||
+
+    price <= 0 ||
+
+    !Number.isInteger(quantity) ||
+
+    quantity <= 0
+
+  ) {
+
+    return v17LockCapital(
+
+      'EXIT_FILL_RECONCILIATION_REQUIRED'
+
+    );
+
+  }
+
+  if (
+
+    V17_RISK_ENGINE.processedEvents.has(reference)
+
+  ) {
+
+    return v17RiskWait('DUPLICATE_EXIT_FILL');
+
+  }
+
+  const hedgeExit = input.leg === 'HEDGE';
+
+  const expectedKey = hedgeExit
+
+    ? trade.hedgeKey
+
+    : trade.optionKey;
+
+  const expectedSide = hedgeExit
+
+    ? 'SELL'
+
+    : trade.side === 'SELL'
+
+      ? 'BUY'
+
+      : 'SELL';
+
+  if (
+
+    !['PRIMARY', 'HEDGE'].includes(input.leg) ||
+
+    !expectedKey ||
+
+    input.instrumentKey !== expectedKey ||
+
+    input.side !== expectedSide
+
+  ) {
+
+    return v17LockCapital('EXIT_CONTRACT_MISMATCH');
+
+  }
+
+  const field = hedgeExit
+
+    ? 'hedgeClosedQuantity'
+
+    : 'shortClosedQuantity';
+
+  const valueField = hedgeExit
+
+    ? 'hedgeExitValue'
+
+    : 'shortExitValue';
+
+  if (
+
+    trade[field] + quantity >
+
+      trade.actualQuantity
+
+  ) {
+
+    return v17LockCapital(
+
+      'EXIT_QUANTITY_MISMATCH'
+
+    );
+
+  }
+
+  const sequence = v17ValidateManualExit(
+
+    trade.tradeId,
+
+    input.leg
+
+  );
+
+  // Actual fills must be recorded even if
+  // the user executed them out of sequence.
+
+  trade[field] += quantity;
+
+  trade[valueField] += price * quantity;
+
+  V17_RISK_ENGINE.processedEvents.add(reference);
+
+  if (!sequence.valid) {
+
+    trade.status = 'EXPOSURE_RECONCILIATION';
+
+    v17LockCapital('HEDGE_EXIT_SEQUENCE_VIOLATION');
+
+  }
+
+  const primaryClosed =
+
+    trade.shortClosedQuantity ===
+
+      trade.actualQuantity;
+
+  const hedgeClosed =
+
+    !trade.hedgeKey ||
+
+    trade.hedgeClosedQuantity ===
+
+      trade.actualQuantity;
+
+  if (primaryClosed && hedgeClosed) {
+
+    trade.status = 'CLOSED_PENDING_RECONCILIATION';
+
+    trade.closedAt = Date.now();
+
+    // Keep risk reserved until actual
+    // net P&L and charges are reconciled.
+
+    V17_RISK_ENGINE.reconciled = false;
+
+    v17LockCapital('CLOSED_TRADE_PNL_RECONCILE');
+
+  }
+
+  return {
+
+    valid: true,
+
+    tradeId: trade.tradeId,
+
+    status: trade.status,
+
+    primaryClosed,
+
+    hedgeClosed,
+
+    capitalLocked: V17_RISK_ENGINE.capitalLocked,
+
+    autoOrder: false
+
+  };
+
+}
+
+console.log('[ACTUAL MANUAL FILL RECORDING READY]');
+
+console.log('[SHORT OPTION EXIT FIRST READY]');
+
+console.log('[PARTIAL EXIT TRACKING READY]');
+
+console.log('[DUPLICATE EXIT PROTECTION READY]');
+
+// ==========================================
+// END OF PART 10B-3
+// ==========================================
+
+// ==========================================
+// PART 10B-4 - RISK DASHBOARD STATUS
+// ==========================================
+
+function getV17RiskStatus() {
+
+  v17CheckExpiredReservations();
+
+  const engine = V17_RISK_ENGINE;
+
+  const reservedRisk = v17GetReservedRisk();
+
+  const activeRisk = v17GetActiveTradeRisk();
+
+  const dailyLoss =
+
+    Number.isFinite(engine.realizedPnL) &&
+
+    Number.isFinite(engine.unrealizedPnL)
+
+      ? Math.max(0, -engine.realizedPnL) +
+
+        Math.max(0, -engine.unrealizedPnL)
+
+      : null;
+
+  return {
+
+    version: CONFIG.VERSION,
+
+    capital: V17_RISK_CONFIG.CAPITAL,
+
+    maximumTradeRisk:
+
+      V17_RISK_CONFIG.MAX_TRADE_RISK,
+
+    maximumDailyLoss:
+
+      V17_RISK_CONFIG.MAX_DAILY_LOSS,
+
+    date: engine.date,
+
+    initialized: engine.initialized,
+
+    reconciled: engine.reconciled,
+
+    realizedPnL: engine.realizedPnL,
+
+    unrealizedPnL: engine.unrealizedPnL,
+
+    pnlUpdatedAt: engine.pnlUpdatedAt,
+
+    availableFunds: engine.availableFunds,
+
+    dailyLoss,
+
+    reservedRisk,
+
+    activeRisk,
+
+    remainingDailyRisk:
+
+      dailyLoss === null
+
+        ? null
+
+        : Math.max(
+
+            0,
+
+            V17_RISK_CONFIG.MAX_DAILY_LOSS -
+
+              dailyLoss -
+
+              reservedRisk -
+
+              activeRisk
+
+          ),
+
+    capitalLocked: engine.capitalLocked,
+
+    lockReason: engine.lockReason,
+
+    activeTrades: [
+
+      ...engine.manualTrades.values()
+
+    ],
+
+    reservations: [
+
+      ...engine.reservations.values()
+
+    ],
+
+    stats: { ...engine.stats },
+
+    nakedSellBlocked: true,
+
+    expiryDayEntryBlocked: true,
+
+    manualHedgeOnly: true,
+
+    hedgeBuyFirst: true,
+
+    shortExitFirst: true,
+
+    autoHedgeSelection: false,
+
+    autoMarginVerification: false,
+
+    autoOrder: false,
+
+    manualTradeOnly: true,
+
+    liveEntryEnabled: false,
+
+    updatedAt: Date.now()
+
+  };
+
+}
+
+// ==========================================
+// PART 10 FINAL CONFIGURATION LOGS
+// ==========================================
+
+console.log('================================');
+
+console.log('[V17 MANUAL RISK ENGINE LOADED]');
+
+console.log('[CAPITAL 120000]');
+
+console.log('[PER TRADE MAXIMUM RISK 1200]');
+
+console.log('[DAILY MAXIMUM LOSS 2400]');
+
+console.log('[MANUAL HEDGE VALIDATION READY]');
+
+console.log('[NET CREDIT CALCULATION READY]');
+
+console.log('[MAXIMUM SPREAD LOSS READY]');
+
+console.log('[MAXIMUM SPREAD PROFIT READY]');
+
+console.log('[CHARGES SLIPPAGE REQUIRED]');
+
+console.log('[ACTIVE RISK RESERVATION READY]');
+
+console.log('[DAILY RISK LEDGER READY]');
+
+console.log('[CAPITAL PROTECTION LOCK ENABLED]');
+
+console.log('[EXPIRY DAY ENTRY BLOCK ENABLED]');
+
+console.log('[HEDGE BUY FIRST REQUIRED]');
+
+console.log('[SHORT OPTION EXIT FIRST REQUIRED]');
+
+console.log('[NAKED SELL BLOCK ENABLED]');
+
+console.log('[AUTO HEDGE SELECTION DISABLED]');
+
+console.log('[AUTO MARGIN VERIFICATION DISABLED]');
+
+console.log('[AUTO ORDER DISABLED]');
+
+console.log('[LIVE UPSTOX MARKET DATA ONLY]');
+
+console.log('[MANUAL TRADE ONLY]');
+
+console.log('[PERSISTENT LEDGER INTEGRATION PENDING]');
+
+console.log('[LIVE ENTRY DISABLED]');
+
+console.log('================================');
+
+// ==========================================
+// END OF PART 10B-4
+// ==========================================
+    
