@@ -33018,3 +33018,3006 @@ console.log('================================');
 // END OF PART 12B-6
 // ==========================================
               
+
+// ==========================================
+// SMART TRADE INDIA V17 PRO
+// PART 13A-1 - PERSISTENT STORAGE
+// ==========================================
+
+const V17_HISTORY_CONFIG = Object.freeze({
+
+  DATA_DIR: process.env.V17_DATA_DIR ||
+
+    path.join(__dirname, 'v17-data'),
+
+  MAX_FILE_BYTES: 8 * 1024 * 1024,
+
+  MAX_CLOSED_TRADES: 2000,
+
+  MAX_SHADOW_RECORDS: 1000,
+
+  MAX_BACKTEST_RECORDS: 1000,
+
+  MAX_AUDIT_RECORDS: 2000,
+
+  MAX_ACTIVE_TRADES: 100,
+
+  CAPITAL: 120000,
+
+  MAX_TRADE_RISK: 1200,
+
+  MAX_DAILY_LOSS: 2400,
+
+  PERFORMANCE_WINDOWS: [5, 10, 15, 30, 60],
+
+  RAM_TARGET_MB: 250,
+
+  RAM_WARNING_MB: 300,
+
+  MIN_BACKTEST_TRADES: 100,
+
+  MIN_SHADOW_TRADES: 30,
+
+  MIN_PROFIT_FACTOR: 1.30,
+
+  MAX_DRAWDOWN_PERCENT: 5,
+
+  AUTO_ORDER: false,
+
+  MANUAL_TRADE_ONLY: true
+
+});
+
+const V17_HISTORY_ENGINE = {
+
+  ready: false,
+
+  durableStorageVerified: false,
+
+  recoveryRequired: true,
+
+  reconciliationRequired: true,
+
+  storageError: null,
+
+  lastSavedAt: null,
+
+  revision: 0,
+
+  writing: false,
+
+  adapters: null,
+
+  data: {
+
+    activeTrades: [],
+
+    closedTrades: [],
+
+    reservations: [],
+
+    orphanHedges: [],
+
+    shadowRecords: [],
+
+    backtestReports: [],
+
+    auditRecords: [],
+
+    riskLedger: null,
+
+    capitalLocked: true,
+
+    liveApproval: null
+
+  }
+
+};
+
+function v17HistoryFile() {
+
+  return path.join(
+
+    V17_HISTORY_CONFIG.DATA_DIR,
+
+    'history-v17.json'
+
+  );
+
+}
+
+function v17HistoryChecksum(value) {
+
+  return crypto
+
+    .createHash('sha256')
+
+    .update(JSON.stringify(value))
+
+    .digest('hex');
+
+}
+
+function v17HistoryLock(reason) {
+
+  const engine = V17_HISTORY_ENGINE;
+
+  engine.data.capitalLocked = true;
+
+  engine.data.liveApproval = null;
+
+  state.validation.liveApproved = false;
+
+  if (typeof v17LockCapital === 'function') {
+
+    v17LockCapital(reason);
+
+  }
+
+  console.warn('[V17 HISTORY LOCK]', reason);
+
+}
+
+// ==========================================
+// ATOMIC STORAGE WRITE
+// ==========================================
+
+function v17WriteHistorySnapshot() {
+
+  const engine = V17_HISTORY_ENGINE;
+
+  if (!engine.ready || engine.writing) {
+
+    return false;
+
+  }
+
+  engine.writing = true;
+
+  const file = v17HistoryFile();
+
+  const temp = file + '.' +
+
+    crypto.randomUUID() + '.tmp';
+
+  let fd = null;
+
+  try {
+
+    const payload = {
+
+      schemaVersion: 1,
+
+      revision: engine.revision + 1,
+
+      savedAt: Date.now(),
+
+      data: engine.data
+
+    };
+
+    const content = JSON.stringify({
+
+      payload,
+
+      checksum: v17HistoryChecksum(payload)
+
+    });
+
+    if (
+
+      Buffer.byteLength(content) >
+
+      V17_HISTORY_CONFIG.MAX_FILE_BYTES
+
+    ) {
+
+      throw new Error('HISTORY_FILE_LIMIT');
+
+    }
+
+    fd = fs.openSync(temp, 'wx', 0o600);
+
+    fs.writeFileSync(fd, content, 'utf8');
+
+    fs.fsyncSync(fd);
+
+    fs.closeSync(fd);
+
+    fd = null;
+
+    fs.renameSync(temp, file);
+
+    const directory = fs.openSync(
+
+      V17_HISTORY_CONFIG.DATA_DIR, 'r'
+
+    );
+
+    try {
+
+      fs.fsyncSync(directory);
+
+    } finally {
+
+      fs.closeSync(directory);
+
+    }
+
+    engine.revision = payload.revision;
+
+    engine.lastSavedAt = payload.savedAt;
+
+    engine.storageError = null;
+
+    return true;
+
+  } catch (error) {
+
+    engine.storageError = error.message;
+
+    v17HistoryLock('PERSISTENT_WRITE_FAILED');
+
+    logError('V17_HISTORY_WRITE', error);
+
+    return false;
+
+  } finally {
+
+    if (fd !== null) {
+
+      try { fs.closeSync(fd); } catch {}
+
+    }
+
+    try {
+
+      if (fs.existsSync(temp)) {
+
+        fs.unlinkSync(temp);
+
+      }
+
+    } catch {}
+
+    engine.writing = false;
+
+  }
+
+}
+
+console.log('[V17 PERSISTENT STORAGE LOADED]');
+console.log('[ATOMIC FILE WRITE READY]');
+console.log('[CHECKSUM PROTECTION READY]');
+console.log('[STORAGE FAILURE LOCK READY]');
+
+// ==========================================
+// END OF PART 13A-1
+// ==========================================
+    
+// ==========================================
+// PART 13A-2 - RESTART RECOVERY
+// ==========================================
+
+function v17ValidateHistoryData(data) {
+
+  if (!data || typeof data !== 'object') {
+
+    return false;
+
+  }
+
+  const limits = {
+
+    activeTrades: 100,
+
+    closedTrades: 2000,
+
+    reservations: 100,
+
+    orphanHedges: 100,
+
+    shadowRecords: 1000,
+
+    backtestReports: 1000,
+
+    auditRecords: 2000
+
+  };
+
+  for (const [key, limit] of
+
+    Object.entries(limits)
+
+  ) {
+
+    if (
+
+      !Array.isArray(data[key]) ||
+
+      data[key].length > limit ||
+
+      data[key].some(row =>
+
+        !row || typeof row !== 'object'
+
+      )
+
+    ) {
+
+      return false;
+
+    }
+
+  }
+
+  const tradeIds = new Set();
+
+  for (const trade of [
+
+    ...data.activeTrades,
+
+    ...data.closedTrades
+
+  ]) {
+
+    if (
+
+      typeof trade.tradeId !== 'string' ||
+
+      !trade.tradeId ||
+
+      tradeIds.has(trade.tradeId)
+
+    ) {
+
+      return false;
+
+    }
+
+    tradeIds.add(trade.tradeId);
+
+  }
+
+  return true;
+
+}
+
+function v17LoadPersistentHistory() {
+
+  const engine = V17_HISTORY_ENGINE;
+
+  engine.ready = false;
+
+  engine.recoveryRequired = true;
+
+  engine.reconciliationRequired = true;
+
+  v17HistoryLock('RESTART_RECONCILIATION_REQUIRED');
+
+  try {
+
+    fs.mkdirSync(
+
+      V17_HISTORY_CONFIG.DATA_DIR,
+
+      { recursive: true, mode: 0o700 }
+
+    );
+
+    const file = v17HistoryFile();
+
+    if (!fs.existsSync(file)) {
+
+      engine.ready = true;
+
+      engine.recoveryRequired = false;
+
+      if (!v17WriteHistorySnapshot()) {
+
+        throw new Error('INITIAL_STORAGE_FAILED');
+
+      }
+
+      return {
+
+        valid: true,
+
+        status: 'NEW_STORAGE_RECONCILIATION_REQUIRED'
+
+      };
+
+    }
+
+    const info = fs.statSync(file);
+
+    if (
+
+      !info.isFile() ||
+
+      info.size >
+
+        V17_HISTORY_CONFIG.MAX_FILE_BYTES
+
+    ) {
+
+      throw new Error('INVALID_HISTORY_FILE');
+
+    }
+
+    const raw = JSON.parse(
+
+      fs.readFileSync(file, 'utf8')
+
+    );
+
+    if (
+
+      !raw.payload ||
+
+      raw.payload.schemaVersion !== 1 ||
+
+      !Number.isSafeInteger(raw.payload.revision) ||
+
+      raw.checksum !==
+
+        v17HistoryChecksum(raw.payload) ||
+
+      !v17ValidateHistoryData(raw.payload.data)
+
+    ) {
+
+      throw new Error('HISTORY_CHECKSUM_OR_SCHEMA_FAILED');
+
+    }
+
+    engine.data = raw.payload.data;
+
+    engine.revision = raw.payload.revision;
+
+    engine.lastSavedAt = raw.payload.savedAt;
+
+    engine.ready = true;
+
+    engine.recoveryRequired = false;
+
+    // Never restore old live-entry approval.
+
+    engine.data.liveApproval = null;
+
+    engine.data.capitalLocked = true;
+
+    engine.reconciliationRequired = true;
+
+    console.log(
+
+      '[V17 HISTORY RECOVERED]',
+
+      engine.data.activeTrades.length,
+
+      'ACTIVE TRADES'
+
+    );
+
+    return {
+
+      valid: true,
+
+      activeTrades: engine.data.activeTrades.length,
+
+      closedTrades: engine.data.closedTrades.length,
+
+      reservations: engine.data.reservations.length,
+
+      orphanHedges: engine.data.orphanHedges.length,
+
+      reconciliationRequired: true
+
+    };
+
+  } catch (error) {
+
+    engine.ready = false;
+
+    engine.storageError = error.message;
+
+    v17HistoryLock('HISTORY_RECOVERY_FAILED');
+
+    logError('V17_HISTORY_RECOVERY', error);
+
+    return {
+
+      valid: false,
+
+      reason: 'HISTORY_RECOVERY_FAILED'
+
+    };
+
+  }
+
+}
+
+console.log('[RESTART RECOVERY READY]');
+console.log('[CORRUPTED HISTORY PROTECTION READY]');
+console.log('[RESTART CAPITAL LOCK READY]');
+
+// ==========================================
+// END OF PART 13A-2
+// ==========================================
+      
+// ==========================================
+// PART 13A-3 - PERSISTENT RISK LEDGER
+// ==========================================
+
+function v17RegisterHistoryAdapters(adapters) {
+
+  const required = [
+
+    'captureRiskState',
+
+    'restoreRiskState',
+
+    'validateRiskSnapshot',
+
+    'verifyReconciliation',
+
+    'verifyDurableStorage',
+
+    'verifyLiveData',
+
+    'verifyCapitalUnlock'
+
+  ];
+
+  if (required.some(name =>
+
+    typeof adapters?.[name] !== 'function'
+
+  )) {
+
+    return {
+
+      valid: false,
+
+      reason: 'HISTORY_ADAPTERS_MISSING'
+
+    };
+
+  }
+
+  V17_HISTORY_ENGINE.adapters = adapters;
+
+  return { valid: true };
+
+}
+
+function v17AppendAuditRecord(type, details = {}) {
+
+  const records =
+
+    V17_HISTORY_ENGINE.data.auditRecords;
+
+  if (
+
+    records.length >=
+
+    V17_HISTORY_CONFIG.MAX_AUDIT_RECORDS
+
+  ) {
+
+    v17HistoryLock('AUDIT_ARCHIVE_REQUIRED');
+
+    return false;
+
+  }
+
+  records.push({
+
+    id: crypto.randomUUID(),
+
+    type,
+
+    details,
+
+    date: istDate(),
+
+    timestamp: Date.now()
+
+  });
+
+  return true;
+
+}
+
+// ==========================================
+// CAPTURE ACTUAL RISK ENGINE STATE
+// ==========================================
+
+function v17PersistRiskLedger(reason) {
+
+  const engine = V17_HISTORY_ENGINE;
+
+  if (!engine.ready || !engine.adapters) {
+
+    v17HistoryLock('RISK_PERSISTENCE_UNAVAILABLE');
+
+    return false;
+
+  }
+
+  try {
+
+    const snapshot =
+
+      engine.adapters.captureRiskState();
+
+    if (
+
+      !snapshot ||
+
+      engine.adapters.validateRiskSnapshot(
+
+        snapshot
+
+      ) !== true
+
+    ) {
+
+      throw new Error('INVALID_RISK_SNAPSHOT');
+
+    }
+
+    const next = {
+
+      ...engine.data,
+
+      activeTrades: snapshot.activeTrades,
+
+      closedTrades: snapshot.closedTrades,
+
+      reservations: snapshot.reservations,
+
+      orphanHedges: snapshot.orphanHedges,
+
+      riskLedger: snapshot.riskLedger,
+
+      capitalLocked:
+
+        snapshot.capitalLocked !== false ||
+
+        engine.data.capitalLocked
+
+    };
+
+    if (!v17ValidateHistoryData(next)) {
+
+      throw new Error('RISK_HISTORY_SCHEMA_FAILED');
+
+    }
+
+    engine.data = structuredClone(next);
+
+    if (!v17AppendAuditRecord(
+
+      'RISK_STATE_SAVED',
+
+      { reason }
+
+    )) return false;
+
+    return v17WriteHistorySnapshot();
+
+  } catch (error) {
+
+    v17HistoryLock('RISK_LEDGER_SAVE_FAILED');
+
+    logError('V17_RISK_PERSISTENCE', error);
+
+    return false;
+
+  }
+
+}
+
+// ==========================================
+// RESTORE PART 10 RISK ENGINE
+// ==========================================
+
+async function v17RestorePersistentRiskState() {
+
+  const engine = V17_HISTORY_ENGINE;
+
+  if (
+
+    !engine.ready ||
+
+    engine.recoveryRequired ||
+
+    !engine.adapters
+
+  ) {
+
+    return false;
+
+  }
+
+  try {
+
+    if (
+
+      engine.adapters.validateRiskSnapshot(
+
+        engine.data
+
+      ) !== true
+
+    ) {
+
+      throw new Error('RECOVERED_RISK_STATE_INVALID');
+
+    }
+
+    const restored =
+
+      await engine.adapters.restoreRiskState({
+
+        ...structuredClone(engine.data),
+
+        capitalLocked: true,
+
+        liveApproval: null
+
+      });
+
+    if (restored !== true) {
+
+      throw new Error('RISK_RESTORE_FAILED');
+
+    }
+
+    engine.reconciliationRequired = true;
+
+    return true;
+
+  } catch (error) {
+
+    v17HistoryLock('RISK_RESTORE_FAILED');
+
+    logError('V17_RISK_RESTORE', error);
+
+    return false;
+
+  }
+
+}
+
+console.log('[PERSISTENT RISK LEDGER READY]');
+console.log('[ACTUAL MANUAL TRADE HISTORY READY]');
+console.log('[RISK STATE RECOVERY HOOK READY]');
+
+// ==========================================
+// END OF PART 13A-3
+// ==========================================
+       
+// ==========================================
+// PART 13A-4 - RESERVATION SAFETY
+// ==========================================
+
+function v17EvaluateReservationCancellation(
+
+  reservation,
+
+  evidence
+
+) {
+
+  if (
+
+    !reservation ||
+
+    !evidence ||
+
+    evidence.reservationId !==
+
+      reservation.reservationId ||
+
+    evidence.reconciled !== true ||
+
+    evidence.pendingOrders !== 0
+
+  ) {
+
+    return {
+
+      valid: false,
+
+      releaseRisk: false,
+
+      reason: 'RECONCILIATION_REQUIRED'
+
+    };
+
+  }
+
+  const shortQuantity = safeNumber(
+
+    evidence.openShortQuantity
+
+  );
+
+  const hedgeQuantity = safeNumber(
+
+    evidence.openHedgeQuantity
+
+  );
+
+  const longQuantity = safeNumber(
+
+    evidence.openLongQuantity
+
+  );
+
+  if (
+
+    [shortQuantity, hedgeQuantity, longQuantity]
+
+      .some(value =>
+
+        !Number.isInteger(value) || value < 0
+
+      )
+
+  ) {
+
+    return {
+
+      valid: false,
+
+      releaseRisk: false,
+
+      reason: 'INVALID_POSITION_QUANTITY'
+
+    };
+
+  }
+
+  if (shortQuantity > 0 || longQuantity > 0) {
+
+    v17HistoryLock('ACTIVE_POSITION_DETECTED');
+
+    return {
+
+      valid: false,
+
+      releaseRisk: false,
+
+      reason: 'ACTIVE_POSITION_MUST_BE_RECONCILED'
+
+    };
+
+  }
+
+  if (hedgeQuantity > 0) {
+
+    v17HistoryLock('ORPHAN_HEDGE_DETECTED');
+
+    return {
+
+      valid: false,
+
+      releaseRisk: false,
+
+      orphanHedgeRequired: true,
+
+      hedgeQuantity,
+
+      reason: 'HEDGE_POSITION_STILL_OPEN'
+
+    };
+
+  }
+
+  if (
+
+    evidence.actualChargesReconciled !== true ||
+
+    evidence.allFillsReconciled !== true
+
+  ) {
+
+    return {
+
+      valid: false,
+
+      releaseRisk: false,
+
+      reason: 'FILL_OR_CHARGES_RECONCILIATION_PENDING'
+
+    };
+
+  }
+
+  return {
+
+    valid: true,
+
+    releaseRisk: true,
+
+    reason: 'NO_OPEN_POSITION_VERIFIED',
+
+    manualTradeOnly: true
+
+  };
+
+}
+
+// ==========================================
+// ORPHAN HEDGE RECORD
+// ==========================================
+
+function v17RecordOrphanHedge(input) {
+
+  const engine = V17_HISTORY_ENGINE;
+
+  const premium = safeNumber(input?.fillPremium);
+
+  const quantity = safeNumber(input?.quantity);
+
+  if (
+
+    !engine.ready ||
+
+    typeof input?.reservationId !== 'string' ||
+
+    typeof input?.hedgeKey !== 'string' ||
+
+    !Number.isFinite(premium) ||
+
+    premium <= 0 ||
+
+    !Number.isInteger(quantity) ||
+
+    quantity <= 0 ||
+
+    input.actualFillConfirmed !== true
+
+  ) {
+
+    return {
+
+      valid: false,
+
+      reason: 'ACTUAL_HEDGE_FILL_REQUIRED'
+
+    };
+
+  }
+
+  const contract = getInstrumentByKey(
+
+    input.hedgeKey
+
+  );
+
+  if (
+
+    !contract ||
+
+    !['CE', 'PE'].includes(contract.instrument_type)
+
+  ) {
+
+    return {
+
+      valid: false,
+
+      reason: 'HEDGE_CONTRACT_UNVERIFIED'
+
+    };
+
+  }
+
+  const existing = engine.data.orphanHedges.find(
+
+    row =>
+
+      row.reservationId === input.reservationId &&
+
+      row.status === 'OPEN'
+
+  );
+
+  if (existing) {
+
+    return {
+
+      valid: false,
+
+      reason: 'DUPLICATE_ORPHAN_HEDGE'
+
+    };
+
+  }
+
+  if (engine.data.orphanHedges.length >= 100) {
+
+    v17HistoryLock('ORPHAN_HEDGE_LIMIT');
+
+    return { valid: false };
+
+  }
+
+  const record = {
+
+    id: crypto.randomUUID(),
+
+    reservationId: input.reservationId,
+
+    hedgeKey: input.hedgeKey,
+
+    quantity,
+
+    fillPremium: premium,
+
+    premiumExposure: premium * quantity,
+
+    expiry: contract.expiry,
+
+    status: 'OPEN',
+
+    executionSource: 'USER_ATTESTED_ACTUAL_FILL',
+
+    createdAt: Date.now(),
+
+    autoOrder: false
+
+  };
+
+  engine.data.orphanHedges.push(record);
+
+  v17HistoryLock('ORPHAN_HEDGE_REVIEW_REQUIRED');
+
+  const saved = v17WriteHistorySnapshot();
+
+  return {
+
+    valid: saved,
+
+    record,
+
+    capitalLocked: true
+
+  };
+
+}
+
+console.log('[RESERVATION CANCELLATION VALIDATOR READY]');
+console.log('[ORPHAN HEDGE TRACKING READY]');
+console.log('[OPEN POSITION RISK RELEASE BLOCK READY]');
+
+// ==========================================
+// END OF PART 13A-4
+// ==========================================
+    
+// ==========================================
+// PART 13A-5 - CLOSED TRADE RECONCILIATION
+// ==========================================
+
+function v17CalculateReconciledTrade(input) {
+
+  if (
+
+    !input ||
+
+    typeof input.tradeId !== 'string' ||
+
+    !Array.isArray(input.legs) ||
+
+    input.legs.length < 1 ||
+
+    input.legs.length > 2 ||
+
+    input.allFillsReconciled !== true ||
+
+    input.actualChargesReconciled !== true
+
+  ) {
+
+    return {
+
+      valid: false,
+
+      reason: 'ACTUAL_CLOSED_FILLS_REQUIRED'
+
+    };
+
+  }
+
+  const charges = safeNumber(input.actualCharges);
+
+  if (charges === null || charges < 0) {
+
+    return {
+
+      valid: false,
+
+      reason: 'ACTUAL_CHARGES_REQUIRED'
+
+    };
+
+  }
+
+  let grossPnL = 0;
+
+  for (const leg of input.legs) {
+
+    const entry = safeNumber(leg.entryPrice);
+
+    const exit = safeNumber(leg.exitPrice);
+
+    const quantity = safeNumber(leg.quantity);
+
+    if (
+
+      !['BUY', 'SELL'].includes(leg.side) ||
+
+      entry === null || entry <= 0 ||
+
+      exit === null || exit < 0 ||
+
+      !Number.isInteger(quantity) ||
+
+      quantity <= 0 ||
+
+      leg.closedQuantity !== quantity
+
+    ) {
+
+      return {
+
+        valid: false,
+
+        reason: 'LEG_RECONCILIATION_FAILED'
+
+      };
+
+    }
+
+    grossPnL += leg.side === 'BUY'
+
+      ? (exit - entry) * quantity
+
+      : (entry - exit) * quantity;
+
+  }
+
+  const closedAt = safeNumber(input.closedAt);
+
+  if (
+
+    closedAt === null ||
+
+    closedAt <= 0 ||
+
+    closedAt > Date.now()
+
+  ) {
+
+    return {
+
+      valid: false,
+
+      reason: 'INVALID_CLOSE_TIMESTAMP'
+
+    };
+
+  }
+
+  return {
+
+    valid: true,
+
+    tradeId: input.tradeId,
+
+    symbol: input.symbol,
+
+    grossPnL: Math.round(grossPnL * 100) / 100,
+
+    actualCharges: charges,
+
+    netPnL:
+
+      Math.round((grossPnL - charges) * 100) / 100,
+
+    closedAt,
+
+    date: istDate(new Date(closedAt)),
+
+    reconciled: true,
+
+    executionSource: 'USER_RECONCILED_ACTUAL_FILLS',
+
+    autoOrder: false
+
+  };
+
+}
+
+// ==========================================
+// ACTUAL TRADE PERFORMANCE STATISTICS
+// ==========================================
+
+function v17CalculatePerformance(records) {
+
+  if (
+
+    !Array.isArray(records) ||
+
+    records.some(row =>
+
+      row.reconciled !== true ||
+
+      !Number.isFinite(row.netPnL) ||
+
+      !Number.isFinite(row.closedAt)
+
+    )
+
+  ) {
+
+    return {
+
+      valid: false,
+
+      reason: 'UNRECONCILED_HISTORY'
+
+    };
+
+  }
+
+  const trades = [...records].sort(
+
+    (a, b) => a.closedAt - b.closedAt
+
+  );
+
+  let equity = V17_HISTORY_CONFIG.CAPITAL;
+
+  let peak = equity;
+
+  let maxDrawdown = 0;
+
+  let maxDrawdownPercent = 0;
+
+  let grossProfit = 0;
+
+  let grossLoss = 0;
+
+  let wins = 0;
+
+  let losses = 0;
+
+  let breakeven = 0;
+
+  const daily = {};
+
+  for (const trade of trades) {
+
+    const pnl = trade.netPnL;
+
+    if (pnl > 0) {
+
+      wins++;
+
+      grossProfit += pnl;
+
+    } else if (pnl < 0) {
+
+      losses++;
+
+      grossLoss += Math.abs(pnl);
+
+    } else {
+
+      breakeven++;
+
+    }
+
+    equity += pnl;
+
+    peak = Math.max(peak, equity);
+
+    const drawdown = peak - equity;
+
+    maxDrawdown = Math.max(
+
+      maxDrawdown, drawdown
+
+    );
+
+    maxDrawdownPercent = Math.max(
+
+      maxDrawdownPercent,
+
+      peak > 0 ? drawdown / peak * 100 : 0
+
+    );
+
+    const date = istDate(
+
+      new Date(trade.closedAt)
+
+    );
+
+    daily[date] = (daily[date] || 0) + pnl;
+
+  }
+
+  return {
+
+    valid: true,
+
+    totalTrades: trades.length,
+
+    wins,
+
+    losses,
+
+    breakeven,
+
+    winRate: trades.length
+
+      ? wins / trades.length * 100
+
+      : null,
+
+    grossProfit,
+
+    grossLoss,
+
+    netProfit: grossProfit - grossLoss,
+
+    profitFactor: grossLoss > 0
+
+      ? grossProfit / grossLoss
+
+      : null,
+
+    maxDrawdown,
+
+    maxDrawdownPercent,
+
+    startingCapital:
+
+      V17_HISTORY_CONFIG.CAPITAL,
+
+    endingModelEquity: equity,
+
+    dailyPnL: daily,
+
+    todayPnL: daily[istDate()] ?? null,
+
+    accountBalanceVerified: false,
+
+    drawdownType: 'CLOSED_TRADE_EQUITY'
+
+  };
+
+}
+
+console.log('[CLOSED TRADE RECONCILIATION READY]');
+console.log('[ACTUAL DAILY PNL READY]');
+console.log('[WIN RATE CALCULATION READY]');
+console.log('[PROFIT FACTOR READY]');
+console.log('[MAXIMUM DRAWDOWN READY]');
+
+// ==========================================
+// END OF PART 13A-5
+// ==========================================
+    
+// ==========================================
+// PART 13B-1 - TRADE PERFORMANCE TRACKER
+// ==========================================
+
+const V17_EXCURSION_ENGINE = {
+
+  records: new Map(),
+
+  maxRecords: 100,
+
+  maxObservationGapMs: 10000
+
+};
+
+function v17TrackTradeExcursion(trade, pnl) {
+
+  if (
+
+    !trade ||
+
+    !pnl?.valid ||
+
+    pnl.source !== 'UPSTOX' ||
+
+    !Number.isFinite(pnl.grossPnL) ||
+
+    !Number.isFinite(trade.actualEntryTime)
+
+  ) {
+
+    return {
+
+      valid: false,
+
+      reason: 'VERIFIED_TRADE_MARK_REQUIRED'
+
+    };
+
+  }
+
+  const engine = V17_EXCURSION_ENGINE;
+
+  const now = Date.now();
+
+  const elapsed = now - trade.actualEntryTime;
+
+  if (elapsed < 0) return { valid: false };
+
+  let record = engine.records.get(trade.tradeId);
+
+  if (!record) {
+
+    if (engine.records.size >= engine.maxRecords) {
+
+      return {
+
+        valid: false,
+
+        reason: 'EXCURSION_CAPACITY_REACHED'
+
+      };
+
+    }
+
+    record = {
+
+      tradeId: trade.tradeId,
+
+      entryTime: trade.actualEntryTime,
+
+      mfe: Math.max(0, pnl.grossPnL),
+
+      mae: Math.min(0, pnl.grossPnL),
+
+      observations: 0,
+
+      coverageIncomplete: elapsed > 10000,
+
+      windows: {},
+
+      lastObservedAt: null
+
+    };
+
+    engine.records.set(trade.tradeId, record);
+
+  }
+
+  if (
+
+    record.lastObservedAt !== null &&
+
+    now - record.lastObservedAt >
+
+      engine.maxObservationGapMs
+
+  ) {
+
+    record.coverageIncomplete = true;
+
+  }
+
+  record.mfe = Math.max(
+
+    record.mfe, pnl.grossPnL
+
+  );
+
+  record.mae = Math.min(
+
+    record.mae, pnl.grossPnL
+
+  );
+
+  record.observations++;
+
+  record.lastObservedAt = now;
+
+  for (const minutes of
+
+    V17_HISTORY_CONFIG.PERFORMANCE_WINDOWS
+
+  ) {
+
+    const target = minutes * 60000;
+
+    if (
+
+      elapsed >= target &&
+
+      !Object.hasOwn(record.windows, minutes)
+
+    ) {
+
+      record.windows[minutes] =
+
+        elapsed - target <= 5000
+
+          ? {
+
+              grossPnL: pnl.grossPnL,
+
+              estimatedNetPnL:
+
+                pnl.estimatedNetPnL ?? null,
+
+              observedAt: now,
+
+              delayMs: elapsed - target
+
+            }
+
+          : {
+
+              status: 'MISSED_OBSERVATION',
+
+              grossPnL: null
+
+            };
+
+    }
+
+  }
+
+  return {
+
+    valid: true,
+
+    ...structuredClone(record),
+
+    measurementType: 'OBSERVED_BID_ASK_MARKS'
+
+  };
+
+}
+
+function v17FinalizeTradeExcursion(tradeId) {
+
+  const engine = V17_EXCURSION_ENGINE;
+
+  const record = engine.records.get(tradeId);
+
+  if (!record) return null;
+
+  engine.records.delete(tradeId);
+
+  return structuredClone(record);
+
+}
+
+console.log('[MFE TRACKER READY]');
+console.log('[MAE TRACKER READY]');
+console.log('[5 MINUTE PERFORMANCE READY]');
+console.log('[10 MINUTE PERFORMANCE READY]');
+console.log('[15 MINUTE PERFORMANCE READY]');
+console.log('[30 MINUTE PERFORMANCE READY]');
+console.log('[60 MINUTE PERFORMANCE READY]');
+console.log('[MISSED OBSERVATION PROTECTION READY]');
+
+// ==========================================
+// END OF PART 13B-1
+// ==========================================
+    
+// ==========================================
+// PART 13B-2 - HISTORICAL DATA ENGINE
+// ==========================================
+
+const V17_BACKTEST_ENGINE = {
+
+  running: false,
+
+  strategy: null,
+
+  lastReport: null,
+
+  maxCandles: 3000,
+
+  maxTrades: 1000,
+
+  warmupCandles: 100
+
+};
+
+function v17RegisterBacktestStrategy(handler) {
+
+  if (typeof handler !== 'function') {
+
+    return false;
+
+  }
+
+  V17_BACKTEST_ENGINE.strategy = handler;
+
+  return true;
+
+}
+
+async function v17FetchBacktestCandles(
+
+  instrumentKey,
+
+  fromDate,
+
+  toDate
+
+) {
+
+  if (
+
+    typeof instrumentKey !== 'string' ||
+
+    !instrumentKey.includes('|') ||
+
+    !/^\d{4}-\d{2}-\d{2}$/.test(fromDate) ||
+
+    !/^\d{4}-\d{2}-\d{2}$/.test(toDate) ||
+
+    fromDate > toDate ||
+
+    toDate >= istDate()
+
+  ) {
+
+    throw new Error('INVALID_BACKTEST_DATE_RANGE');
+
+  }
+
+  const from = Date.parse(fromDate);
+
+  const to = Date.parse(toDate);
+
+  if (
+
+    !Number.isFinite(from) ||
+
+    !Number.isFinite(to) ||
+
+    to - from > 30 * 86400000
+
+  ) {
+
+    throw new Error('BACKTEST_RANGE_LIMIT_30_DAYS');
+
+  }
+
+  const response = await api(
+
+    '/v3/historical-candle/' +
+
+    encodeURIComponent(instrumentKey) +
+
+    '/minutes/5/' + toDate + '/' + fromDate,
+
+    'BACKGROUND'
+
+  );
+
+  const rows = response.data?.candles;
+
+  if (
+
+    !Array.isArray(rows) ||
+
+    !rows.length ||
+
+    rows.length > V17_BACKTEST_ENGINE.maxCandles
+
+  ) {
+
+    throw new Error('HISTORICAL_DATA_UNAVAILABLE');
+
+  }
+
+  const result = new Map();
+
+  for (const row of rows) {
+
+    const candle = normalizeSingleCandle(
+
+      row, Date.now()
+
+    );
+
+    if (!candle) {
+
+      throw new Error('INVALID_HISTORICAL_CANDLE');
+
+    }
+
+    const date = istDate(
+
+      new Date(candle.timestamp)
+
+    );
+
+    if (
+
+      date < fromDate ||
+
+      date > toDate ||
+
+      result.has(candle.timestamp)
+
+    ) {
+
+      throw new Error('HISTORICAL_CANDLE_CONFLICT');
+
+    }
+
+    result.set(candle.timestamp, {
+
+      ...candle,
+
+      instrumentKey,
+
+      source: 'UPSTOX'
+
+    });
+
+  }
+
+  return [...result.values()].sort(
+
+    (a, b) => a.timestamp - b.timestamp
+
+  );
+
+}
+
+// ==========================================
+// AS-OF STRATEGY INPUT
+// ==========================================
+
+function v17CreateBacktestContext(
+
+  candles,
+
+  index
+
+) {
+
+  const current = candles[index];
+
+  if (!current) return null;
+
+  const asOf = current.timestamp + CANDLE_MS;
+
+  const visible = candles
+
+    .slice(Math.max(0, index - 249), index + 1)
+
+    .map(candle => Object.freeze({ ...candle }));
+
+  return Object.freeze({
+
+    source: 'UPSTOX',
+
+    mode: 'HISTORICAL_BACKTEST',
+
+    asOf,
+
+    candleTime: current.timestamp,
+
+    candles: Object.freeze(visible),
+
+    liveStateAllowed: false,
+
+    futureDataAllowed: false,
+
+    autoOrder: false
+
+  });
+
+}
+
+console.log('[UPSTOX HISTORICAL DATA ENGINE READY]');
+console.log('[AS OF CANDLE CONTEXT READY]');
+console.log('[FUTURE CANDLE EXCLUSION READY]');
+console.log('[BACKTEST DATA SIZE LIMIT READY]');
+
+// ==========================================
+// END OF PART 13B-2
+// ==========================================
+      
+// ==========================================
+// PART 13B-3 - HISTORICAL EXECUTION MODEL
+// ==========================================
+
+function v17BacktestOptionExecution(input) {
+
+  if (
+
+    !input ||
+
+    input.source !== 'UPSTOX' ||
+
+    !['BUY', 'SELL'].includes(input.side) ||
+
+    !Number.isFinite(input.signalAsOf) ||
+
+    !input.entryCandle ||
+
+    !input.exitCandle
+
+  ) {
+
+    return {
+
+      valid: false,
+
+      reason: 'HISTORICAL_EXECUTION_DATA_REQUIRED'
+
+    };
+
+  }
+
+  const entry = input.entryCandle;
+
+  const exit = input.exitCandle;
+
+  const quantity = safeNumber(input.quantity);
+
+  const charges = safeNumber(input.charges);
+
+  const slippage = safeNumber(
+
+    input.slippagePerUnit
+
+  );
+
+  if (
+
+    entry.source !== 'UPSTOX' ||
+
+    exit.source !== 'UPSTOX' ||
+
+    entry.instrumentKey !== input.instrumentKey ||
+
+    exit.instrumentKey !== input.instrumentKey ||
+
+    entry.timestamp < input.signalAsOf ||
+
+    exit.timestamp <= entry.timestamp ||
+
+    !Number.isFinite(entry.open) ||
+
+    !Number.isFinite(exit.open) ||
+
+    entry.open <= 0 ||
+
+    exit.open <= 0 ||
+
+    !Number.isInteger(quantity) ||
+
+    quantity <= 0 ||
+
+    charges === null || charges < 0 ||
+
+    slippage === null || slippage < 0
+
+  ) {
+
+    return {
+
+      valid: false,
+
+      reason: 'INVALID_EXECUTION_MODEL'
+
+    };
+
+  }
+
+  // Standalone naked short simulation is blocked.
+
+  if (input.side === 'SELL') {
+
+    return {
+
+      valid: false,
+
+      reason: 'HEDGED_SPREAD_REPLAY_REQUIRED'
+
+    };
+
+  }
+
+  const entryPrice = entry.open + slippage;
+
+  const exitPrice = exit.open - slippage;
+
+  if (exitPrice < 0) {
+
+    return {
+
+      valid: false,
+
+      reason: 'INVALID_SLIPPAGE_MODEL'
+
+    };
+
+  }
+
+  const grossPnL =
+
+    (exitPrice - entryPrice) * quantity;
+
+  return {
+
+    valid: true,
+
+    mode: 'HISTORICAL_SIMULATION',
+
+    source: 'UPSTOX',
+
+    instrumentKey: input.instrumentKey,
+
+    side: input.side,
+
+    entryPrice,
+
+    exitPrice,
+
+    quantity,
+
+    entryAt: entry.timestamp,
+
+    closedAt: exit.timestamp,
+
+    grossPnL,
+
+    charges,
+
+    slippageCost: slippage * quantity * 2,
+
+    netPnL: grossPnL - charges,
+
+    actualTrade: false,
+
+    fillModel: 'NEXT_AVAILABLE_BAR_OPEN',
+
+    autoOrder: false
+
+  };
+
+}
+
+// ==========================================
+// CONSERVATIVE INTRABAR SL TARGET CHECK
+// ==========================================
+
+function v17EvaluateHistoricalExit(
+
+  candle,
+
+  side,
+
+  stopLoss,
+
+  target
+
+) {
+
+  if (
+
+    candle?.source !== 'UPSTOX' ||
+
+    !['BUY', 'SELL'].includes(side) ||
+
+    ![candle.open, candle.high, candle.low,
+
+      stopLoss, target].every(Number.isFinite)
+
+  ) {
+
+    return {
+
+      valid: false,
+
+      reason: 'HISTORICAL_EXIT_DATA_MISSING'
+
+    };
+
+  }
+
+  const stopHit = side === 'BUY'
+
+    ? candle.low <= stopLoss
+
+    : candle.high >= stopLoss;
+
+  const targetHit = side === 'BUY'
+
+    ? candle.high >= target
+
+    : candle.low <= target;
+
+  if (stopHit) {
+
+    return {
+
+      valid: true,
+
+      exitRequired: true,
+
+      reason: 'STOP_LOSS',
+
+      ambiguousBar: targetHit,
+
+      modeledPrice: side === 'BUY'
+
+        ? Math.min(candle.open, stopLoss)
+
+        : Math.max(candle.open, stopLoss)
+
+    };
+
+  }
+
+  if (targetHit) {
+
+    return {
+
+      valid: true,
+
+      exitRequired: true,
+
+      reason: 'TARGET',
+
+      modeledPrice: target,
+
+      ambiguousBar: false
+
+    };
+
+  }
+
+  return {
+
+    valid: true,
+
+    exitRequired: false
+
+  };
+
+}
+
+console.log('[HISTORICAL EXECUTION MODEL READY]');
+console.log('[CHARGES AND SLIPPAGE MODEL READY]');
+console.log('[AMBIGUOUS CANDLE SL FIRST PROTECTION]');
+console.log('[NAKED SELL BACKTEST BLOCK READY]');
+
+// ==========================================
+// END OF PART 13B-3
+// ==========================================
+      
+// ==========================================
+// PART 13B-4 - WALK FORWARD SIGNAL REPLAY
+// ==========================================
+
+async function v17RunHistoricalSignalReplay(input) {
+
+  const engine = V17_BACKTEST_ENGINE;
+
+  if (
+
+    engine.running ||
+
+    typeof engine.strategy !== 'function' ||
+
+    state.shuttingDown
+
+  ) {
+
+    return {
+
+      valid: false,
+
+      reason: 'BACKTEST_BUSY_OR_NOT_CONFIGURED'
+
+    };
+
+  }
+
+  if (
+
+    V17_SCAN_ENGINE.indexRunning ||
+
+    V17_SCAN_ENGINE.stockRunning ||
+
+    process.memoryUsage().rss / 1048576 >= 250
+
+  ) {
+
+    return {
+
+      valid: false,
+
+      reason: 'LIVE_SCANNER_PRIORITY'
+
+    };
+
+  }
+
+  engine.running = true;
+
+  try {
+
+    const candles = await v17FetchBacktestCandles(
+
+      input.instrumentKey,
+
+      input.fromDate,
+
+      input.toDate
+
+    );
+
+    if (
+
+      candles.length <=
+
+        engine.warmupCandles + 1
+
+    ) {
+
+      return {
+
+        valid: false,
+
+        reason: 'INSUFFICIENT_HISTORICAL_DATA'
+
+      };
+
+    }
+
+    const candidates = [];
+
+    let evaluated = 0;
+
+    let waits = 0;
+
+    let interrupted = false;
+
+    for (
+
+      let i = engine.warmupCandles;
+
+      i < candles.length - 1;
+
+      i++
+
+    ) {
+
+      if (
+
+        state.shuttingDown ||
+
+        V17_SCAN_ENGINE.indexRunning ||
+
+        V17_SCAN_ENGINE.stockRunning ||
+
+        process.memoryUsage().rss / 1048576 >= 300
+
+      ) {
+
+        interrupted = true;
+
+        break;
+
+      }
+
+      const context =
+
+        v17CreateBacktestContext(candles, i);
+
+      const decision =
+
+        await engine.strategy(context);
+
+      evaluated++;
+
+      if (
+
+        decision?.valid !== true ||
+
+        decision.criticalDataComplete !== true ||
+
+        decision.directionConflict !== false ||
+
+        decision.asOf !== context.asOf ||
+
+        !['BULLISH', 'BEARISH']
+
+          .includes(decision.direction) ||
+
+        !Number.isFinite(decision.score) ||
+
+        decision.score < 95 ||
+
+        decision.score > 100
+
+      ) {
+
+        waits++;
+
+        continue;
+
+      }
+
+      candidates.push({
+
+        instrumentKey: input.instrumentKey,
+
+        candleTime: context.candleTime,
+
+        signalAsOf: context.asOf,
+
+        direction: decision.direction,
+
+        score: decision.score,
+
+        actualTrade: false,
+
+        mode: 'HISTORICAL_CANDIDATE'
+
+      });
+
+      if (
+
+        candidates.length >= engine.maxTrades
+
+      ) {
+
+        interrupted = true;
+
+        break;
+
+      }
+
+      if (i % 25 === 0) {
+
+        await new Promise(resolve =>
+
+          setImmediate(resolve)
+
+        );
+
+      }
+
+    }
+
+    const report = {
+
+      valid: !interrupted,
+
+      source: 'UPSTOX',
+
+      mode: 'HISTORICAL_SIGNAL_REPLAY',
+
+      instrumentKey: input.instrumentKey,
+
+      fromDate: input.fromDate,
+
+      toDate: input.toDate,
+
+      evaluated,
+
+      waits,
+
+      candidateCount: candidates.length,
+
+      candidates,
+
+      interrupted,
+
+      executionBacktestComplete: false,
+
+      lookaheadAuditPassed: false,
+
+      liveEntryApproved: false,
+
+      completedAt: Date.now()
+
+    };
+
+    engine.lastReport = report;
+
+    return report;
+
+  } catch (error) {
+
+    logError('V17_HISTORICAL_REPLAY', error);
+
+    return {
+
+      valid: false,
+
+      reason: 'HISTORICAL_REPLAY_FAILED'
+
+    };
+
+  } finally {
+
+    engine.running = false;
+
+  }
+
+}
+
+console.log('[WALK FORWARD SIGNAL REPLAY READY]');
+console.log('[LIVE SCANNER PRIORITY READY]');
+console.log('[BACKTEST RAM PROTECTION READY]');
+console.log('[HISTORICAL SIGNAL SEPARATION READY]');
+
+// ==========================================
+// END OF PART 13B-4
+// ==========================================
+        
+// ==========================================
+// PART 13B-5 - VALIDATION AND APPROVAL
+// ==========================================
+
+function v17RecordShadowObservation(input) {
+
+  const engine = V17_HISTORY_ENGINE;
+
+  if (
+
+    !engine.ready ||
+
+    input?.source !== 'UPSTOX' ||
+
+    input.actualTrade !== false ||
+
+    !Number.isFinite(input.candleTime) ||
+
+    input.candleTime !== expectedCompletedCandle() ||
+
+    !Number.isFinite(input.score) ||
+
+    input.score < 95 ||
+
+    input.score > 100 ||
+
+    input.criticalDataComplete !== true ||
+
+    !['BULLISH', 'BEARISH']
+
+      .includes(input.direction)
+
+  ) {
+
+    return { valid: false };
+
+  }
+
+  const id = [
+
+    input.instrumentKey,
+
+    input.candleTime,
+
+    input.direction
+
+  ].join(':');
+
+  if (engine.data.shadowRecords.some(
+
+    row => row.id === id
+
+  )) {
+
+    return {
+
+      valid: false,
+
+      reason: 'DUPLICATE_SHADOW_OBSERVATION'
+
+    };
+
+  }
+
+  if (
+
+    engine.data.shadowRecords.length >=
+
+      V17_HISTORY_CONFIG.MAX_SHADOW_RECORDS
+
+  ) {
+
+    return {
+
+      valid: false,
+
+      reason: 'SHADOW_ARCHIVE_REQUIRED'
+
+    };
+
+  }
+
+  engine.data.shadowRecords.push({
+
+    id,
+
+    instrumentKey: input.instrumentKey,
+
+    candleTime: input.candleTime,
+
+    direction: input.direction,
+
+    score: input.score,
+
+    source: 'UPSTOX',
+
+    status: 'OBSERVATION_PENDING',
+
+    actualTrade: false,
+
+    createdAt: Date.now()
+
+  });
+
+  return {
+
+    valid: v17WriteHistorySnapshot(),
+
+    liveEntryApproved: false
+
+  };
+
+}
+
+// ==========================================
+// BACKTEST VALIDATION CHECKLIST
+// ==========================================
+
+function v17ValidateHistoricalReport(report) {
+
+  const checks = {
+
+    source:
+
+      report?.source === 'UPSTOX',
+
+    tradeCount:
+
+      Number.isInteger(report?.totalTrades) &&
+
+      report.totalTrades >=
+
+        V17_HISTORY_CONFIG.MIN_BACKTEST_TRADES,
+
+    profitFactor:
+
+      Number.isFinite(report?.profitFactor) &&
+
+      report.profitFactor >=
+
+        V17_HISTORY_CONFIG.MIN_PROFIT_FACTOR,
+
+    drawdown:
+
+      Number.isFinite(report?.maxDrawdownPercent) &&
+
+      report.maxDrawdownPercent >= 0 &&
+
+      report.maxDrawdownPercent <=
+
+        V17_HISTORY_CONFIG.MAX_DRAWDOWN_PERCENT,
+
+    charges:
+
+      report?.chargesIncluded === true,
+
+    slippage:
+
+      report?.slippageIncluded === true,
+
+    historicalOptions:
+
+      report?.historicalOptionsVerified === true,
+
+    execution:
+
+      report?.executionBacktestComplete === true,
+
+    lookahead:
+
+      report?.lookaheadAuditPassed === true,
+
+    outOfSample:
+
+      report?.outOfSamplePassed === true,
+
+    risk:
+
+      report?.riskLimitsVerified === true
+
+  };
+
+  return {
+
+    valid: Object.values(checks).every(Boolean),
+
+    checks,
+
+    failed: Object.keys(checks).filter(
+
+      key => !checks[key]
+
+    ),
+
+    liveEntryApproved: false
+
+  };
+
+}
+
+// ==========================================
+// LIVE ENTRY SAFETY GATE
+// ==========================================
+
+function v17GetLiveEntryGate() {
+
+  const engine = V17_HISTORY_ENGINE;
+
+  const approval = engine.data.liveApproval;
+
+  const checks = {
+
+    storageReady: engine.ready,
+
+    durableStorage:
+
+      engine.durableStorageVerified === true,
+
+    noStorageError: !engine.storageError,
+
+    recovered: !engine.recoveryRequired,
+
+    reconciled: !engine.reconciliationRequired,
+
+    noOrphanHedges:
+
+      !engine.data.orphanHedges.some(
+
+        row => row.status === 'OPEN'
+
+      ),
+
+    capitalUnlocked:
+
+      engine.data.capitalLocked === false &&
+
+      V17_RISK_ENGINE.capitalLocked === false,
+
+    backtestPassed:
+
+      state.validation.backtestPassed === true,
+
+    liveDataVerified:
+
+      state.validation.liveDataVerified === true,
+
+    approval:
+
+      approval?.verified === true &&
+
+      approval.date === istDate(),
+
+    liveApproval:
+
+      state.validation.liveApproved === true,
+
+    shadowDisabled:
+
+      state.validation.shadowMode === false,
+
+    configLiveEntry:
+
+      CONFIG.LIVE_ENTRY_ENABLED === true,
+
+    manualOnly:
+
+      CONFIG.MANUAL_TRADE_ONLY === true &&
+
+      CONFIG.AUTO_ORDER === false,
+
+    apiHealthy: !API_ENGINE.authFailed,
+
+    memoryHealthy:
+
+      process.memoryUsage().rss / 1048576 < 300
+
+  };
+
+  const failed = Object.keys(checks).filter(
+
+    key => !checks[key]
+
+  );
+
+  return {
+
+    valid: failed.length === 0,
+
+    tradeEntryAllowed: failed.length === 0,
+
+    failed,
+
+    checks,
+
+    autoOrder: false,
+
+    manualTradeOnly: true
+
+  };
+
+}
+
+console.log('[SHADOW OBSERVATION RECORDING READY]');
+console.log('[BACKTEST VALIDATION CHECKLIST READY]');
+console.log('[LIVE ENTRY SAFETY GATE READY]');
+console.log('[LIVE ENTRY DISABLED UNTIL VALIDATED]');
+
+// ==========================================
+// END OF PART 13B-5
+// ==========================================
+  
+// ==========================================
+// PART 13B-6 - CAPITAL PROTECTION
+// ==========================================
+
+async function v17CheckCapitalUnlockEligibility(
+
+  evidence
+
+) {
+
+  const engine = V17_HISTORY_ENGINE;
+
+  if (
+
+    !engine.ready ||
+
+    !engine.adapters ||
+
+    engine.recoveryRequired ||
+
+    engine.storageError ||
+
+    evidence?.manualReviewConfirmed !== true
+
+  ) {
+
+    return {
+
+      valid: false,
+
+      reason: 'MANUAL_RECONCILIATION_REQUIRED'
+
+    };
+
+  }
+
+  try {
+
+    const durable =
+
+      await engine.adapters.verifyDurableStorage();
+
+    const reconciled =
+
+      await engine.adapters.verifyReconciliation(
+
+        evidence
+
+      );
+
+    const risk =
+
+      await engine.adapters.verifyCapitalUnlock(
+
+        evidence
+
+      );
+
+    const live =
+
+      await engine.adapters.verifyLiveData();
+
+    engine.durableStorageVerified =
+
+      durable === true;
+
+    if (
+
+      durable !== true ||
+
+      reconciled !== true ||
+
+      live !== true ||
+
+      risk?.valid !== true ||
+
+      risk.date !== istDate() ||
+
+      risk.dailyLossLimitReached !== false ||
+
+      risk.openPositionsReconciled !== true ||
+
+      risk.reservationsReconciled !== true ||
+
+      !Number.isFinite(risk.dailyLoss) ||
+
+      risk.dailyLoss < 0 ||
+
+      risk.dailyLoss >=
+
+        V17_HISTORY_CONFIG.MAX_DAILY_LOSS ||
+
+      !Number.isFinite(risk.reservedRisk) ||
+
+      risk.reservedRisk < 0 ||
+
+      risk.dailyLoss + risk.reservedRisk >=
+
+        V17_HISTORY_CONFIG.MAX_DAILY_LOSS ||
+
+      engine.data.orphanHedges.some(
+
+        row => row.status === 'OPEN'
+
+      )
+
+    ) {
+
+      v17HistoryLock('CAPITAL_UNLOCK_REJECTED');
+
+      return {
+
+        valid: false,
+
+        reason: 'RISK_OR_RECONCILIATION_BLOCK'
+
+      };
+
+    }
+
+    // Eligibility only. Never bypass Part 10 lock.
+
+    return {
+
+      valid: true,
+
+      eligibleForManualUnlockReview: true,
+
+      capitalUnlocked: false,
+
+      liveEntryApproved: false
+
+    };
+
+  } catch (error) {
+
+    v17HistoryLock('CAPITAL_REVIEW_FAILED');
+
+    logError('V17_CAPITAL_REVIEW', error);
+
+    return {
+
+      valid: false,
+
+      reason: 'CAPITAL_REVIEW_FAILED'
+
+    };
+
+  }
+
+}
+
+// ==========================================
+// HISTORY DASHBOARD STATUS
+// ==========================================
+
+function getV17HistoryStatus() {
+
+  const engine = V17_HISTORY_ENGINE;
+
+  return {
+
+    version: CONFIG.VERSION,
+
+    storageReady: engine.ready,
+
+    durableStorageVerified:
+
+      engine.durableStorageVerified,
+
+    recoveryRequired: engine.recoveryRequired,
+
+    reconciliationRequired:
+
+      engine.reconciliationRequired,
+
+    storageError: engine.storageError,
+
+    revision: engine.revision,
+
+    lastSavedAt: engine.lastSavedAt,
+
+    activeTrades: engine.data.activeTrades.length,
+
+    closedTrades: engine.data.closedTrades.length,
+
+    reservations: engine.data.reservations.length,
+
+    orphanHedges: engine.data.orphanHedges
+
+      .filter(row => row.status === 'OPEN').length,
+
+    shadowObservations:
+
+      engine.data.shadowRecords.length,
+
+    backtestReports:
+
+      engine.data.backtestReports.length,
+
+    performance: v17CalculatePerformance(
+
+      engine.data.closedTrades
+
+    ),
+
+    capitalLocked: engine.data.capitalLocked,
+
+    liveEntryGate: v17GetLiveEntryGate(),
+
+    backtestRunning:
+
+      V17_BACKTEST_ENGINE.running,
+
+    ramMB: Math.round(
+
+      process.memoryUsage().rss / 1048576
+
+    ),
+
+    autoOrder: false,
+
+    manualTradeOnly: true
+
+  };
+
+}
+
+// ==========================================
+// SAFE HISTORY STARTUP
+// ==========================================
+
+async function startV17HistoryEngine() {
+
+  const result = v17LoadPersistentHistory();
+
+  if (!result.valid) return false;
+
+  if (!V17_HISTORY_ENGINE.adapters) {
+
+    v17HistoryLock('HISTORY_ADAPTERS_PENDING');
+
+    return false;
+
+  }
+
+  const restored =
+
+    await v17RestorePersistentRiskState();
+
+  if (!restored) return false;
+
+  console.log('[V17 HISTORY ENGINE STARTED]');
+
+  return true;
+
+}
+
+function stopV17HistoryEngine() {
+
+  if (!V17_HISTORY_ENGINE.ready) return false;
+
+  const saved = v17PersistRiskLedger(
+
+    'SAFE_SHUTDOWN'
+
+  );
+
+  console.log(
+
+    '[V17 HISTORY SHUTDOWN]',
+
+    saved ? 'SAVED' : 'SAVE_FAILED'
+
+  );
+
+  return saved;
+
+}
+
+// ==========================================
+// PART 13 FINAL CONFIGURATION LOGS
+// ==========================================
+
+console.log('================================');
+
+console.log('[V17 PERSISTENT HISTORY LOADED]');
+console.log('[ACTUAL MANUAL TRADE HISTORY READY]');
+console.log('[RESTART RECOVERY READY]');
+console.log('[PERSISTENT RISK LEDGER READY]');
+console.log('[CLOSED TRADE RECONCILIATION READY]');
+console.log('[RESERVATION VALIDATION READY]');
+console.log('[ORPHAN HEDGE TRACKING READY]');
+console.log('[CAPITAL UNLOCK VALIDATOR READY]');
+
+console.log('[DAILY PROFIT LOSS READY]');
+console.log('[WIN RATE READY]');
+console.log('[PROFIT FACTOR READY]');
+console.log('[MAXIMUM DRAWDOWN READY]');
+
+console.log('[MFE MAE TRACKING READY]');
+console.log('[5 MIN PERFORMANCE READY]');
+console.log('[10 MIN PERFORMANCE READY]');
+console.log('[15 MIN PERFORMANCE READY]');
+console.log('[30 MIN PERFORMANCE READY]');
+console.log('[60 MIN PERFORMANCE READY]');
+
+console.log('[HISTORICAL SIGNAL REPLAY READY]');
+console.log('[AS OF CANDLE PROTECTION READY]');
+console.log('[CHARGES SLIPPAGE MODEL READY]');
+console.log('[SHADOW VALIDATION HOOK READY]');
+console.log('[LIVE ENTRY SAFETY GATE READY]');
+
+console.log('[CAPITAL 120000]');
+console.log('[PER TRADE RISK 1200]');
+console.log('[DAILY MAX LOSS 2400]');
+console.log('[RAM TARGET 250 MB]');
+
+console.log('[LIVE UPSTOX DATA ONLY]');
+console.log('[NO SYNTHETIC MARKET DATA]');
+console.log('[AUTO HEDGE SELECTION DISABLED]');
+console.log('[AUTO MARGIN VERIFICATION DISABLED]');
+console.log('[AUTO ORDER DISABLED]');
+console.log('[MANUAL TRADE ONLY]');
+
+console.log('[DURABLE STORAGE VERIFICATION PENDING]');
+console.log('[RISK ADAPTER INTEGRATION PENDING]');
+console.log('[FULL BACKTEST VALIDATION PENDING]');
+console.log('[LIVE ENTRY DISABLED]');
+console.log('[SERVER STARTUP INTEGRATION PENDING]');
+
+console.log('================================');
+
+// ==========================================
+// END OF PART 13B-6
+// ==========================================
+      
