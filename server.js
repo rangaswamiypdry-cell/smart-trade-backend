@@ -38064,3 +38064,2607 @@ console.log('================================');
 // END OF PART 14B-5
 // ==========================================
 
+
+// ==========================================
+// SMART TRADE INDIA V17 PRO
+// PART 15A-1 - FINAL PREFLIGHT VALIDATION
+// ==========================================
+
+function v17FinalPreflight() {
+
+  const errors = [];
+
+  if (CONFIG.VERSION !== 'SMART_TRADE_INDIA_V17_PRO') {
+    errors.push('INVALID_VERSION');
+  }
+
+  if (CONFIG.DATA_SOURCE !== 'UPSTOX') {
+    errors.push('INVALID_DATA_SOURCE');
+  }
+
+  if (CONFIG.AUTO_ORDER !== false) {
+    errors.push('AUTO_ORDER_MUST_BE_DISABLED');
+  }
+
+  if (CONFIG.MANUAL_TRADE_ONLY !== true) {
+    errors.push('MANUAL_MODE_REQUIRED');
+  }
+
+  if (CONFIG.AUTO_HEDGE_SELECTION !== false) {
+    errors.push('AUTO_HEDGE_MUST_BE_DISABLED');
+  }
+
+  if (CONFIG.AUTO_MARGIN_VERIFICATION !== false) {
+    errors.push('AUTO_MARGIN_MUST_BE_DISABLED');
+  }
+
+  if (!process.env.UPSTOX_ACCESS_TOKEN) {
+    errors.push('UPSTOX_TOKEN_MISSING');
+  }
+
+  if ((process.env.SCANNER_API_KEY || '').length < 16) {
+    errors.push('SECURE_API_KEY_REQUIRED');
+  }
+
+  const requiredFiles = [
+
+    'package.json',
+
+    'index.html',
+
+    'v17-dashboard.js',
+
+    'MarketDataFeedV3.proto'
+
+  ];
+
+  for (const filename of requiredFiles) {
+
+    const file = path.join(__dirname, filename);
+
+    if (!fs.existsSync(file)) {
+
+      errors.push('MISSING_FILE: ' + filename);
+
+    } else if (fs.statSync(file).size === 0) {
+
+      errors.push('EMPTY_FILE: ' + filename);
+
+    }
+
+  }
+
+  if (typeof startV17HTTPServer !== 'function') {
+
+    errors.push('HTTP_STARTUP_MISSING');
+
+  }
+
+  if (typeof stopV17HTTPServer !== 'function') {
+
+    errors.push('HTTP_SHUTDOWN_MISSING');
+
+  }
+
+  if (typeof loadInstruments !== 'function') {
+
+    errors.push('INSTRUMENT_ENGINE_MISSING');
+
+  }
+
+  if (typeof startMemoryMonitor !== 'function') {
+
+    errors.push('MEMORY_ENGINE_MISSING');
+
+  }
+
+  if (typeof v17HTTPAdaptersReady !== 'function') {
+
+    errors.push('HTTP_ADAPTER_ENGINE_MISSING');
+
+  } else if (!v17HTTPAdaptersReady()) {
+
+    errors.push('HTTP_ADAPTERS_NOT_CONNECTED');
+
+  }
+
+  return {
+
+    valid: errors.length === 0,
+
+    errors,
+
+    source: 'UPSTOX',
+
+    autoOrder: false,
+
+    manualTradeOnly: true
+
+  };
+
+}
+
+// ==========================================
+// END OF PART 15A-1
+// ==========================================
+
+// ==========================================
+// SMART TRADE INDIA V17 PRO
+// PART 15A-2 - ENGINE ADAPTER REGISTRY
+// ==========================================
+
+const V17_FINAL_ADAPTERS = new Map();
+
+const V17_REQUIRED_ENGINES = Object.freeze([
+
+  'INSTRUMENT_MASTER',
+
+  'MEMORY_MONITOR',
+
+  'UPSTOX_API',
+
+  'GLOBAL_MARKET',
+
+  'NEWS_ENGINE',
+
+  'PREMARKET_ENGINE',
+
+  'TECHNICAL_ENGINE',
+
+  'GAP_MOMENTUM',
+
+  'FUTURES_OI',
+
+  'STRENGTH_RANKING',
+
+  'OPTION_SELECTION',
+
+  'MANUAL_HEDGE',
+
+  'RISK_LEDGER',
+
+  'PERSISTENT_HISTORY',
+
+  'BACKTEST_ENGINE',
+
+  'LIVE_WEBSOCKET',
+
+  'LIVE_TRADE_MONITOR',
+
+  'TRADING_CALENDAR',
+
+  'SCANNER_SCHEDULER',
+
+  'HTTP_SERVER',
+
+  'DASHBOARD_API'
+
+]);
+
+// ==========================================
+// REGISTER ENGINE ADAPTER
+// ==========================================
+
+function v17RegisterFinalAdapter(name, adapter) {
+
+  if (!V17_REQUIRED_ENGINES.includes(name)) {
+
+    throw new Error('UNKNOWN_ENGINE: ' + name);
+
+  }
+
+  if (!adapter || typeof adapter !== 'object') {
+
+    throw new Error('INVALID_ENGINE: ' + name);
+
+  }
+
+  if (V17_FINAL_ADAPTERS.has(name)) {
+
+    throw new Error('DUPLICATE_ENGINE: ' + name);
+
+  }
+
+  if (typeof adapter.validate !== 'function') {
+
+    throw new Error('VALIDATOR_REQUIRED: ' + name);
+
+  }
+
+  if (state.running || state.shuttingDown) {
+
+    throw new Error('ENGINE_REGISTRATION_LOCKED');
+
+  }
+
+  V17_FINAL_ADAPTERS.set(
+
+    name,
+
+    Object.freeze({ ...adapter })
+
+  );
+
+  console.log('[V17 ENGINE REGISTERED]', name);
+
+}
+
+// ==========================================
+// GET ENGINE ADAPTER
+// ==========================================
+
+function v17GetFinalAdapter(name) {
+
+  return V17_FINAL_ADAPTERS.get(name) || null;
+
+}
+
+// ==========================================
+// VALIDATE ALL ENGINE ADAPTERS
+// ==========================================
+
+async function v17ValidateFinalAdapters() {
+
+  const missing = [];
+
+  const failed = [];
+
+  const passed = [];
+
+  for (const name of V17_REQUIRED_ENGINES) {
+
+    const adapter = v17GetFinalAdapter(name);
+
+    if (!adapter) {
+
+      missing.push(name);
+
+      continue;
+
+    }
+
+    try {
+
+      const result = await adapter.validate();
+
+      if (result === true) {
+
+        passed.push(name);
+
+      } else {
+
+        failed.push(name);
+
+      }
+
+    } catch (error) {
+
+      failed.push(name);
+
+      console.error('[ENGINE VALIDATION FAILED]', name);
+
+    }
+
+  }
+
+  return {
+
+    valid:
+
+      missing.length === 0 &&
+
+      failed.length === 0,
+
+    required: V17_REQUIRED_ENGINES.length,
+
+    registered: V17_FINAL_ADAPTERS.size,
+
+    passed,
+
+    missing,
+
+    failed,
+
+    source: 'UPSTOX',
+
+    autoOrder: false,
+
+    manualTradeOnly: true
+
+  };
+
+}
+
+// ==========================================
+// ENGINE REGISTRATION STATUS
+// ==========================================
+
+function v17GetFinalAdapterStatus() {
+
+  const registered = [];
+
+  const pending = [];
+
+  for (const name of V17_REQUIRED_ENGINES) {
+
+    if (V17_FINAL_ADAPTERS.has(name)) {
+
+      registered.push(name);
+
+    } else {
+
+      pending.push(name);
+
+    }
+
+  }
+
+  return {
+
+    total: V17_REQUIRED_ENGINES.length,
+
+    registeredCount: registered.length,
+
+    pendingCount: pending.length,
+
+    registered,
+
+    pending,
+
+    allRegistered: pending.length === 0,
+
+    autoOrder: false,
+
+    manualTradeOnly: true
+
+  };
+
+}
+
+// ==========================================
+// FINAL STARTUP SAFETY GATE
+// ==========================================
+
+async function v17CheckFinalStartupGate() {
+
+  const preflight = v17FinalPreflight();
+
+  const adapters = await v17ValidateFinalAdapters();
+
+  const allowed =
+
+    preflight.valid === true &&
+
+    adapters.valid === true &&
+
+    CONFIG.AUTO_ORDER === false &&
+
+    CONFIG.MANUAL_TRADE_ONLY === true &&
+
+    !state.shuttingDown;
+
+  return {
+
+    allowed,
+
+    preflight,
+
+    adapters,
+
+    tradeEntryAllowed: false,
+
+    reason: allowed
+
+      ? 'STARTUP_VALIDATION_PASSED'
+
+      : 'STARTUP_VALIDATION_FAILED'
+
+  };
+
+}
+
+// ==========================================
+// CONFIGURATION LOGS
+// ==========================================
+
+console.log('[V17 FINAL ADAPTER REGISTRY LOADED]');
+
+console.log('[21 ENGINE REGISTRATION SLOTS READY]');
+
+console.log('[DUPLICATE ENGINE PROTECTION LOADED]');
+
+console.log('[MISSING ENGINE STARTUP BLOCK READY]');
+
+console.log('[ENGINE VALIDATION GATE LOADED]');
+
+console.log('[LIVE UPSTOX DATA ONLY]');
+
+console.log('[AUTO HEDGE SELECTION DISABLED]');
+
+console.log('[AUTO MARGIN VERIFICATION DISABLED]');
+
+console.log('[AUTO ORDER DISABLED]');
+
+console.log('[MANUAL TRADE ONLY]');
+
+console.log('[ACTUAL ENGINE CONNECTION PENDING]');
+
+// ==========================================
+// END OF PART 15A-2
+// ==========================================
+      
+// ==========================================
+// SMART TRADE INDIA V17 PRO
+// PART 15A-3 - PERSISTENT RECOVERY ENGINE
+// ==========================================
+
+const V17_FINAL_RECOVERY = {
+
+  running: false,
+
+  completed: false,
+
+  recovered: false,
+
+  capitalLocked: true,
+
+  reconciliationRequired: true,
+
+  lastRecovery: null,
+
+  errors: [],
+
+  adapter: null
+
+};
+
+// ==========================================
+// REGISTER PERSISTENT RECOVERY ADAPTER
+// ==========================================
+
+function v17RegisterRecoveryAdapter(adapter) {
+
+  const requiredMethods = [
+
+    'loadHistory',
+
+    'loadRiskLedger',
+
+    'validateRecoveredState',
+
+    'restoreRecoveredState',
+
+    'reconcileTrades',
+
+    'saveState'
+
+  ];
+
+  if (!adapter || typeof adapter !== 'object') {
+
+    throw new Error('RECOVERY_ADAPTER_REQUIRED');
+
+  }
+
+  if (
+
+    V17_FINAL_RECOVERY.adapter ||
+
+    V17_FINAL_RECOVERY.running ||
+
+    state.running
+
+  ) {
+
+    throw new Error('RECOVERY_REGISTRATION_LOCKED');
+
+  }
+
+  for (const method of requiredMethods) {
+
+    if (typeof adapter[method] !== 'function') {
+
+      throw new Error(
+
+        'RECOVERY_METHOD_MISSING: ' + method
+
+      );
+
+    }
+
+  }
+
+  V17_FINAL_RECOVERY.adapter = adapter;
+
+}
+
+// ==========================================
+// CAPITAL PROTECTION LOCK
+// ==========================================
+
+function v17LockRecoveredCapital(reason) {
+
+  V17_FINAL_RECOVERY.capitalLocked = true;
+
+  V17_FINAL_RECOVERY.reconciliationRequired = true;
+
+  if (state.validation) {
+
+    state.validation.liveApproved = false;
+
+  }
+
+  console.warn('[CAPITAL LOCKED]', reason);
+
+}
+
+// ==========================================
+// RECOVER PERSISTENT HISTORY
+// ==========================================
+
+async function v17RecoverPersistentState() {
+
+  if (
+
+    V17_FINAL_RECOVERY.running ||
+
+    state.shuttingDown ||
+
+    state.running
+
+  ) {
+
+    return {
+
+      valid: false,
+
+      reason: 'RECOVERY_BLOCKED'
+
+    };
+
+  }
+
+  V17_FINAL_RECOVERY.running = true;
+
+  V17_FINAL_RECOVERY.completed = false;
+
+  V17_FINAL_RECOVERY.recovered = false;
+
+  V17_FINAL_RECOVERY.errors = [];
+
+  v17LockRecoveredCapital('STARTUP_RECOVERY');
+
+  try {
+
+    const adapter = V17_FINAL_RECOVERY.adapter;
+
+    if (!adapter) {
+
+      throw new Error('RECOVERY_ADAPTER_MISSING');
+
+    }
+
+    console.log('[PERSISTENT RECOVERY STARTED]');
+
+    // Load actual saved history.
+
+    const history = await adapter.loadHistory();
+
+    if (!history || history.valid !== true) {
+
+      throw new Error('HISTORY_RECOVERY_FAILED');
+
+    }
+
+    // Load actual saved risk ledger.
+
+    const ledger = await adapter.loadRiskLedger();
+
+    if (!ledger || ledger.valid !== true) {
+
+      throw new Error('RISK_LEDGER_RECOVERY_FAILED');
+
+    }
+
+    // Validate saved records before restoring.
+
+    const validation =
+
+      await adapter.validateRecoveredState({
+
+        history,
+
+        ledger
+
+      });
+
+    if (!validation || validation.valid !== true) {
+
+      throw new Error('RECOVERED_STATE_INVALID');
+
+    }
+
+    // Restore validated state.
+
+    const restored =
+
+      await adapter.restoreRecoveredState({
+
+        history,
+
+        ledger
+
+      });
+
+    if (!restored || restored.valid !== true) {
+
+      throw new Error('STATE_RESTORE_FAILED');
+
+    }
+
+    V17_FINAL_RECOVERY.recovered = true;
+
+    // Reconcile actual manual trades.
+
+    const reconciliation =
+
+      await adapter.reconcileTrades();
+
+    if (
+
+      !reconciliation ||
+
+      reconciliation.valid !== true ||
+
+      reconciliation.verified !== true
+
+    ) {
+
+      throw new Error('TRADE_RECONCILIATION_REQUIRED');
+
+    }
+
+    if (
+
+      reconciliation.orphanHedges !== 0 ||
+
+      reconciliation.unresolvedTrades !== 0 ||
+
+      reconciliation.unresolvedReservations !== 0
+
+    ) {
+
+      throw new Error('UNRESOLVED_TRADE_RISK');
+
+    }
+
+    // Persist reconciled state.
+
+    const saved = await adapter.saveState();
+
+    if (!saved || saved.valid !== true) {
+
+      throw new Error('RECOVERY_SAVE_FAILED');
+
+    }
+
+    V17_FINAL_RECOVERY.completed = true;
+
+    V17_FINAL_RECOVERY.reconciliationRequired = false;
+
+    V17_FINAL_RECOVERY.lastRecovery = Date.now();
+
+    console.log('[PERSISTENT HISTORY RECOVERED]');
+
+    console.log('[RISK LEDGER RECOVERED]');
+
+    console.log('[TRADE RECONCILIATION COMPLETE]');
+
+    console.log('[CAPITAL LOCK RETAINED]');
+
+    return {
+
+      valid: true,
+
+      recovered: true,
+
+      capitalLocked: true,
+
+      tradeEntryAllowed: false,
+
+      reason: 'RECOVERY_COMPLETE_APPROVAL_PENDING'
+
+    };
+
+  } catch (error) {
+
+    V17_FINAL_RECOVERY.errors.push(
+
+      'RECOVERY_FAILED'
+
+    );
+
+    v17LockRecoveredCapital('RECOVERY_FAILED');
+
+    logError('V17_RECOVERY', error);
+
+    return {
+
+      valid: false,
+
+      recovered: false,
+
+      capitalLocked: true,
+
+      tradeEntryAllowed: false,
+
+      reason: 'RECOVERY_FAILED'
+
+    };
+
+  } finally {
+
+    V17_FINAL_RECOVERY.running = false;
+
+  }
+
+}
+
+// ==========================================
+// RECOVERY STATUS
+// ==========================================
+
+function v17GetFinalRecoveryStatus() {
+
+  return {
+
+    running: V17_FINAL_RECOVERY.running,
+
+    completed: V17_FINAL_RECOVERY.completed,
+
+    recovered: V17_FINAL_RECOVERY.recovered,
+
+    capitalLocked: V17_FINAL_RECOVERY.capitalLocked,
+
+    reconciliationRequired:
+
+      V17_FINAL_RECOVERY.reconciliationRequired,
+
+    lastRecovery: V17_FINAL_RECOVERY.lastRecovery,
+
+    adapterRegistered:
+
+      Boolean(V17_FINAL_RECOVERY.adapter),
+
+    errors: [...V17_FINAL_RECOVERY.errors],
+
+    capital: CONFIG.CAPITAL,
+
+    maxTradeRisk: CONFIG.MAX_TRADE_RISK,
+
+    maxDailyLoss: CONFIG.MAX_DAILY_LOSS,
+
+    tradeEntryAllowed: false,
+
+    autoOrder: false,
+
+    manualTradeOnly: true
+
+  };
+
+}
+
+// ==========================================
+// RECOVERY ENTRY SAFETY GATE
+// ==========================================
+
+function v17CheckRecoveryEntryGate() {
+
+  if (
+
+    V17_FINAL_RECOVERY.running ||
+
+    !V17_FINAL_RECOVERY.completed ||
+
+    !V17_FINAL_RECOVERY.recovered ||
+
+    V17_FINAL_RECOVERY.capitalLocked ||
+
+    V17_FINAL_RECOVERY.reconciliationRequired ||
+
+    state.shuttingDown
+
+  ) {
+
+    return {
+
+      allowed: false,
+
+      reason: 'CAPITAL_RECOVERY_LOCK'
+
+    };
+
+  }
+
+  return {
+
+    allowed: false,
+
+    reason: 'FINAL_LIVE_APPROVAL_REQUIRED'
+
+  };
+
+}
+
+// ==========================================
+// CONFIGURATION LOGS
+// ==========================================
+
+console.log('[V17 PERSISTENT RECOVERY LOADED]');
+
+console.log('[HISTORY RECOVERY CONTROLLER READY]');
+
+console.log('[RISK LEDGER RECOVERY CONTROLLER READY]');
+
+console.log('[TRADE RECONCILIATION REQUIRED]');
+
+console.log('[ORPHAN HEDGE PROTECTION REQUIRED]');
+
+console.log('[RISK RESERVATION VALIDATION REQUIRED]');
+
+console.log('[CAPITAL 120000]');
+
+console.log('[MAX TRADE RISK 1200]');
+
+console.log('[MAX DAILY LOSS 2400]');
+
+console.log('[CAPITAL LOCK ENABLED]');
+
+console.log('[LIVE ENTRY DISABLED]');
+
+console.log('[RECOVERY ADAPTER CONNECTION PENDING]');
+
+console.log('[AUTO ORDER DISABLED]');
+
+console.log('[MANUAL TRADE ONLY]');
+
+// ==========================================
+// END OF PART 15A-3
+// ==========================================
+      
+// ==========================================
+// SMART TRADE INDIA V17 PRO
+// PART 15A-4 - LIVE MARKET INTEGRATION
+// ==========================================
+
+const V17_FINAL_LIVE_CONFIG = Object.freeze({
+
+  SOURCE: 'UPSTOX',
+
+  REFRESH_MS: 1000,
+
+  HEARTBEAT_MS: 30000,
+
+  RECONNECT_MS: 5000,
+
+  MAX_RECONNECT_MS: 60000,
+
+  MAX_QUOTE_AGE_MS: 10000,
+
+  RAM_TARGET_MB: 250,
+
+  RAM_WARNING_MB: 300,
+
+  RAM_CRITICAL_MB: 420,
+
+  INDEXES: Object.freeze([
+
+    'NIFTY',
+
+    'BANKNIFTY',
+
+    'SENSEX',
+
+    'FINNIFTY'
+
+  ]),
+
+  AUTO_ORDER: false,
+
+  MANUAL_TRADE_ONLY: true
+
+});
+
+// ==========================================
+// FINAL LIVE ENGINE STATE
+// ==========================================
+
+const V17_FINAL_LIVE = {
+
+  adapter: null,
+
+  starting: false,
+
+  running: false,
+
+  stopping: false,
+
+  connected: false,
+
+  tokenBlocked: false,
+
+  verified: false,
+
+  monitorTimer: null,
+
+  monitorBusy: false,
+
+  startedAt: null,
+
+  lastCheck: null,
+
+  lastMessage: null,
+
+  lastError: null,
+
+  generation: 0
+
+};
+
+// ==========================================
+// REGISTER LIVE ENGINE ADAPTER
+// ==========================================
+
+function v17RegisterFinalLiveAdapter(adapter) {
+
+  const requiredMethods = [
+
+    'initialize',
+
+    'start',
+
+    'stop',
+
+    'getStatus',
+
+    'getIndexQuotes',
+
+    'reduceSubscriptions'
+
+  ];
+
+  if (
+
+    V17_FINAL_LIVE.adapter ||
+
+    V17_FINAL_LIVE.running ||
+
+    V17_FINAL_LIVE.starting ||
+
+    state.shuttingDown
+
+  ) {
+
+    throw new Error('LIVE_ADAPTER_LOCKED');
+
+  }
+
+  if (!adapter || typeof adapter !== 'object') {
+
+    throw new Error('LIVE_ADAPTER_REQUIRED');
+
+  }
+
+  for (const method of requiredMethods) {
+
+    if (typeof adapter[method] !== 'function') {
+
+      throw new Error(
+
+        'LIVE_METHOD_MISSING: ' + method
+
+      );
+
+    }
+
+  }
+
+  V17_FINAL_LIVE.adapter = adapter;
+
+  console.log('[FINAL LIVE ADAPTER REGISTERED]');
+
+}
+
+// ==========================================
+// LIVE DATA INVALIDATION
+// ==========================================
+
+function v17InvalidateFinalLiveData(reason) {
+
+  V17_FINAL_LIVE.verified = false;
+
+  V17_FINAL_LIVE.lastError = reason;
+
+  if (state.validation) {
+
+    state.validation.liveDataVerified = false;
+
+    state.validation.liveApproved = false;
+
+  }
+
+}
+
+// ==========================================
+// TOKEN ERROR PROTECTION
+// ==========================================
+
+async function v17BlockFinalLiveToken() {
+
+  V17_FINAL_LIVE.tokenBlocked = true;
+
+  V17_FINAL_LIVE.connected = false;
+
+  v17InvalidateFinalLiveData(
+
+    'UPSTOX_TOKEN_INVALID'
+
+  );
+
+  console.error('[UPSTOX TOKEN BLOCKED]');
+
+  console.error('[LIVE ENTRY DISABLED]');
+
+  await v17StopFinalLiveEngine();
+
+}
+
+// ==========================================
+// LIVE INDEX QUOTE VALIDATION
+// ==========================================
+
+function v17ValidateFinalIndexQuote(
+
+  quote,
+
+  expectedKey,
+
+  now = Date.now()
+
+) {
+
+  if (!quote || typeof quote !== 'object') {
+
+    return false;
+
+  }
+
+  if (quote.source !== 'UPSTOX') {
+
+    return false;
+
+  }
+
+  if (quote.instrumentKey !== expectedKey) {
+
+    return false;
+
+  }
+
+  if (
+
+    !Number.isFinite(quote.ltp) ||
+
+    quote.ltp <= 0
+
+  ) {
+
+    return false;
+
+  }
+
+  if (!Number.isFinite(quote.timestamp)) {
+
+    return false;
+
+  }
+
+  const age = now - quote.timestamp;
+
+  return (
+
+    age >= 0 &&
+
+    age <= V17_FINAL_LIVE_CONFIG.MAX_QUOTE_AGE_MS &&
+
+    quote.stale === false
+
+  );
+
+}
+
+// ==========================================
+// VERIFY ALL FOUR LIVE INDEXES
+// ==========================================
+
+async function v17VerifyFinalIndexData() {
+
+  const adapter = V17_FINAL_LIVE.adapter;
+
+  if (!adapter) return false;
+
+  const quotes = await adapter.getIndexQuotes();
+
+  if (!Array.isArray(quotes)) {
+
+    return false;
+
+  }
+
+  for (const symbol of
+
+    V17_FINAL_LIVE_CONFIG.INDEXES) {
+
+    const instrument = state.indexes.find(
+
+      item => item.symbol === symbol
+
+    );
+
+    if (!instrument) return false;
+
+    const quote = quotes.find(
+
+      item => item.symbol === symbol
+
+    );
+
+    if (
+
+      !v17ValidateFinalIndexQuote(
+
+        quote,
+
+        instrument.instrument_key
+
+      )
+
+    ) {
+
+      return false;
+
+    }
+
+  }
+
+  return true;
+
+}
+
+// ==========================================
+// LOW RAM PROTECTION
+// ==========================================
+
+async function v17FinalLiveMemoryCheck() {
+
+  const ramMB =
+
+    process.memoryUsage().rss / 1024 / 1024;
+
+  state.ramMB = Math.round(ramMB);
+
+  if (
+
+    ramMB >=
+
+    V17_FINAL_LIVE_CONFIG.RAM_CRITICAL_MB
+
+  ) {
+
+    v17InvalidateFinalLiveData(
+
+      'CRITICAL_RAM_PRESSURE'
+
+    );
+
+    console.error('[LIVE CRITICAL RAM]', ramMB);
+
+    await v17StopFinalLiveEngine();
+
+    return false;
+
+  }
+
+  if (
+
+    ramMB >=
+
+    V17_FINAL_LIVE_CONFIG.RAM_WARNING_MB
+
+  ) {
+
+    const reduced =
+
+      await V17_FINAL_LIVE.adapter
+
+        .reduceSubscriptions({
+
+          preserveIndexes: true,
+
+          preserveActiveTrades: true,
+
+          preserveActiveHedges: true,
+
+          removeInactiveOptions: true
+
+        });
+
+    if (reduced !== true) {
+
+      v17InvalidateFinalLiveData(
+
+        'SUBSCRIPTION_REDUCTION_FAILED'
+
+      );
+
+      return false;
+
+    }
+
+  }
+
+  return true;
+
+}
+
+// ==========================================
+// LIVE HEALTH MONITOR
+// ==========================================
+
+async function v17FinalLiveMonitor(generation) {
+
+  if (
+
+    !V17_FINAL_LIVE.running ||
+
+    V17_FINAL_LIVE.monitorBusy ||
+
+    generation !== V17_FINAL_LIVE.generation ||
+
+    state.shuttingDown
+
+  ) {
+
+    return;
+
+  }
+
+  V17_FINAL_LIVE.monitorBusy = true;
+
+  try {
+
+    V17_FINAL_LIVE.lastCheck = Date.now();
+
+    const status =
+
+      await V17_FINAL_LIVE.adapter.getStatus();
+
+    if (
+
+      !V17_FINAL_LIVE.running ||
+
+      generation !== V17_FINAL_LIVE.generation
+
+    ) return;
+
+    if (!status || status.source !== 'UPSTOX') {
+
+      v17InvalidateFinalLiveData(
+
+        'INVALID_LIVE_ENGINE_STATUS'
+
+      );
+
+      return;
+
+    }
+
+    if (status.authFailed === true) {
+
+      await v17BlockFinalLiveToken();
+
+      return;
+
+    }
+
+    V17_FINAL_LIVE.connected =
+
+      status.connected === true;
+
+    V17_FINAL_LIVE.lastMessage =
+
+      Number.isFinite(status.lastMessage)
+
+        ? status.lastMessage
+
+        : null;
+
+    if (!V17_FINAL_LIVE.connected) {
+
+      v17InvalidateFinalLiveData(
+
+        'WEBSOCKET_DISCONNECTED'
+
+      );
+
+      return;
+
+    }
+
+    if (
+
+      V17_FINAL_LIVE.lastMessage === null ||
+
+      Date.now() -
+
+        V17_FINAL_LIVE.lastMessage >
+
+        V17_FINAL_LIVE_CONFIG.HEARTBEAT_MS
+
+    ) {
+
+      v17InvalidateFinalLiveData(
+
+        'LIVE_FEED_INACTIVE'
+
+      );
+
+      return;
+
+    }
+
+    const memorySafe =
+
+      await v17FinalLiveMemoryCheck();
+
+    if (!memorySafe) return;
+
+    const verified =
+
+      await v17VerifyFinalIndexData();
+
+    if (
+
+      !V17_FINAL_LIVE.running ||
+
+      generation !== V17_FINAL_LIVE.generation ||
+
+      state.shuttingDown
+
+    ) return;
+
+    if (!verified) {
+
+      v17InvalidateFinalLiveData(
+
+        'INDEX_DATA_MISSING_OR_STALE'
+
+      );
+
+      return;
+
+    }
+
+    V17_FINAL_LIVE.verified = true;
+
+    V17_FINAL_LIVE.lastError = null;
+
+    if (state.validation) {
+
+      state.validation.liveDataVerified = true;
+
+    }
+
+    // Live data verification does not
+    // automatically approve trade entry.
+
+  } catch (error) {
+
+    v17InvalidateFinalLiveData(
+
+      'LIVE_MONITOR_ERROR'
+
+    );
+
+    logError('V17_FINAL_LIVE', error);
+
+  } finally {
+
+    V17_FINAL_LIVE.monitorBusy = false;
+
+    if (
+
+      V17_FINAL_LIVE.running &&
+
+      generation === V17_FINAL_LIVE.generation &&
+
+      !state.shuttingDown
+
+    ) {
+
+      V17_FINAL_LIVE.monitorTimer = setTimeout(
+
+        () => {
+
+          void v17FinalLiveMonitor(generation);
+
+        },
+
+        V17_FINAL_LIVE_CONFIG.REFRESH_MS
+
+      );
+
+    }
+
+  }
+
+}
+
+// ==========================================
+// START FINAL LIVE ENGINE
+// ==========================================
+
+async function v17StartFinalLiveEngine() {
+
+  if (
+
+    V17_FINAL_LIVE.starting ||
+
+    V17_FINAL_LIVE.running ||
+
+    V17_FINAL_LIVE.stopping ||
+
+    V17_FINAL_LIVE.monitorBusy ||
+
+    V17_FINAL_LIVE.tokenBlocked ||
+
+    state.shuttingDown
+
+  ) {
+
+    return {
+
+      valid: false,
+
+      reason: 'LIVE_START_BLOCKED'
+
+    };
+
+  }
+
+  if (!V17_FINAL_LIVE.adapter) {
+
+    return {
+
+      valid: false,
+
+      reason: 'LIVE_ADAPTER_MISSING'
+
+    };
+
+  }
+
+  if (
+
+    CONFIG.AUTO_ORDER !== false ||
+
+    CONFIG.MANUAL_TRADE_ONLY !== true ||
+
+    CONFIG.DATA_SOURCE !== 'UPSTOX'
+
+  ) {
+
+    return {
+
+      valid: false,
+
+      reason: 'UNSAFE_LIVE_CONFIGURATION'
+
+    };
+
+  }
+
+  V17_FINAL_LIVE.starting = true;
+
+  const generation =
+
+    ++V17_FINAL_LIVE.generation;
+
+  v17InvalidateFinalLiveData(
+
+    'LIVE_VERIFICATION_PENDING'
+
+  );
+
+  try {
+
+    const initialized =
+
+      await V17_FINAL_LIVE.adapter.initialize({
+
+        source: 'UPSTOX',
+
+        protoPath: path.join(
+
+          __dirname,
+
+          'MarketDataFeedV3.proto'
+
+        ),
+
+        heartbeatMs: 30000,
+
+        reconnectMs: 5000,
+
+        maxReconnectMs: 60000,
+
+        autoOrder: false,
+
+        manualTradeOnly: true
+
+      });
+
+    if (initialized !== true) {
+
+      throw new Error('LIVE_INITIALIZE_FAILED');
+
+    }
+
+    if (
+
+      state.shuttingDown ||
+
+      generation !== V17_FINAL_LIVE.generation
+
+    ) {
+
+      throw new Error('LIVE_START_CANCELLED');
+
+    }
+
+    const started =
+
+      await V17_FINAL_LIVE.adapter.start();
+
+    if (started !== true) {
+
+      throw new Error('LIVE_START_FAILED');
+
+    }
+
+    if (
+
+      state.shuttingDown ||
+
+      generation !== V17_FINAL_LIVE.generation
+
+    ) {
+
+      throw new Error('LIVE_START_CANCELLED');
+
+    }
+
+    V17_FINAL_LIVE.running = true;
+
+    V17_FINAL_LIVE.startedAt = Date.now();
+
+    void v17FinalLiveMonitor(generation);
+
+    console.log('[FINAL LIVE ENGINE STARTED]');
+
+    console.log('[LIVE DATA VERIFICATION PENDING]');
+
+    return {
+
+      valid: true,
+
+      running: true,
+
+      tradeEntryAllowed: false
+
+    };
+
+  } catch (error) {
+
+    v17InvalidateFinalLiveData(
+
+      'LIVE_START_FAILED'
+
+    );
+
+    logError('V17_LIVE_START', error);
+
+    await v17StopFinalLiveEngine();
+
+    return {
+
+      valid: false,
+
+      reason: 'LIVE_START_FAILED'
+
+    };
+
+  } finally {
+
+    V17_FINAL_LIVE.starting = false;
+
+  }
+
+}
+
+// ==========================================
+// STOP FINAL LIVE ENGINE
+// ==========================================
+
+async function v17StopFinalLiveEngine() {
+
+  if (V17_FINAL_LIVE.stopping) return false;
+
+  V17_FINAL_LIVE.stopping = true;
+
+  V17_FINAL_LIVE.running = false;
+
+  V17_FINAL_LIVE.connected = false;
+
+  V17_FINAL_LIVE.generation++;
+
+  clearTimeout(V17_FINAL_LIVE.monitorTimer);
+
+  V17_FINAL_LIVE.monitorTimer = null;
+
+  v17InvalidateFinalLiveData(
+
+    'LIVE_ENGINE_STOPPED'
+
+  );
+
+  try {
+
+    if (V17_FINAL_LIVE.adapter) {
+
+      const stopped =
+
+        await V17_FINAL_LIVE.adapter.stop();
+
+      if (stopped !== true) {
+
+        throw new Error('LIVE_STOP_NOT_CONFIRMED');
+
+      }
+
+    }
+
+    console.log('[FINAL LIVE ENGINE STOPPED]');
+
+    return true;
+
+  } catch (error) {
+
+    logError('V17_LIVE_STOP', error);
+
+    return false;
+
+  } finally {
+
+    V17_FINAL_LIVE.stopping = false;
+
+  }
+
+}
+
+// ==========================================
+// FINAL LIVE ENGINE STATUS
+// ==========================================
+
+function v17GetFinalLiveStatus() {
+
+  return {
+
+    source: 'UPSTOX',
+
+    adapterRegistered:
+
+      Boolean(V17_FINAL_LIVE.adapter),
+
+    starting: V17_FINAL_LIVE.starting,
+
+    running: V17_FINAL_LIVE.running,
+
+    connected: V17_FINAL_LIVE.connected,
+
+    verified: V17_FINAL_LIVE.verified,
+
+    tokenBlocked: V17_FINAL_LIVE.tokenBlocked,
+
+    lastMessage: V17_FINAL_LIVE.lastMessage,
+
+    lastCheck: V17_FINAL_LIVE.lastCheck,
+
+    lastError: V17_FINAL_LIVE.lastError,
+
+    ramMB: state.ramMB,
+
+    ramTargetMB: 250,
+
+    refreshMs: 1000,
+
+    tradeEntryAllowed: false,
+
+    autoOrder: false,
+
+    manualTradeOnly: true
+
+  };
+
+}
+
+// ==========================================
+// CONFIGURATION LOGS
+// ==========================================
+
+console.log('[V17 FINAL LIVE CONTROLLER LOADED]');
+
+console.log('[UPSTOX V3 ADAPTER REQUIRED]');
+
+console.log('[FOUR INDEX VALIDATION READY]');
+
+console.log('[LIVE QUOTE FRESHNESS CHECK READY]');
+
+console.log('[TOKEN ERROR LOCK READY]');
+
+console.log('[DUPLICATE MONITOR PROTECTION READY]');
+
+console.log('[ONE SECOND HEALTH MONITOR READY]');
+
+console.log('[RAM TARGET 250 MB]');
+
+console.log('[RAM WARNING 300 MB]');
+
+console.log('[CRITICAL RAM PROTECTION 420 MB]');
+
+console.log('[ACTIVE HEDGE PRESERVATION REQUIRED]');
+
+console.log('[LIVE DATA VERIFICATION PENDING]');
+
+console.log('[LIVE ADAPTER CONNECTION PENDING]');
+
+console.log('[LIVE ENTRY DISABLED]');
+
+console.log('[LIVE UPSTOX DATA ONLY]');
+
+console.log('[AUTO ORDER DISABLED]');
+
+console.log('[MANUAL TRADE ONLY]');
+
+// ==========================================
+// END OF PART 15A-4
+// ==========================================
+    
+// ==========================================
+// SMART TRADE INDIA V17 PRO
+// PART 15A-5A - FINAL SCHEDULER CONFIG
+// ==========================================
+
+const V17_FINAL_SCHEDULER_CONFIG = Object.freeze({
+
+  TIMEZONE: 'Asia/Kolkata',
+
+  INSTRUMENT_REFRESH: '06:30',
+
+  GLOBAL_SCAN: '08:30',
+
+  NEWS_SCAN: '08:45',
+
+  PREMARKET_SCAN: '09:00',
+
+  WATCH_SCAN: '09:10',
+
+  FIRST_CONFIRMATION: '09:20',
+
+  CONTINUATION_CONFIRMATION: '09:25',
+
+  MARKET_OPEN: '09:15',
+
+  MARKET_CLOSE: '15:30',
+
+  INDEX_INTERVAL_MS: 300000,
+
+  STOCK_INTERVAL_MS: 300000,
+
+  INDEX_PRIORITY: true,
+
+  COMPLETED_CANDLE_ONLY: true,
+
+  HOLIDAY_PROTECTION: true,
+
+  DUPLICATE_SCAN_PROTECTION: true,
+
+  RAM_TARGET_MB: 250,
+
+  RAM_WARNING_MB: 300,
+
+  RAM_CRITICAL_MB: 420,
+
+  STOCK_CONCURRENCY: 2,
+
+  LOW_RAM_CONCURRENCY: 1,
+
+  DATA_SOURCE: 'UPSTOX',
+
+  AUTO_ORDER: false,
+
+  MANUAL_TRADE_ONLY: true
+
+});
+
+// ==========================================
+// FINAL SCHEDULER STATE
+// ==========================================
+
+const V17_FINAL_SCHEDULER = {
+
+  adapter: null,
+
+  starting: false,
+
+  running: false,
+
+  stopping: false,
+
+  startedAt: null,
+
+  lastError: null
+
+};
+
+// ==========================================
+// REGISTER SCHEDULER ADAPTER
+// ==========================================
+
+function v17RegisterFinalSchedulerAdapter(adapter) {
+
+  const requiredMethods = [
+
+    'initialize',
+
+    'start',
+
+    'stop',
+
+    'getStatus',
+
+    'validateCalendar',
+
+    'manualScan'
+
+  ];
+
+  if (
+
+    V17_FINAL_SCHEDULER.adapter ||
+
+    V17_FINAL_SCHEDULER.running ||
+
+    V17_FINAL_SCHEDULER.starting ||
+
+    state.shuttingDown
+
+  ) {
+
+    throw new Error('SCHEDULER_REGISTRATION_LOCKED');
+
+  }
+
+  if (!adapter || typeof adapter !== 'object') {
+
+    throw new Error('SCHEDULER_ADAPTER_REQUIRED');
+
+  }
+
+  for (const method of requiredMethods) {
+
+    if (typeof adapter[method] !== 'function') {
+
+      throw new Error(
+
+        'SCHEDULER_METHOD_MISSING: ' + method
+
+      );
+
+    }
+
+  }
+
+  V17_FINAL_SCHEDULER.adapter = adapter;
+
+  console.log('[FINAL SCHEDULER ADAPTER REGISTERED]');
+
+}
+
+// ==========================================
+// END OF PART 15A-5A
+// ==========================================
+
+// ==========================================
+// SMART TRADE INDIA V17 PRO
+// PART 15A-5B - SCANNER SAFETY GATE
+// ==========================================
+
+async function v17FinalScannerSafetyGate() {
+
+  if (state.shuttingDown) {
+
+    return {
+
+      allowed: false,
+
+      reason: 'SERVER_SHUTTING_DOWN'
+
+    };
+
+  }
+
+  if (
+
+    CONFIG.DATA_SOURCE !== 'UPSTOX' ||
+
+    CONFIG.AUTO_ORDER !== false ||
+
+    CONFIG.MANUAL_TRADE_ONLY !== true
+
+  ) {
+
+    return {
+
+      allowed: false,
+
+      reason: 'UNSAFE_CONFIGURATION'
+
+    };
+
+  }
+
+  const adapter = V17_FINAL_SCHEDULER.adapter;
+
+  if (!adapter) {
+
+    return {
+
+      allowed: false,
+
+      reason: 'SCHEDULER_ADAPTER_MISSING'
+
+    };
+
+  }
+
+  const clock = getISTClock();
+
+  if (
+
+    clock.totalMinutes < 560 ||
+
+    clock.totalMinutes >= 930
+
+  ) {
+
+    return {
+
+      allowed: false,
+
+      reason: 'OUTSIDE_ENTRY_SCAN_HOURS'
+
+    };
+
+  }
+
+  let calendar;
+
+  try {
+
+    calendar = await adapter.validateCalendar({
+
+      date: clock.date,
+
+      timezone: 'Asia/Kolkata'
+
+    });
+
+  } catch (error) {
+
+    logError('V17_CALENDAR', error);
+
+    return {
+
+      allowed: false,
+
+      reason: 'CALENDAR_VALIDATION_FAILED'
+
+    };
+
+  }
+
+  if (
+
+    !calendar ||
+
+    calendar.verified !== true ||
+
+    calendar.date !== clock.date ||
+
+    calendar.tradingDay !== true
+
+  ) {
+
+    return {
+
+      allowed: false,
+
+      reason: 'HOLIDAY_OR_UNVERIFIED_CALENDAR'
+
+    };
+
+  }
+
+  const ramMB =
+
+    process.memoryUsage().rss / 1024 / 1024;
+
+  state.ramMB = Math.round(ramMB);
+
+  if (ramMB >= 420) {
+
+    return {
+
+      allowed: false,
+
+      reason: 'CRITICAL_RAM_PRESSURE'
+
+    };
+
+  }
+
+  if (API_ENGINE.authFailed === true) {
+
+    return {
+
+      allowed: false,
+
+      reason: 'UPSTOX_TOKEN_ERROR'
+
+    };
+
+  }
+
+  if (API_ENGINE.blockedUntil > Date.now()) {
+
+    return {
+
+      allowed: false,
+
+      reason: 'UPSTOX_RATE_LIMIT_COOLDOWN'
+
+    };
+
+  }
+
+  const memory = canStartNewScan();
+
+  if (!memory || memory.allowed !== true) {
+
+    return {
+
+      allowed: false,
+
+      reason: 'MEMORY_ENGINE_SCAN_BLOCK'
+
+    };
+
+  }
+
+  const master = validateMasterForScan();
+
+  if (!master || master.allowed !== true) {
+
+    return {
+
+      allowed: false,
+
+      reason: 'INSTRUMENT_MASTER_NOT_READY'
+
+    };
+
+  }
+
+  const expected = expectedCompletedCandle();
+
+  if (expected === null || expected === undefined) {
+
+    return {
+
+      allowed: false,
+
+      reason: 'COMPLETED_CANDLE_UNAVAILABLE'
+
+    };
+
+  }
+
+  return {
+
+    allowed: true,
+
+    reason: 'SCAN_VALIDATION_PASSED',
+
+    expectedCandle: expected,
+
+    masterGeneration: master.generation,
+
+    indexPriority: true,
+
+    concurrency: ramMB >= 250 ? 1 : 2,
+
+    source: 'UPSTOX',
+
+    tradeEntryAllowed: false
+
+  };
+
+}
+
+// ==========================================
+// END OF PART 15A-5B
+// ==========================================
+  
+// ==========================================
+// SMART TRADE INDIA V17 PRO
+// PART 15A-5C - FINAL SCHEDULER STARTUP
+// ==========================================
+
+async function v17StartFinalScheduler() {
+
+  if (
+
+    V17_FINAL_SCHEDULER.starting ||
+
+    V17_FINAL_SCHEDULER.running ||
+
+    V17_FINAL_SCHEDULER.stopping ||
+
+    state.shuttingDown
+
+  ) {
+
+    return {
+
+      valid: false,
+
+      reason: 'SCHEDULER_START_BLOCKED'
+
+    };
+
+  }
+
+  const adapter = V17_FINAL_SCHEDULER.adapter;
+
+  if (!adapter) {
+
+    return {
+
+      valid: false,
+
+      reason: 'SCHEDULER_ADAPTER_MISSING'
+
+    };
+
+  }
+
+  if (
+
+    CONFIG.AUTO_ORDER !== false ||
+
+    CONFIG.MANUAL_TRADE_ONLY !== true ||
+
+    CONFIG.DATA_SOURCE !== 'UPSTOX'
+
+  ) {
+
+    return {
+
+      valid: false,
+
+      reason: 'UNSAFE_CONFIGURATION'
+
+    };
+
+  }
+
+  V17_FINAL_SCHEDULER.starting = true;
+
+  try {
+
+    const initialized = await adapter.initialize({
+
+      ...V17_FINAL_SCHEDULER_CONFIG,
+
+      beforeMarketScan:
+
+        v17FinalScannerSafetyGate
+
+    });
+
+    if (initialized !== true) {
+
+      throw new Error('SCHEDULER_INITIALIZE_FAILED');
+
+    }
+
+    if (state.shuttingDown) {
+
+      throw new Error('SCHEDULER_START_CANCELLED');
+
+    }
+
+    const started = await adapter.start();
+
+    if (started !== true) {
+
+      throw new Error('SCHEDULER_START_FAILED');
+
+    }
+
+    if (state.shuttingDown) {
+
+      throw new Error('SCHEDULER_START_CANCELLED');
+
+    }
+
+    V17_FINAL_SCHEDULER.running = true;
+
+    V17_FINAL_SCHEDULER.startedAt = Date.now();
+
+    V17_FINAL_SCHEDULER.lastError = null;
+
+    console.log('[FINAL SCHEDULER STARTED]');
+
+    console.log('[INDEX PRIORITY REQUIRED]');
+
+    console.log('[LIVE ENTRY DISABLED]');
+
+    return {
+
+      valid: true,
+
+      running: true,
+
+      tradeEntryAllowed: false
+
+    };
+
+  } catch (error) {
+
+    V17_FINAL_SCHEDULER.lastError =
+
+      'SCHEDULER_START_FAILED';
+
+    logError('V17_SCHEDULER_START', error);
+
+    await v17StopFinalScheduler();
+
+    return {
+
+      valid: false,
+
+      reason: 'SCHEDULER_START_FAILED'
+
+    };
+
+  } finally {
+
+    V17_FINAL_SCHEDULER.starting = false;
+
+  }
+
+}
+
+// ==========================================
+// STOP FINAL SCHEDULER
+// ==========================================
+
+async function v17StopFinalScheduler() {
+
+  if (V17_FINAL_SCHEDULER.stopping) {
+
+    return false;
+
+  }
+
+  V17_FINAL_SCHEDULER.stopping = true;
+
+  V17_FINAL_SCHEDULER.running = false;
+
+  try {
+
+    const adapter = V17_FINAL_SCHEDULER.adapter;
+
+    if (adapter) {
+
+      const stopped = await adapter.stop();
+
+      if (stopped !== true) {
+
+        throw new Error('SCHEDULER_STOP_FAILED');
+
+      }
+
+    }
+
+    console.log('[FINAL SCHEDULER STOPPED]');
+
+    return true;
+
+  } catch (error) {
+
+    logError('V17_SCHEDULER_STOP', error);
+
+    return false;
+
+  } finally {
+
+    V17_FINAL_SCHEDULER.stopping = false;
+
+  }
+
+}
+
+// ==========================================
+// END OF PART 15A-5C
+// ==========================================
+
+// ==========================================
+// SMART TRADE INDIA V17 PRO
+// PART 15A-5D - MANUAL SCAN INTEGRATION
+// ==========================================
+
+let v17FinalManualScanRunning = false;
+
+async function v17FinalManualScan(type = 'ALL') {
+
+  if (!['INDEX', 'STOCK', 'ALL'].includes(type)) {
+
+    return {
+
+      valid: false,
+
+      reason: 'INVALID_SCAN_TYPE'
+
+    };
+
+  }
+
+  if (
+
+    v17FinalManualScanRunning ||
+
+    !V17_FINAL_SCHEDULER.running ||
+
+    state.shuttingDown
+
+  ) {
+
+    return {
+
+      valid: false,
+
+      reason: 'MANUAL_SCAN_BLOCKED'
+
+    };
+
+  }
+
+  v17FinalManualScanRunning = true;
+
+  try {
+
+    const gate = await v17FinalScannerSafetyGate();
+
+    if (!gate.allowed) {
+
+      return {
+
+        valid: false,
+
+        reason: gate.reason
+
+      };
+
+    }
+
+    const result =
+
+      await V17_FINAL_SCHEDULER.adapter.manualScan({
+
+        type,
+
+        indexPriority: true,
+
+        sharedScanLockRequired: true,
+
+        concurrency: gate.concurrency,
+
+        expectedCandle: gate.expectedCandle,
+
+        masterGeneration: gate.masterGeneration,
+
+        completedCandleOnly: true,
+
+        source: 'UPSTOX',
+
+        autoOrder: false,
+
+        tradeEntryAllowed: false
+
+      });
+
+    if (!result || result.valid !== true) {
+
+      return {
+
+        valid: false,
+
+        reason: 'SCAN_NOT_COMPLETED'
+
+      };
+
+    }
+
+    return {
+
+      valid: true,
+
+      result,
+
+      autoOrder: false,
+
+      tradeEntryAllowed: false
+
+    };
+
+  } catch (error) {
+
+    logError('V17_MANUAL_SCAN', error);
+
+    return {
+
+      valid: false,
+
+      reason: 'MANUAL_SCAN_FAILED'
+
+    };
+
+  } finally {
+
+    v17FinalManualScanRunning = false;
+
+  }
+
+}
+
+// ==========================================
+// FINAL SCHEDULER STATUS
+// ==========================================
+
+async function v17GetFinalSchedulerStatus() {
+
+  let engineStatus = null;
+
+  if (V17_FINAL_SCHEDULER.adapter) {
+
+    try {
+
+      engineStatus =
+
+        await V17_FINAL_SCHEDULER.adapter.getStatus();
+
+    } catch (error) {
+
+      logError('V17_SCHEDULER_STATUS', error);
+
+    }
+
+  }
+
+  return {
+
+    source: 'UPSTOX',
+
+    adapterRegistered:
+
+      Boolean(V17_FINAL_SCHEDULER.adapter),
+
+    running: V17_FINAL_SCHEDULER.running,
+
+    starting: V17_FINAL_SCHEDULER.starting,
+
+    startedAt: V17_FINAL_SCHEDULER.startedAt,
+
+    lastError: V17_FINAL_SCHEDULER.lastError,
+
+    manualScanRunning: v17FinalManualScanRunning,
+
+    timetable: V17_FINAL_SCHEDULER_CONFIG,
+
+    engineStatus,
+
+    ramMB: state.ramMB,
+
+    autoOrder: false,
+
+    manualTradeOnly: true
+
+  };
+
+}
+
+// ==========================================
+// CONFIGURATION LOGS
+// ==========================================
+
+console.log('[V17 FINAL SCHEDULER CONTROLLER LOADED]');
+
+console.log('[06:30 INSTRUMENT REFRESH CONFIGURED]');
+
+console.log('[08:30 GLOBAL SCAN CONFIGURED]');
+
+console.log('[08:45 NEWS SCAN CONFIGURED]');
+
+console.log('[09:00 PREMARKET SCAN CONFIGURED]');
+
+console.log('[09:10 WATCH SCAN CONFIGURED]');
+
+console.log('[09:20 FIRST CONFIRMATION CONFIGURED]');
+
+console.log('[09:25 CONTINUATION CONFIGURED]');
+
+console.log('[5 MINUTE INDEX SCAN CONFIGURED]');
+
+console.log('[5 MINUTE FNO SCAN CONFIGURED]');
+
+console.log('[INDEX PRIORITY REQUIRED]');
+
+console.log('[HOLIDAY VALIDATION REQUIRED]');
+
+console.log('[SHARED SCAN LOCK REQUIRED]');
+
+console.log('[API RATE LIMIT PROTECTION READY]');
+
+console.log('[MANUAL SCAN CONTROLLER READY]');
+
+console.log('[RAM TARGET 250 MB]');
+
+console.log('[LIVE UPSTOX DATA ONLY]');
+
+console.log('[MISSING DATA = WAIT]');
+
+console.log('[AUTO ORDER DISABLED]');
+
+console.log('[MANUAL TRADE ONLY]');
+
+console.log('[SCHEDULER ADAPTER CONNECTION PENDING]');
+
+console.log('[FINAL SERVER STARTUP PENDING]');
+
+// ==========================================
+// END OF PART 15A-5D
+// ==========================================
+  
