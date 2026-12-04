@@ -727,4 +727,46 @@ console.log('[MANUAL TRADE ONLY]');
 // ==========================================
 // END OF PART 14C
 // ==========================================
-  
+  async function checkHealth() {
+  try {
+    const response = await fetch('/health', {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(12000)
+    });
+    const health = await response.json();
+
+    v17SetText('server', health.status || 'UNKNOWN');
+    v17SetText('scanner', health.ready === true ? 'READY' : 'WAIT');
+  } catch {
+    v17SetText('server', 'UNAVAILABLE');
+    v17SetText('scanner', 'UNKNOWN');
+  } finally {
+    setTimeout(checkHealth, 10000);
+  }
+}
+
+function connectDashboardForm() {
+  const form = document.getElementById('access');
+  const input = document.getElementById('key');
+
+  if (form && input) {
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      const key = input.value.trim();
+      if (!key) return;
+
+      v17SetDashboardKey(key);
+      input.value = '';
+      v17SetText('dashboard-status', 'Connecting…');
+      v17StartDashboard();
+    });
+  }
+
+  checkHealth();
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', connectDashboardForm);
+} else {
+  connectDashboardForm();
+}
