@@ -27282,3 +27282,5739 @@ console.log('================================');
 // END OF PART 10B-4
 // ==========================================
     
+
+// ==========================================
+// SMART TRADE INDIA V17 PRO
+// PART 11A-1 - LIVE MARKET CONFIGURATION
+// ==========================================
+
+const V17WebSocket = require('ws');
+const V17Protobuf = require('protobufjs');
+
+const V17_LIVE_CONFIG = Object.freeze({
+
+  REFRESH_MS: 1000,
+
+  HEARTBEAT_MS: 30000,
+
+  CONNECTION_TIMEOUT_MS: 15000,
+
+  MAX_QUOTE_AGE_MS: 10000,
+
+  MAX_HEARTBEAT_AGE_MS: 90000,
+
+  RECONNECT_MIN_MS: 5000,
+
+  RECONNECT_MAX_MS: 120000,
+
+  REST_BACKUP_INTERVAL_MS: 15000,
+
+  SUBSCRIPTION_INTERVAL_MS: 5000,
+
+  MAX_SUBSCRIPTIONS: 100,
+
+  MAX_MESSAGE_BYTES: 2 * 1024 * 1024,
+
+  MAX_ALERTS: 200,
+
+  RAM_TARGET_MB: 250,
+
+  RAM_WARNING_MB: 300,
+
+  RAM_CRITICAL_MB: 420,
+
+  AUTO_ORDER: false,
+
+  MANUAL_TRADE_ONLY: true
+
+});
+
+const V17_LIVE_ENGINE = {
+
+  socket: null,
+
+  decoder: null,
+
+  running: false,
+
+  connecting: false,
+
+  connected: false,
+
+  authBlocked: false,
+
+  reconnectTimer: null,
+
+  heartbeatTimer: null,
+
+  subscriptionTimer: null,
+
+  monitorTimer: null,
+
+  restTimer: null,
+
+  reconnectAttempts: 0,
+
+  connectionGeneration: 0,
+
+  lastHeartbeat: null,
+
+  lastMessage: null,
+
+  lastConnected: null,
+
+  lastError: null,
+
+  restRunning: false,
+
+  subscriptions: new Set(),
+
+  quotes: new Map(),
+
+  segmentStatus: {},
+
+  tradeMarks: new Map(),
+
+  tradePlans: new Map(),
+
+  reversalChecks: new Map(),
+
+  exitAlerts: [],
+
+  alertKeys: new Set(),
+
+  stats: {
+
+    messages: 0,
+
+    decoded: 0,
+
+    decodeErrors: 0,
+
+    reconnects: 0,
+
+    staleQuotes: 0,
+
+    restRequests: 0,
+
+    droppedQuotes: 0
+
+  }
+
+};
+
+// ==========================================
+// PROTOBUF DECODER
+// ==========================================
+
+async function v17LoadMarketProto() {
+
+  const protoPath = path.join(
+
+    __dirname,
+
+    'MarketDataFeedV3.proto'
+
+  );
+
+  if (!fs.existsSync(protoPath)) {
+
+    throw new Error('UPSTOX_V3_PROTO_FILE_MISSING');
+
+  }
+
+  const root = await V17Protobuf.load(protoPath);
+
+  V17_LIVE_ENGINE.decoder = root.lookupType(
+
+    'com.upstox.marketdatafeederv3udapi.rpc.proto.FeedResponse'
+
+  );
+
+  console.log('[V17 PROTOBUF DECODER LOADED]');
+
+}
+
+// ==========================================
+// PRIORITY SUBSCRIPTION UNIVERSE
+// ==========================================
+
+function v17GetLiveSubscriptionKeys() {
+
+  const required = new Set();
+
+  const optional = new Set();
+
+  const add = (set, key) => {
+
+    if (typeof key === 'string' && key.includes('|')) {
+
+      set.add(key);
+
+    }
+
+  };
+
+  // Priority 1: actual manual trades.
+
+  for (const trade of
+
+    V17_RISK_ENGINE.manualTrades.values()
+
+  ) {
+
+    add(required, trade.optionKey);
+
+    add(required, trade.hedgeKey);
+
+  }
+
+  // Priority 2: pending risk reservations.
+
+  for (const item of
+
+    V17_RISK_ENGINE.reservations.values()
+
+  ) {
+
+    add(required, item.optionKey);
+
+    add(required, item.hedgeKey);
+
+  }
+
+  // Priority 3: all four indexes and futures.
+
+  for (const item of state.indexes) {
+
+    add(required, item.instrument_key);
+
+    add(required, item.futureKey);
+
+  }
+
+  // Priority 4: selected option candidates.
+
+  for (const selection of
+
+    V17_OPTION_ENGINE.selections.values()
+
+  ) {
+
+    if (
+
+      selection.candleTime ===
+
+        expectedCompletedCandle()
+
+    ) {
+
+      add(optional, selection.option?.instrumentKey);
+
+    }
+
+  }
+
+  if (
+
+    required.size >
+
+      V17_LIVE_CONFIG.MAX_SUBSCRIPTIONS
+
+  ) {
+
+    v17LockCapital('LIVE_SUBSCRIPTION_CAPACITY_EXCEEDED');
+
+    // Existing trade monitoring has priority.
+
+    return [...required];
+
+  }
+
+  const result = [...required];
+
+  if (state.ramMB < V17_LIVE_CONFIG.RAM_TARGET_MB) {
+
+    for (const key of optional) {
+
+      if (result.length >=
+
+        V17_LIVE_CONFIG.MAX_SUBSCRIPTIONS) break;
+
+      if (!required.has(key)) result.push(key);
+
+    }
+
+  }
+
+  return result;
+
+}
+
+console.log('[V17 LIVE CONFIGURATION LOADED]');
+console.log('[PRIORITY SUBSCRIPTION READY]');
+console.log('[LOW RAM LIVE ENGINE READY]');
+
+// ==========================================
+// END OF PART 11A-1
+// ==========================================
+  
+// ==========================================
+// PART 11A-2 - UPSTOX V3 CONNECTION ENGINE
+// ==========================================
+
+async function v17GetAuthorizedWebSocketURL() {
+
+  const response = await api(
+
+    '/v3/feed/market-data-feed/authorize',
+
+    'INDEX'
+
+  );
+
+  const uri = response.data?.authorized_redirect_uri;
+
+  if (!uri) {
+
+    throw new Error('WEBSOCKET_AUTH_URL_MISSING');
+
+  }
+
+  const url = new URL(uri);
+
+  if (
+
+    url.protocol !== 'wss:' ||
+
+    !url.hostname.endsWith('.upstox.com') ||
+
+    url.username ||
+
+    url.password
+
+  ) {
+
+    throw new Error('INVALID_WEBSOCKET_AUTH_URL');
+
+  }
+
+  return uri;
+
+}
+
+// ==========================================
+// SEND BINARY SUBSCRIPTION
+// ==========================================
+
+function v17SendSubscription(method, keys) {
+
+  const socket = V17_LIVE_ENGINE.socket;
+
+  if (
+
+    !socket ||
+
+    socket.readyState !== V17WebSocket.OPEN ||
+
+    !keys.length
+
+  ) {
+
+    return false;
+
+  }
+
+  const payload = {
+
+    guid: crypto.randomUUID(),
+
+    method,
+
+    data: {
+
+      mode: 'full',
+
+      instrumentKeys: keys
+
+    }
+
+  };
+
+  socket.send(
+
+    Buffer.from(JSON.stringify(payload)),
+
+    { binary: true },
+
+    error => {
+
+      if (error && socket === V17_LIVE_ENGINE.socket) {
+
+        socket.terminate();
+
+      }
+
+    }
+
+  );
+
+  return true;
+
+}
+
+// ==========================================
+// SUBSCRIPTION SYNCHRONIZATION
+// ==========================================
+
+function v17SyncSubscriptions() {
+
+  const engine = V17_LIVE_ENGINE;
+
+  if (!engine.connected) return;
+
+  const desired = new Set(
+
+    v17GetLiveSubscriptionKeys()
+
+  );
+
+  const remove = [...engine.subscriptions]
+
+    .filter(key => !desired.has(key));
+
+  const add = [...desired]
+
+    .filter(key => !engine.subscriptions.has(key));
+
+  if (remove.length) {
+
+    if (v17SendSubscription('unsub', remove)) {
+
+      for (const key of remove) {
+
+        engine.subscriptions.delete(key);
+
+        engine.quotes.delete(key);
+
+      }
+
+    }
+
+  }
+
+  if (add.length) {
+
+    if (v17SendSubscription('sub', add)) {
+
+      for (const key of add) {
+
+        engine.subscriptions.add(key);
+
+      }
+
+    }
+
+  }
+
+}
+
+// ==========================================
+// RECONNECT BACKOFF
+// ==========================================
+
+function v17ScheduleReconnect() {
+
+  const engine = V17_LIVE_ENGINE;
+
+  if (
+
+    !engine.running ||
+
+    state.shuttingDown ||
+
+    engine.authBlocked ||
+
+    API_ENGINE.authFailed ||
+
+    engine.reconnectTimer
+
+  ) {
+
+    return;
+
+  }
+
+  const delay = Math.min(
+
+    V17_LIVE_CONFIG.RECONNECT_MAX_MS,
+
+    V17_LIVE_CONFIG.RECONNECT_MIN_MS *
+
+      2 ** Math.min(engine.reconnectAttempts, 5)
+
+  );
+
+  engine.reconnectAttempts++;
+
+  engine.reconnectTimer = setTimeout(() => {
+
+    engine.reconnectTimer = null;
+
+    void v17ConnectMarketWebSocket();
+
+  }, delay);
+
+  engine.reconnectTimer.unref?.();
+
+  console.log('[V17 WS RECONNECT SCHEDULED]', delay);
+
+}
+
+// ==========================================
+// MAIN WEBSOCKET CONNECTION
+// ==========================================
+
+async function v17ConnectMarketWebSocket() {
+
+  const engine = V17_LIVE_ENGINE;
+
+  if (
+
+    !engine.running ||
+
+    engine.connecting ||
+
+    engine.socket ||
+
+    engine.authBlocked ||
+
+    API_ENGINE.authFailed ||
+
+    state.shuttingDown
+
+  ) {
+
+    return false;
+
+  }
+
+  engine.connecting = true;
+
+  const generation = ++engine.connectionGeneration;
+
+  try {
+
+    const url = await v17GetAuthorizedWebSocketURL();
+
+    if (
+
+      !engine.running ||
+
+      state.shuttingDown ||
+
+      generation !== engine.connectionGeneration
+
+    ) {
+
+      return false;
+
+    }
+
+    const socket = new V17WebSocket(url, {
+
+      handshakeTimeout:
+
+        V17_LIVE_CONFIG.CONNECTION_TIMEOUT_MS,
+
+      maxPayload:
+
+        V17_LIVE_CONFIG.MAX_MESSAGE_BYTES,
+
+      perMessageDeflate: false,
+
+      followRedirects: false
+
+    });
+
+    engine.socket = socket;
+
+    const current = () =>
+
+      engine.socket === socket &&
+
+      generation === engine.connectionGeneration;
+
+    socket.on('open', () => {
+
+      if (!current()) return;
+
+      engine.connecting = false;
+
+      engine.connected = true;
+
+      engine.lastConnected = Date.now();
+
+      engine.lastHeartbeat = Date.now();
+
+      engine.subscriptions.clear();
+
+      engine.stats.reconnects++;
+
+      state.websocket.connected = true;
+
+      state.websocket.connecting = false;
+
+      v17SyncSubscriptions();
+
+      console.log('[V17 UPSTOX WS CONNECTED]');
+
+    });
+
+    socket.on('message', (buffer, isBinary) => {
+
+      if (!current() || !isBinary) return;
+
+      engine.lastHeartbeat = Date.now();
+
+      engine.lastMessage = Date.now();
+
+      state.websocket.lastMessage = Date.now();
+
+      engine.stats.messages++;
+
+      try {
+
+        const decoded = engine.decoder.decode(buffer);
+
+        const data = engine.decoder.toObject(decoded, {
+
+          longs: String,
+
+          enums: String,
+
+          defaults: false
+
+        });
+
+        v17ProcessMarketFeed(data);
+
+        engine.stats.decoded++;
+
+        engine.reconnectAttempts = 0;
+
+      } catch {
+
+        engine.stats.decodeErrors++;
+
+      }
+
+    });
+
+    socket.on('ping', () => {
+
+      if (current()) {
+
+        engine.lastHeartbeat = Date.now();
+
+      }
+
+    });
+
+    socket.on('pong', () => {
+
+      if (current()) {
+
+        engine.lastHeartbeat = Date.now();
+
+      }
+
+    });
+
+    socket.on('unexpected-response', (request, response) => {
+
+      if (!current()) return;
+
+      if ([401, 403].includes(response.statusCode)) {
+
+        engine.authBlocked = true;
+
+        v17LockCapital('WEBSOCKET_AUTHORIZATION_FAILED');
+
+      }
+
+      response.resume();
+
+      socket.terminate();
+
+    });
+
+    socket.on('error', () => {
+
+      if (!current()) return;
+
+      // Do not log the signed authorization URL.
+
+      engine.lastError = 'WEBSOCKET_CONNECTION_ERROR';
+
+      socket.terminate();
+
+    });
+
+    socket.on('close', () => {
+
+      if (!current()) return;
+
+      engine.socket = null;
+
+      engine.connected = false;
+
+      engine.connecting = false;
+
+      engine.subscriptions.clear();
+
+      engine.segmentStatus = {};
+
+      state.websocket.connected = false;
+
+      state.websocket.connecting = false;
+
+      console.warn('[V17 UPSTOX WS DISCONNECTED]');
+
+      v17ScheduleReconnect();
+
+    });
+
+    return true;
+
+  } catch (error) {
+
+    if (generation !== engine.connectionGeneration) {
+
+      return false;
+
+    }
+
+    engine.connecting = false;
+
+    engine.lastError = 'WEBSOCKET_AUTH_REQUEST_FAILED';
+
+    if (
+
+      API_ENGINE.authFailed ||
+
+      [401, 403].includes(error.status)
+
+    ) {
+
+      engine.authBlocked = true;
+
+      v17LockCapital('UPSTOX_TOKEN_OR_ACCESS_ERROR');
+
+    } else {
+
+      v17ScheduleReconnect();
+
+    }
+
+    return false;
+
+  } finally {
+
+    if (!engine.socket) {
+
+      engine.connecting = false;
+
+    }
+
+  }
+
+}
+
+// ==========================================
+// HEARTBEAT MONITOR
+// ==========================================
+
+function v17CheckWebSocketHeartbeat() {
+
+  const engine = V17_LIVE_ENGINE;
+
+  if (!engine.connected || !engine.socket) return;
+
+  const age = Date.now() - engine.lastHeartbeat;
+
+  if (
+
+    age > V17_LIVE_CONFIG.MAX_HEARTBEAT_AGE_MS
+
+  ) {
+
+    console.warn('[V17 WS HEARTBEAT TIMEOUT]');
+
+    engine.socket.terminate();
+
+    return;
+
+  }
+
+  if (
+
+    engine.socket.readyState === V17WebSocket.OPEN
+
+  ) {
+
+    engine.socket.ping();
+
+  }
+
+}
+
+console.log('[V17 WEBSOCKET CONNECTION ENGINE LOADED]');
+console.log('[RECONNECT BACKOFF READY]');
+console.log('[DUPLICATE CONNECTION PROTECTION READY]');
+console.log('[HEARTBEAT PROTECTION READY]');
+console.log('[TOKEN ERROR PROTECTION READY]');
+
+// ==========================================
+// END OF PART 11A-2
+// ==========================================
+    
+// ==========================================
+// PART 11A-3 - LIVE MARKET DATA DECODER
+// ==========================================
+
+function v17StoreLiveQuote(key, quote) {
+
+  const engine = V17_LIVE_ENGINE;
+
+  const previous = engine.quotes.get(key);
+
+  if (
+
+    previous &&
+
+    previous.timestamp > quote.timestamp
+
+  ) {
+
+    return false;
+
+  }
+
+  engine.quotes.set(key, quote);
+
+  return true;
+
+}
+
+// ==========================================
+// NORMALIZE V3 MARKET FEED
+// ==========================================
+
+function v17ProcessMarketFeed(data) {
+
+  const engine = V17_LIVE_ENGINE;
+
+  if (data.marketInfo?.segmentStatus) {
+
+    engine.segmentStatus = {
+
+      ...data.marketInfo.segmentStatus
+
+    };
+
+  }
+
+  const timestamp = v17OptionTimestamp(
+
+    data.currentTs
+
+  );
+
+  if (
+
+    !v17IsFreshOptionTimestamp(timestamp)
+
+  ) {
+
+    engine.stats.staleQuotes++;
+
+    return;
+
+  }
+
+  for (const [key, feed] of
+
+    Object.entries(data.feeds || {})
+
+  ) {
+
+    if (!engine.subscriptions.has(key)) {
+
+      engine.stats.droppedQuotes++;
+
+      continue;
+
+    }
+
+    const market = feed.fullFeed?.marketFF;
+
+    const index = feed.fullFeed?.indexFF;
+
+    const first = feed.firstLevelWithGreeks;
+
+    const ltpc =
+
+      market?.ltpc ||
+
+      index?.ltpc ||
+
+      first?.ltpc ||
+
+      feed.ltpc;
+
+    if (!ltpc) continue;
+
+    const ltp = safeNumber(ltpc.ltp);
+
+    const previousClose = safeNumber(ltpc.cp);
+
+    const lastTradeTime = v17OptionTimestamp(
+
+      ltpc.ltt
+
+    );
+
+    if (ltp === null || ltp <= 0) continue;
+
+    const greeks =
+
+      market?.optionGreeks ||
+
+      first?.optionGreeks;
+
+    const depthRows =
+
+      market?.marketLevel?.bidAskQuote ||
+
+      (first?.firstDepth ? [first.firstDepth] : []);
+
+    const depth = depthRows.slice(0, 5)
+
+      .map(row => ({
+
+        bid: safeNumber(row.bidP),
+
+        ask: safeNumber(row.askP),
+
+        bidQty: safeNumber(row.bidQ),
+
+        askQty: safeNumber(row.askQ)
+
+      }));
+
+    const best = depth[0] || {};
+
+    const oi = safeNumber(
+
+      market?.oi ?? first?.oi
+
+    );
+
+    const volume = safeNumber(
+
+      market?.vtt ?? first?.vtt
+
+    );
+
+    const quote = {
+
+      source: 'UPSTOX',
+
+      transport: 'WEBSOCKET_V3',
+
+      instrumentKey: key,
+
+      timestamp,
+
+      lastTradeTime,
+
+      receivedAt: Date.now(),
+
+      ltp,
+
+      previousClose,
+
+      changePoints:
+
+        previousClose !== null && previousClose > 0
+
+          ? ltp - previousClose
+
+          : null,
+
+      changePercent:
+
+        percentChange(ltp, previousClose),
+
+      oi,
+
+      volume,
+
+      bid: best.bid ?? null,
+
+      ask: best.ask ?? null,
+
+      bidQty: best.bidQty ?? null,
+
+      askQty: best.askQty ?? null,
+
+      spreadPercent: v17OptionSpread(
+
+        best.bid,
+
+        best.ask
+
+      ),
+
+      totalBuyQuantity: safeNumber(market?.tbq),
+
+      totalSellQuantity: safeNumber(market?.tsq),
+
+      depth,
+
+      delta: safeNumber(greeks?.delta),
+
+      gamma: safeNumber(greeks?.gamma),
+
+      theta: safeNumber(greeks?.theta),
+
+      vega: safeNumber(greeks?.vega),
+
+      iv: safeNumber(market?.iv ?? first?.iv ?? greeks?.iv),
+
+      greekFeedTimestamp:
+
+        greeks ? timestamp : null,
+
+      greekTimestampVerified: false
+
+    };
+
+    v17StoreLiveQuote(key, quote);
+
+  }
+
+}
+
+// ==========================================
+// FRESH LIVE QUOTE ACCESS
+// ==========================================
+
+function v17GetFreshLiveQuote(key) {
+
+  const quote = V17_LIVE_ENGINE.quotes.get(key);
+
+  if (
+
+    !quote ||
+
+    !v17IsFreshOptionTimestamp(quote.timestamp)
+
+  ) {
+
+    return null;
+
+  }
+
+  return quote;
+
+}
+
+// ==========================================
+// LIVE INDEX DASHBOARD CARDS
+// ==========================================
+
+function getV17LiveIndexPrices() {
+
+  return INDEX_NAMES.map(symbol => {
+
+    const item = state.indexes.find(
+
+      row => row.symbol === symbol
+
+    );
+
+    const spot = v17GetFreshLiveQuote(
+
+      item?.instrument_key
+
+    );
+
+    const future = v17GetFreshLiveQuote(
+
+      item?.futureKey
+
+    );
+
+    return {
+
+      symbol,
+
+      source: 'UPSTOX',
+
+      status: spot ? 'QUOTE_AVAILABLE' : 'WAIT',
+
+      price: spot?.ltp ?? null,
+
+      changePoints: spot?.changePoints ?? null,
+
+      changePercent: spot?.changePercent ?? null,
+
+      futurePrice: future?.ltp ?? null,
+
+      futuresOI: future?.oi ?? null,
+
+      futuresVolume: future?.volume ?? null,
+
+      buyingQuantity:
+
+        future?.totalBuyQuantity ?? null,
+
+      sellingQuantity:
+
+        future?.totalSellQuantity ?? null,
+
+      updatedAt: spot?.timestamp ?? null,
+
+      lastTradeTime: spot?.lastTradeTime ?? null
+
+    };
+
+  });
+
+}
+
+console.log('[NIFTY LIVE TRACKING READY]');
+console.log('[BANKNIFTY LIVE TRACKING READY]');
+console.log('[SENSEX LIVE TRACKING READY]');
+console.log('[FINNIFTY LIVE TRACKING READY]');
+console.log('[FUTURES OI VOLUME TRACKING READY]');
+console.log('[OPTION GREEKS TRACKING READY]');
+console.log('[5 LEVEL MARKET DEPTH READY]');
+console.log('[LIVE CHANGE POINTS PERCENTAGE READY]');
+
+// ==========================================
+// END OF PART 11A-3
+// ==========================================
+     
+// ==========================================
+// PART 11A-4 - REST BACKUP ENGINE
+// ==========================================
+
+async function v17RestQuoteBackup() {
+
+  const engine = V17_LIVE_ENGINE;
+
+  if (
+
+    !engine.running ||
+
+    engine.restRunning ||
+
+    state.shuttingDown ||
+
+    API_ENGINE.authFailed ||
+
+    !v17OptionMarketWindow()
+
+  ) {
+
+    return;
+
+  }
+
+  const keys = v17GetLiveSubscriptionKeys()
+
+    .filter(key => !v17GetFreshLiveQuote(key));
+
+  if (!keys.length) return;
+
+  engine.restRunning = true;
+
+  try {
+
+    engine.stats.restRequests++;
+
+    const response = await getBatchMarketQuotes(
+
+      keys,
+
+      'INDEX'
+
+    );
+
+    if (!engine.running || state.shuttingDown) return;
+
+    for (const key of keys) {
+
+      const raw = response.quotes.get(key);
+
+      if (!raw) continue;
+
+      const timestamp = v17OptionTimestamp(
+
+        raw.timestamp
+
+      );
+
+      const ltp = safeNumber(raw.last_price);
+
+      if (
+
+        !v17IsFreshOptionTimestamp(timestamp) ||
+
+        ltp === null ||
+
+        ltp <= 0
+
+      ) {
+
+        continue;
+
+      }
+
+      const previousClose = safeNumber(
+
+        raw.ohlc?.close
+
+      );
+
+      const bid = raw.depth?.buy?.[0];
+
+      const ask = raw.depth?.sell?.[0];
+
+      v17StoreLiveQuote(key, {
+
+        source: 'UPSTOX',
+
+        transport: 'REST_BACKUP',
+
+        instrumentKey: key,
+
+        timestamp,
+
+        lastTradeTime: v17OptionTimestamp(
+
+          raw.last_trade_time
+
+        ),
+
+        receivedAt: Date.now(),
+
+        ltp,
+
+        previousClose,
+
+        changePoints:
+
+          previousClose !== null && previousClose > 0
+
+            ? ltp - previousClose
+
+            : null,
+
+        changePercent:
+
+          percentChange(ltp, previousClose),
+
+        oi: safeNumber(raw.oi),
+
+        volume: safeNumber(raw.volume),
+
+        bid: safeNumber(bid?.price),
+
+        ask: safeNumber(ask?.price),
+
+        bidQty: safeNumber(bid?.quantity),
+
+        askQty: safeNumber(ask?.quantity),
+
+        totalBuyQuantity:
+
+          safeNumber(raw.total_buy_quantity),
+
+        totalSellQuantity:
+
+          safeNumber(raw.total_sell_quantity),
+
+        delta: null,
+
+        gamma: null,
+
+        theta: null,
+
+        vega: null,
+
+        iv: null,
+
+        greekTimestampVerified: false
+
+      });
+
+    }
+
+  } catch (error) {
+
+    logError('V17_REST_BACKUP', error);
+
+  } finally {
+
+    engine.restRunning = false;
+
+  }
+
+}
+
+// ==========================================
+// LIVE CACHE MEMORY PROTECTION
+// ==========================================
+
+function v17CleanupLiveMemory() {
+
+  const engine = V17_LIVE_ENGINE;
+
+  const desired = new Set(
+
+    v17GetLiveSubscriptionKeys()
+
+  );
+
+  for (const key of engine.quotes.keys()) {
+
+    if (!desired.has(key)) {
+
+      engine.quotes.delete(key);
+
+    }
+
+  }
+
+  for (const id of engine.tradeMarks.keys()) {
+
+    if (!V17_RISK_ENGINE.manualTrades.has(id)) {
+
+      engine.tradeMarks.delete(id);
+
+      engine.tradePlans.delete(id);
+
+      engine.reversalChecks.delete(id);
+
+    }
+
+  }
+
+  trimArray(
+
+    engine.exitAlerts,
+
+    V17_LIVE_CONFIG.MAX_ALERTS
+
+  );
+
+  if (
+
+    state.ramMB >=
+
+      V17_LIVE_CONFIG.RAM_CRITICAL_MB
+
+  ) {
+
+    v17LockCapital('CRITICAL_RAM_PRESSURE');
+
+  }
+
+  // Active trade quotes must not be deleted
+
+  // solely to reduce RAM usage.
+
+}
+
+console.log('[REST LIVE QUOTE BACKUP READY]');
+console.log('[STALE DATA PROTECTION READY]');
+console.log('[LOW RAM CACHE CLEANUP READY]');
+
+// ==========================================
+// END OF PART 11A-4
+// ==========================================
+
+// ==========================================
+// PART 11B-1 - ACTUAL MANUAL TRADE PNL
+// ==========================================
+
+function v17CalculateActualTradePnL(trade) {
+
+  if (
+
+    !trade ||
+
+    !Number.isFinite(trade.actualEntryPrice) ||
+
+    !Number.isInteger(trade.actualQuantity) ||
+
+    trade.actualQuantity <= 0
+
+  ) {
+
+    return {
+
+      valid: false,
+
+      reason: 'ACTUAL_FILL_DATA_MISSING'
+
+    };
+
+  }
+
+  const quantity = trade.actualQuantity;
+
+  const primaryClosed = trade.shortClosedQuantity;
+
+  const hedgeClosed = trade.hedgeClosedQuantity;
+
+  const primaryRemaining = quantity - primaryClosed;
+
+  const hedgeRemaining = trade.hedgeKey
+
+    ? quantity - hedgeClosed
+
+    : 0;
+
+  if (
+
+    primaryRemaining < 0 ||
+
+    hedgeRemaining < 0
+
+  ) {
+
+    return {
+
+      valid: false,
+
+      reason: 'TRADE_QUANTITY_INVALID'
+
+    };
+
+  }
+
+  const primaryQuote = v17GetFreshLiveQuote(
+
+    trade.optionKey
+
+  );
+
+  const hedgeQuote = trade.hedgeKey
+
+    ? v17GetFreshLiveQuote(trade.hedgeKey)
+
+    : null;
+
+  const isShort = trade.side === 'SELL';
+
+  // Mark to executable exit side,
+
+  // rather than optimistic last trade price.
+
+  const primaryMark = isShort
+
+    ? primaryQuote?.ask
+
+    : primaryQuote?.bid;
+
+  const hedgeMark = hedgeQuote?.bid;
+
+  if (
+
+    primaryRemaining > 0 &&
+
+    (
+
+      !Number.isFinite(primaryMark) ||
+
+      primaryMark <= 0 ||
+
+      (isShort
+
+        ? primaryQuote?.askQty
+
+        : primaryQuote?.bidQty) < primaryRemaining ||
+
+      !Number.isFinite(isShort
+
+        ? primaryQuote?.askQty
+
+        : primaryQuote?.bidQty)
+
+    )
+
+  ) {
+
+    return {
+
+      valid: false,
+
+      reason: 'FRESH_PRIMARY_EXIT_QUOTE_REQUIRED'
+
+    };
+
+  }
+
+  if (
+
+    hedgeRemaining > 0 &&
+
+    (
+
+      !Number.isFinite(hedgeMark) ||
+
+      hedgeMark <= 0 ||
+
+      !Number.isFinite(hedgeQuote?.bidQty) ||
+
+      hedgeQuote.bidQty < hedgeRemaining
+
+    )
+
+  ) {
+
+    return {
+
+      valid: false,
+
+      reason: 'FRESH_HEDGE_EXIT_QUOTE_REQUIRED'
+
+    };
+
+  }
+
+  const primaryEntryValue =
+
+    trade.actualEntryPrice * quantity;
+
+  const primaryExitValue =
+
+    trade.shortExitValue +
+
+    (primaryRemaining > 0
+
+      ? primaryMark * primaryRemaining
+
+      : 0);
+
+  const primaryPnL = isShort
+
+    ? primaryEntryValue - primaryExitValue
+
+    : primaryExitValue - primaryEntryValue;
+
+  let hedgePnL = 0;
+
+  if (trade.hedgeKey) {
+
+    const hedgeEntry = trade.hedge?.hedgeFillPremium;
+
+    if (!Number.isFinite(hedgeEntry)) {
+
+      return {
+
+        valid: false,
+
+        reason: 'ACTUAL_HEDGE_FILL_MISSING'
+
+      };
+
+    }
+
+    hedgePnL =
+
+      trade.hedgeExitValue +
+
+      (hedgeRemaining > 0
+
+        ? hedgeMark * hedgeRemaining
+
+        : 0) -
+
+      hedgeEntry * quantity;
+
+  }
+
+  const grossPnL = primaryPnL + hedgePnL;
+
+  const estimatedCharges = safeNumber(
+
+    trade.risk?.charges
+
+  );
+
+  const estimatedSlippage = safeNumber(
+
+    trade.risk?.slippage
+
+  );
+
+  const actualCharges = safeNumber(
+
+    trade.actualCharges
+
+  );
+
+  const netPnL = actualCharges !== null
+
+    ? grossPnL - actualCharges
+
+    : null;
+
+  const estimatedNetPnL =
+
+    estimatedCharges !== null
+
+      ? grossPnL - estimatedCharges
+
+      : null;
+
+  return {
+
+    valid: true,
+
+    tradeId: trade.tradeId,
+
+    symbol: trade.symbol,
+
+    source: 'UPSTOX',
+
+    executionSource: 'USER_ATTESTED_ACTUAL_FILL',
+
+    actualEntryPrice: trade.actualEntryPrice,
+
+    actualQuantity: quantity,
+
+    primaryRemaining,
+
+    hedgeRemaining,
+
+    liveLTP: primaryQuote?.ltp ?? null,
+
+    hedgeLTP: hedgeQuote?.ltp ?? null,
+
+    primaryExitMark: primaryMark ?? null,
+
+    hedgeExitMark: hedgeMark ?? null,
+
+    primaryPnL: v17RiskMoney(primaryPnL),
+
+    hedgePnL: v17RiskMoney(hedgePnL),
+
+    grossPnL: v17RiskMoney(grossPnL),
+
+    actualCharges,
+
+    estimatedCharges,
+
+    estimatedSlippage,
+
+    netPnL: v17RiskMoney(netPnL),
+
+    estimatedNetPnL:
+
+      v17RiskMoney(estimatedNetPnL),
+
+    conservativePnL:
+
+      estimatedNetPnL !== null &&
+
+      estimatedSlippage !== null
+
+        ? v17RiskMoney(
+
+            estimatedNetPnL - estimatedSlippage
+
+          )
+
+        : null,
+
+    markType: 'BID_ASK_EXIT_ESTIMATE',
+
+    fullyClosed:
+
+      primaryRemaining === 0 && hedgeRemaining === 0,
+
+    updatedAt: Date.now()
+
+  };
+
+}
+
+console.log('[ACTUAL MANUAL TRADE PNL ENGINE LOADED]');
+console.log('[LIVE HEDGE PNL READY]');
+console.log('[GROSS PNL READY]');
+console.log('[ESTIMATED NET PNL READY]');
+console.log('[NO SYNTHETIC PNL]');
+
+// ==========================================
+// END OF PART 11B-1
+// ==========================================
+
+// ==========================================
+// PART 11B-2 - SL TARGET MONITOR
+// ==========================================
+
+function v17GetActualTradePlan(trade) {
+
+  const engine = V17_LIVE_ENGINE;
+
+  const existing = engine.tradePlans.get(
+
+    trade.tradeId
+
+  );
+
+  if (existing) return existing;
+
+  const contract = getInstrumentByKey(
+
+    trade.optionKey
+
+  );
+
+  if (!contract) return null;
+
+  const levels = v17CalculateOptionLevels({
+
+    entryReference: trade.actualEntryPrice,
+
+    rawTickSize: contract.tick_size,
+
+    lotSize: contract.lot_size,
+
+    side: trade.side
+
+  });
+
+  if (!levels.valid) return null;
+
+  const plan = {
+
+    ...levels,
+
+    tradeId: trade.tradeId,
+
+    actualEntryPrice: trade.actualEntryPrice,
+
+    stopLossHit: false,
+
+    target1Hit: false,
+
+    target2Hit: false,
+
+    exitWarningLocked: false
+
+  };
+
+  engine.tradePlans.set(trade.tradeId, plan);
+
+  return plan;
+
+}
+
+// ==========================================
+// DUPLICATE EXIT ALERT PROTECTION
+// ==========================================
+
+function v17EmitExitAlert(trade, type, details = {}) {
+
+  const engine = V17_LIVE_ENGINE;
+
+  const key = `${trade.tradeId}:${type}`;
+
+  if (engine.alertKeys.has(key)) {
+
+    return false;
+
+  }
+
+  engine.alertKeys.add(key);
+
+  const alert = {
+
+    id: crypto.randomUUID(),
+
+    tradeId: trade.tradeId,
+
+    symbol: trade.symbol,
+
+    type,
+
+    details,
+
+    timestamp: Date.now(),
+
+    action: 'MANUAL_REVIEW_REQUIRED',
+
+    autoOrder: false,
+
+    manualTradeOnly: true
+
+  };
+
+  engine.exitAlerts.unshift(alert);
+
+  trimArray(
+
+    engine.exitAlerts,
+
+    V17_LIVE_CONFIG.MAX_ALERTS
+
+  );
+
+  console.warn(
+
+    '[V17 MANUAL EXIT ALERT]',
+
+    trade.symbol,
+
+    type
+
+  );
+
+  return true;
+
+}
+
+// ==========================================
+// LIVE SL TARGET EVALUATION
+// ==========================================
+
+function v17MonitorTradeLevels(trade, pnl) {
+
+  if (
+
+    !pnl?.valid ||
+
+    pnl.primaryRemaining <= 0
+
+  ) {
+
+    return;
+
+  }
+
+  const plan = v17GetActualTradePlan(trade);
+
+  if (!plan) return;
+
+  const price = pnl.primaryExitMark;
+
+  const buy = trade.side === 'BUY';
+
+  const slHit = buy
+
+    ? price <= plan.stopLoss
+
+    : price >= plan.stopLoss;
+
+  const target1Hit = buy
+
+    ? price >= plan.target1
+
+    : price <= plan.target1;
+
+  const target2Hit = buy
+
+    ? price >= plan.target2
+
+    : price <= plan.target2;
+
+  const riskPoints = Math.abs(
+
+    trade.actualEntryPrice - plan.stopLoss
+
+  );
+
+  const adverseMove = buy
+
+    ? trade.actualEntryPrice - price
+
+    : price - trade.actualEntryPrice;
+
+  // Early warning at 75% of planned SL distance.
+
+  if (
+
+    adverseMove >= riskPoints * 0.75 &&
+
+    !slHit
+
+  ) {
+
+    v17EmitExitAlert(trade, 'SL_APPROACHING', {
+
+      price,
+
+      stopLoss: plan.stopLoss,
+
+      grossPnL: pnl.grossPnL
+
+    });
+
+  }
+
+  if (slHit) {
+
+    plan.stopLossHit = true;
+
+    plan.exitWarningLocked = true;
+
+    v17EmitExitAlert(trade, 'STOP_LOSS_HIT', {
+
+      price,
+
+      stopLoss: plan.stopLoss,
+
+      grossPnL: pnl.grossPnL,
+
+      closeShortFirst: trade.side === 'SELL'
+
+    });
+
+    return;
+
+  }
+
+  if (target1Hit && !plan.target1Hit) {
+
+    plan.target1Hit = true;
+
+    v17EmitExitAlert(trade, 'TARGET_1_HIT', {
+
+      price,
+
+      target: plan.target1,
+
+      grossPnL: pnl.grossPnL
+
+    });
+
+  }
+
+  if (target2Hit && !plan.target2Hit) {
+
+    plan.target2Hit = true;
+
+    v17EmitExitAlert(trade, 'TARGET_2_HIT', {
+
+      price,
+
+      target: plan.target2,
+
+      grossPnL: pnl.grossPnL
+
+    });
+
+  }
+
+}
+
+console.log('[ACTUAL FILL SL TARGET READY]');
+console.log('[SL APPROACH WARNING READY]');
+console.log('[TARGET1 MONITOR READY]');
+console.log('[TARGET2 MONITOR READY]');
+console.log('[DUPLICATE EXIT ALERT BLOCK READY]');
+
+// ==========================================
+// END OF PART 11B-2
+// ==========================================
+
+// ==========================================
+// PART 11B-3 - EARLY EXIT INTELLIGENCE
+// ==========================================
+
+function v17MonitorEMA(values, period) {
+
+  if (
+
+    values.length < period ||
+
+    values.some(value => !Number.isFinite(value))
+
+  ) {
+
+    return null;
+
+  }
+
+  let ema = values.slice(0, period)
+
+    .reduce((sum, value) => sum + value, 0) / period;
+
+  const multiplier = 2 / (period + 1);
+
+  for (let i = period; i < values.length; i++) {
+
+    ema = values[i] * multiplier +
+
+      ema * (1 - multiplier);
+
+  }
+
+  return ema;
+
+}
+
+// ==========================================
+// COMPLETED CANDLE FUTURES VWAP
+// ==========================================
+
+function v17MonitorSessionVWAP(candles) {
+
+  let totalPV = 0;
+
+  let totalVolume = 0;
+
+  const today = istDate();
+
+  const session = candles.filter(candle =>
+
+    candle.completed &&
+
+    istDate(new Date(candle.timestamp)) === today
+
+  );
+
+  if (!session.length) return null;
+
+  for (const candle of session) {
+
+    const values = [
+
+      candle.futureHigh,
+
+      candle.futureLow,
+
+      candle.futureClose,
+
+      candle.futureVolume
+
+    ];
+
+    if (
+
+      values.some(value => !Number.isFinite(value)) ||
+
+      candle.futureVolume < 0
+
+    ) {
+
+      return null;
+
+    }
+
+    const typicalPrice = (
+
+      candle.futureHigh +
+
+      candle.futureLow +
+
+      candle.futureClose
+
+    ) / 3;
+
+    totalPV += typicalPrice * candle.futureVolume;
+
+    totalVolume += candle.futureVolume;
+
+  }
+
+  return totalVolume > 0
+
+    ? totalPV / totalVolume
+
+    : null;
+
+}
+
+// ==========================================
+// REVERSAL CHECK FROM SCANNER MARKET DATA
+// ==========================================
+
+function v17UpdateTradeReversal(trade, marketData) {
+
+  if (
+
+    !marketData?.valid ||
+
+    marketData.source !== 'UPSTOX' ||
+
+    marketData.symbol !== trade.symbol ||
+
+    !validateMasterGeneration(marketData.generation)
+
+  ) {
+
+    return { valid: false, reason: 'MARKET_DATA_WAIT' };
+
+  }
+
+  const candles = marketData.candles;
+
+  if (!Array.isArray(candles) || candles.length < 30) {
+
+    return { valid: false, reason: 'CANDLES_MISSING' };
+
+  }
+
+  const latest = candles.at(-1);
+
+  const previous = candles.at(-2);
+
+  if (!isFreshCandle(latest)) {
+
+    return { valid: false, reason: 'STALE_CANDLE' };
+
+  }
+
+  const engine = V17_LIVE_ENGINE;
+
+  const existing = engine.reversalChecks.get(
+
+    trade.tradeId
+
+  );
+
+  if (existing?.candleTime === latest.timestamp) {
+
+    return existing;
+
+  }
+
+  const contract = getInstrumentByKey(
+
+    trade.optionKey
+
+  );
+
+  if (!contract) {
+
+    return { valid: false, reason: 'CONTRACT_MISSING' };
+
+  }
+
+  if (
+
+    !['CE', 'PE'].includes(contract.instrument_type) ||
+
+    !['BUY', 'SELL'].includes(trade.side)
+
+  ) {
+
+    return { valid: false, reason: 'DIRECTION_INVALID' };
+
+  }
+
+  const bullish =
+
+    (trade.side === 'BUY' &&
+
+      contract.instrument_type === 'CE') ||
+
+    (trade.side === 'SELL' &&
+
+      contract.instrument_type === 'PE');
+
+  const closes = candles.map(candle => candle.close);
+
+  const ema9 = v17MonitorEMA(closes, 9);
+
+  const ema15 = v17MonitorEMA(closes, 15);
+
+  const vwap = v17MonitorSessionVWAP(candles);
+
+  const oi = calculateFuturesOIPattern(candles);
+
+  const emaReversal =
+
+    ema9 !== null && ema15 !== null
+
+      ? bullish ? ema9 < ema15 : ema9 > ema15
+
+      : null;
+
+  const vwapReversal =
+
+    vwap !== null &&
+
+    Number.isFinite(latest.futureClose)
+
+      ? bullish
+
+        ? latest.futureClose < vwap
+
+        : latest.futureClose > vwap
+
+      : null;
+
+  const oiReversal = oi.valid
+
+    ? bullish
+
+      ? oi.direction === 'BEARISH'
+
+      : oi.direction === 'BULLISH'
+
+    : null;
+
+  const momentumWeakness = bullish
+
+    ? latest.close < previous.close &&
+
+      latest.close < latest.open
+
+    : latest.close > previous.close &&
+
+      latest.close > latest.open;
+
+  const conditions = {
+
+    emaReversal,
+
+    vwapReversal,
+
+    oiReversal,
+
+    momentumWeakness
+
+  };
+
+  const values = Object.values(conditions);
+
+  const complete = values.every(
+
+    value => typeof value === 'boolean'
+
+  );
+
+  const adverseCount = values.filter(
+
+    value => value === true
+
+  ).length;
+
+  const result = {
+
+    valid: complete,
+
+    source: 'UPSTOX',
+
+    candleTime: latest.timestamp,
+
+    direction: bullish ? 'BULLISH' : 'BEARISH',
+
+    ema9,
+
+    ema15,
+
+    vwap,
+
+    oiPattern: oi.pattern ?? null,
+
+    conditions,
+
+    adverseCount,
+
+    totalConditions: 4,
+
+    earlyExitWarning:
+
+      complete && adverseCount >= 2,
+
+    updatedAt: Date.now()
+
+  };
+
+  engine.reversalChecks.set(
+
+    trade.tradeId,
+
+    result
+
+  );
+
+  if (result.earlyExitWarning) {
+
+    const plan = v17GetActualTradePlan(trade);
+
+    if (plan) {
+
+      plan.exitWarningLocked = true;
+
+    }
+
+    v17EmitExitAlert(trade, 'EARLY_REVERSAL_WARNING', {
+
+      adverseCount,
+
+      conditions,
+
+      candleTime: latest.timestamp
+
+    });
+
+  }
+
+  return result;
+
+}
+
+// ==========================================
+// SCANNER INTEGRATION HOOK
+// ==========================================
+
+function v17ProcessActiveTradeReversals(marketData) {
+
+  for (const trade of
+
+    V17_RISK_ENGINE.manualTrades.values()
+
+  ) {
+
+    if (
+
+      trade.symbol === marketData?.symbol &&
+
+      trade.shortClosedQuantity < trade.actualQuantity
+
+    ) {
+
+      v17UpdateTradeReversal(trade, marketData);
+
+    }
+
+  }
+
+}
+
+console.log('[EMA REVERSAL WARNING READY]');
+console.log('[VWAP REVERSAL WARNING READY]');
+console.log('[OI REVERSAL WARNING READY]');
+console.log('[MOMENTUM WEAKNESS WARNING READY]');
+console.log('[EARLY EXIT WARNING LOCK READY]');
+
+// ==========================================
+// END OF PART 11B-3
+// ==========================================
+
+// ==========================================
+// PART 11B-4 - ONE SECOND TRADE MONITOR
+// ==========================================
+
+function v17MonitorActualTrades() {
+
+  const engine = V17_LIVE_ENGINE;
+
+  if (!engine.running || state.shuttingDown) return;
+
+  v17CheckExpiredReservations();
+
+  let totalGrossPnL = 0;
+
+  let totalEstimatedNetPnL = 0;
+
+  let complete = true;
+
+  let netComplete = true;
+
+  for (const trade of
+
+    V17_RISK_ENGINE.manualTrades.values()
+
+  ) {
+
+    const pnl = v17CalculateActualTradePnL(trade);
+
+    engine.tradeMarks.set(trade.tradeId, pnl);
+
+    if (!pnl.valid) {
+
+      complete = false;
+
+      v17EmitExitAlert(trade, 'TRADE_DATA_UNAVAILABLE', {
+
+        reason: pnl.reason
+
+      });
+
+      continue;
+
+    }
+
+    totalGrossPnL += pnl.grossPnL;
+
+    if (Number.isFinite(pnl.estimatedNetPnL)) {
+
+      totalEstimatedNetPnL += pnl.estimatedNetPnL;
+
+    } else {
+
+      netComplete = false;
+
+    }
+
+    v17MonitorTradeLevels(trade, pnl);
+
+    if (
+
+      Number.isFinite(pnl.conservativePnL) &&
+
+      pnl.conservativePnL <=
+
+        -V17_RISK_CONFIG.MAX_TRADE_RISK
+
+    ) {
+
+      v17LockCapital('ACTIVE_TRADE_RISK_LIMIT_REACHED');
+
+      v17EmitExitAlert(trade, 'TRADE_RISK_LIMIT_REACHED', {
+
+        estimatedPnL: pnl.conservativePnL
+
+      });
+
+    }
+
+    if (trade.expiry === istDate()) {
+
+      v17EmitExitAlert(trade, 'EXPIRY_RISK_WARNING', {
+
+        expiry: trade.expiry
+
+      });
+
+    }
+
+  }
+
+  engine.pnlSummary = {
+
+    valid: complete,
+
+    activeTrades: V17_RISK_ENGINE.manualTrades.size,
+
+    grossPnL: complete
+
+      ? v17RiskMoney(totalGrossPnL)
+
+      : null,
+
+    estimatedNetPnL: complete && netComplete
+
+      ? v17RiskMoney(totalEstimatedNetPnL)
+
+      : null,
+
+    actualAccountPnLVerified: false,
+
+    updatedAt: Date.now()
+
+  };
+
+  if (!complete || !netComplete) {
+
+    v17LockCapital('LIVE_TRADE_PNL_UNAVAILABLE');
+
+    return;
+
+  }
+
+  // Keep broker/account reconciled P&L separate.
+
+  // Never overwrite actual daily realized P&L
+
+  // with an estimated market mark.
+
+  const realized = V17_RISK_ENGINE.realizedPnL;
+
+  if (Number.isFinite(realized)) {
+
+    const estimatedDailyLoss =
+
+      Math.max(0, -realized) +
+
+      Math.max(0, -totalEstimatedNetPnL);
+
+    if (
+
+      estimatedDailyLoss >=
+
+        V17_RISK_CONFIG.MAX_DAILY_LOSS
+
+    ) {
+
+      v17LockCapital('ESTIMATED_DAILY_LOSS_LIMIT');
+
+    }
+
+  }
+
+}
+
+// ==========================================
+// LIVE ENGINE STATUS
+// ==========================================
+
+function getV17LiveStatus() {
+
+  const engine = V17_LIVE_ENGINE;
+
+  return {
+
+    version: CONFIG.VERSION,
+
+    source: 'UPSTOX',
+
+    running: engine.running,
+
+    connected: engine.connected,
+
+    connecting: engine.connecting,
+
+    authBlocked: engine.authBlocked,
+
+    lastMessage: engine.lastMessage,
+
+    lastHeartbeat: engine.lastHeartbeat,
+
+    lastError: engine.lastError,
+
+    reconnectAttempts: engine.reconnectAttempts,
+
+    subscriptionCount: engine.subscriptions.size,
+
+    quoteCount: engine.quotes.size,
+
+    segmentStatus: engine.segmentStatus,
+
+    ramMB: state.ramMB,
+
+    ramTargetMB: V17_LIVE_CONFIG.RAM_TARGET_MB,
+
+    refreshMs: V17_LIVE_CONFIG.REFRESH_MS,
+
+    indexes: getV17LiveIndexPrices(),
+
+    quotes: [...engine.quotes.values()].map(quote => ({
+
+      ...quote,
+
+      stale: !v17IsFreshOptionTimestamp(
+
+        quote.timestamp
+
+      )
+
+    })),
+
+    pnl: engine.pnlSummary ?? null,
+
+    tradeMarks: [...engine.tradeMarks.entries()],
+
+    tradePlans: [...engine.tradePlans.values()],
+
+    reversalChecks:
+
+      [...engine.reversalChecks.entries()],
+
+    exitAlerts: engine.exitAlerts,
+
+    capitalLocked: V17_RISK_ENGINE.capitalLocked,
+
+    stats: { ...engine.stats },
+
+    autoOrder: false,
+
+    manualTradeOnly: true,
+
+    updatedAt: Date.now()
+
+  };
+
+}
+
+console.log('[ONE SECOND PNL MONITOR READY]');
+console.log('[DAILY LOSS MONITOR READY]');
+console.log('[LIVE CAPITAL PROTECTION READY]');
+console.log('[LIVE DASHBOARD DATA READY]');
+
+// ==========================================
+// END OF PART 11B-4
+// ==========================================
+          
+// ==========================================
+// PART 11B-5 - LIVE ENGINE LIFECYCLE
+// ==========================================
+
+async function startV17LiveEngine() {
+
+  const engine = V17_LIVE_ENGINE;
+
+  if (
+
+    engine.running ||
+
+    state.shuttingDown
+
+  ) {
+
+    return false;
+
+  }
+
+  engine.running = true;
+
+  try {
+
+    await v17LoadMarketProto();
+
+    if (!engine.running || state.shuttingDown) {
+
+      return false;
+
+    }
+
+    engine.heartbeatTimer = setInterval(
+
+      v17CheckWebSocketHeartbeat,
+
+      V17_LIVE_CONFIG.HEARTBEAT_MS
+
+    );
+
+    engine.subscriptionTimer = setInterval(() => {
+
+      v17CleanupLiveMemory();
+
+      v17SyncSubscriptions();
+
+    }, V17_LIVE_CONFIG.SUBSCRIPTION_INTERVAL_MS);
+
+    engine.monitorTimer = setInterval(() => {
+
+      try {
+
+        v17MonitorActualTrades();
+
+      } catch (error) {
+
+        logError('V17_TRADE_MONITOR', error);
+
+        v17LockCapital('TRADE_MONITOR_FAILURE');
+
+      }
+
+    }, V17_LIVE_CONFIG.REFRESH_MS);
+
+    engine.restTimer = setInterval(() => {
+
+      void v17RestQuoteBackup();
+
+    }, V17_LIVE_CONFIG.REST_BACKUP_INTERVAL_MS);
+
+    for (const timer of [
+
+      engine.heartbeatTimer,
+
+      engine.subscriptionTimer,
+
+      engine.monitorTimer,
+
+      engine.restTimer
+
+    ]) {
+
+      timer.unref?.();
+
+    }
+
+    await v17ConnectMarketWebSocket();
+
+    console.log('[V17 LIVE ENGINE STARTED]');
+
+    return true;
+
+  } catch (error) {
+
+    stopV17LiveEngine();
+
+    logError('V17_LIVE_STARTUP', error);
+
+    v17LockCapital('LIVE_ENGINE_STARTUP_FAILED');
+
+    return false;
+
+  }
+
+}
+
+// ==========================================
+// SAFE SHUTDOWN
+// ==========================================
+
+function stopV17LiveEngine() {
+
+  const engine = V17_LIVE_ENGINE;
+
+  engine.running = false;
+
+  engine.connectionGeneration++;
+
+  for (const name of [
+
+    'heartbeatTimer',
+
+    'subscriptionTimer',
+
+    'monitorTimer',
+
+    'restTimer',
+
+    'reconnectTimer'
+
+  ]) {
+
+    clearTimeout(engine[name]);
+
+    clearInterval(engine[name]);
+
+    engine[name] = null;
+
+  }
+
+  const socket = engine.socket;
+
+  engine.socket = null;
+
+  engine.connected = false;
+
+  engine.connecting = false;
+
+  engine.subscriptions.clear();
+
+  engine.segmentStatus = {};
+
+  state.websocket.connected = false;
+
+  state.websocket.connecting = false;
+
+  if (socket) {
+
+    socket.terminate();
+
+  }
+
+  console.log('[V17 LIVE ENGINE STOPPED]');
+
+}
+
+// ==========================================
+// PART 11 FINAL CONFIGURATION LOGS
+// ==========================================
+
+console.log('================================');
+
+console.log('[V17 LIVE MARKET ENGINE LOADED]');
+
+console.log('[UPSTOX V3 WEBSOCKET READY]');
+
+console.log('[NIFTY LIVE PRICE READY]');
+console.log('[BANKNIFTY LIVE PRICE READY]');
+console.log('[SENSEX LIVE PRICE READY]');
+console.log('[FINNIFTY LIVE PRICE READY]');
+
+console.log('[LIVE CHANGE POINTS READY]');
+console.log('[LIVE CHANGE PERCENTAGE READY]');
+
+console.log('[LIVE FUTURES OI READY]');
+console.log('[LIVE FUTURES VOLUME READY]');
+
+console.log('[LIVE OPTION LTP READY]');
+console.log('[LIVE HEDGE LTP READY]');
+
+console.log('[LIVE DELTA GAMMA THETA VEGA IV READY]');
+console.log('[MARKET DEPTH READY]');
+
+console.log('[ACTUAL MANUAL TRADE TRACKING READY]');
+console.log('[GROSS NET PNL ENGINE READY]');
+
+console.log('[STOP LOSS MONITOR READY]');
+console.log('[TARGET1 TARGET2 MONITOR READY]');
+
+console.log('[EMA REVERSAL WARNING READY]');
+console.log('[VWAP REVERSAL WARNING READY]');
+console.log('[OI REVERSAL WARNING READY]');
+console.log('[MOMENTUM WEAKNESS WARNING READY]');
+
+console.log('[EARLY EXIT WARNING READY]');
+console.log('[DUPLICATE EXIT PROTECTION READY]');
+
+console.log('[WEBSOCKET RECONNECT READY]');
+console.log('[HEARTBEAT PROTECTION READY]');
+console.log('[TOKEN ERROR PROTECTION READY]');
+console.log('[REST QUOTE BACKUP READY]');
+
+console.log('[ONE SECOND MONITOR READY]');
+console.log('[RAM TARGET 250 MB]');
+
+console.log('[LIVE UPSTOX DATA ONLY]');
+console.log('[NO FAKE MARKET DATA]');
+console.log('[AUTO ORDER DISABLED]');
+console.log('[MANUAL TRADE ONLY]');
+
+console.log('[SERVER STARTUP INTEGRATION PENDING]');
+
+console.log('================================');
+
+// ==========================================
+// END OF PART 11B-5
+// ==========================================
+    
+// ==========================================
+// SMART TRADE INDIA V17 PRO
+// PART 12A-1 - MASTER SCANNER CONFIG
+// ==========================================
+
+const V17_SCAN_CONFIG = Object.freeze({
+
+  INSTRUMENT_REFRESH_TIME: '06:30',
+
+  GLOBAL_SCAN_TIME: '08:30',
+
+  NEWS_SCAN_TIME: '08:45',
+
+  PREMARKET_SCAN_TIME: '09:00',
+
+  WATCH_ALERT_TIME: '09:10',
+
+  FIRST_CONFIRMATION_TIME: '09:20',
+
+  CONTINUATION_TIME: '09:25',
+
+  MARKET_OPEN: '09:15',
+
+  MARKET_CLOSE: '15:30',
+
+  SCAN_INTERVAL_MS: 300000,
+
+  SCHEDULER_TICK_MS: 1000,
+
+  CANDLE_SETTLEMENT_DELAY_MS: 3000,
+
+  INDEX_CONCURRENCY: 2,
+
+  STOCK_CONCURRENCY: 2,
+
+  MIN_STRENGTH_SCORE: 95,
+
+  MAX_STRENGTH_SCORE: 100,
+
+  MAX_RANKING_RECORDS: 250,
+
+  MAX_OPTION_CANDIDATES: 10,
+
+  SIGNAL_EXPIRY_MS: 300000,
+
+  MAX_CALENDAR_DAYS: 400,
+
+  RAM_TARGET_MB: 250,
+
+  RAM_WARNING_MB: 300,
+
+  RAM_CRITICAL_MB: 420,
+
+  INDEX_PRIORITY: true,
+
+  HOLIDAY_PROTECTION: true,
+
+  DUPLICATE_SCAN_PROTECTION: true,
+
+  COMPLETED_CANDLE_ONLY: true,
+
+  AUTO_OPTION_SELECTION: true,
+
+  MANUAL_SCAN_ENABLED: true,
+
+  AUTO_ORDER: false,
+
+  MANUAL_TRADE_ONLY: true
+
+});
+
+const V17_SCAN_ENGINE = {
+
+  running: false,
+
+  schedulerTimer: null,
+
+  schedulerBusy: false,
+
+  indexRunning: false,
+
+  stockRunning: false,
+
+  currentDate: null,
+
+  lastIndexCandle: null,
+
+  lastStockCandle: null,
+
+  lastIndexAttempt: null,
+
+  lastStockAttempt: null,
+
+  lastManualScan: null,
+
+  lastCompletedScan: null,
+
+  calendar: new Map(),
+
+  dailyJobs: new Map(),
+
+  processedCandles: new Map(),
+
+  indexResults: new Map(),
+
+  stockResults: new Map(),
+
+  candidates: new Map(),
+
+  activeScanTasks: new Set(),
+
+  adapters: {
+
+    momentum: null,
+
+    scoring: null,
+
+    optionSelection: null
+
+  },
+
+  progress: {
+
+    indexTotal: 0,
+
+    indexCompleted: 0,
+
+    stockTotal: 0,
+
+    stockCompleted: 0
+
+  },
+
+  stats: {
+
+    indexScans: 0,
+
+    stockScans: 0,
+
+    manualScans: 0,
+
+    duplicateBlocked: 0,
+
+    staleBlocked: 0,
+
+    missingData: 0,
+
+    candidates: 0,
+
+    errors: 0
+
+  }
+
+};
+
+// ==========================================
+// STANDARD SCANNER WAIT RESPONSE
+// ==========================================
+
+function v17ScannerWait(reason, extra = {}) {
+
+  return {
+
+    valid: false,
+
+    signal: 'WAIT',
+
+    direction: 'WAIT',
+
+    tradeEntryAllowed: false,
+
+    source: 'UPSTOX',
+
+    autoOrder: false,
+
+    manualTradeOnly: true,
+
+    reason,
+
+    ...extra
+
+  };
+
+}
+
+console.log('[V17 MASTER SCANNER CONFIG LOADED]');
+
+console.log('[INDEX PRIORITY ENABLED]');
+
+console.log('[EVERY 5 MINUTE SCANNER READY]');
+
+console.log('[COMPLETED CANDLE ONLY]');
+
+// ==========================================
+// END OF PART 12A-1
+// ==========================================
+
+// ==========================================
+// PART 12A-2 - EXCHANGE CALENDAR ENGINE
+// ==========================================
+
+function v17RegisterExchangeCalendar(input) {
+
+  if (
+
+    !input ||
+
+    !['NSE', 'BSE'].includes(input.exchange) ||
+
+    !Array.isArray(input.sessions) ||
+
+    input.sessions.length === 0 ||
+
+    input.sessions.length >
+
+      V17_SCAN_CONFIG.MAX_CALENDAR_DAYS ||
+
+    input.officialSourceConfirmed !== true
+
+  ) {
+
+    return v17ScannerWait(
+
+      'OFFICIAL_CALENDAR_REQUIRED'
+
+    );
+
+  }
+
+  let source;
+
+  try {
+
+    source = new URL(input.sourceURL);
+
+  } catch {
+
+    return v17ScannerWait(
+
+      'INVALID_CALENDAR_SOURCE'
+
+    );
+
+  }
+
+  const domains = input.exchange === 'NSE'
+
+    ? ['nseindia.com']
+
+    : ['bseindia.com'];
+
+  const allowed = domains.some(domain =>
+
+    source.hostname === domain ||
+
+    source.hostname.endsWith('.' + domain)
+
+  );
+
+  if (
+
+    source.protocol !== 'https:' ||
+
+    !allowed
+
+  ) {
+
+    return v17ScannerWait(
+
+      'UNVERIFIED_CALENDAR_DOMAIN'
+
+    );
+
+  }
+
+  const nextCalendar = new Map();
+
+  for (const row of input.sessions) {
+
+    if (
+
+      !/^\d{4}-\d{2}-\d{2}$/.test(row.date) ||
+
+      !['OPEN', 'CLOSED', 'SPECIAL']
+
+        .includes(row.status)
+
+    ) {
+
+      return v17ScannerWait(
+
+        'INVALID_CALENDAR_SESSION'
+
+      );
+
+    }
+
+    if (nextCalendar.has(row.date)) {
+
+      return v17ScannerWait(
+
+        'DUPLICATE_CALENDAR_DATE'
+
+      );
+
+    }
+
+    const parsed = new Date(
+
+      row.date + 'T00:00:00+05:30'
+
+    );
+
+    if (
+
+      !Number.isFinite(parsed.getTime()) ||
+
+      istDate(parsed) !== row.date
+
+    ) {
+
+      return v17ScannerWait(
+
+        'INVALID_CALENDAR_DATE'
+
+      );
+
+    }
+
+    nextCalendar.set(row.date, {
+
+      date: row.date,
+
+      status: row.status,
+
+      sourceURL: source.href,
+
+      exchange: input.exchange,
+
+      verification:
+
+        'USER_CONFIRMED_OFFICIAL_CALENDAR'
+
+    });
+
+  }
+
+  V17_SCAN_ENGINE.calendar.set(
+
+    input.exchange,
+
+    nextCalendar
+
+  );
+
+  return {
+
+    valid: true,
+
+    exchange: input.exchange,
+
+    registeredDays: nextCalendar.size
+
+  };
+
+}
+
+// ==========================================
+// GET VERIFIED TRADING SESSION
+// ==========================================
+
+function v17GetExchangeSession(
+
+  exchange,
+
+  date = istDate()
+
+) {
+
+  const calendar =
+
+    V17_SCAN_ENGINE.calendar.get(exchange);
+
+  const session = calendar?.get(date);
+
+  if (!session) {
+
+    return {
+
+      valid: false,
+
+      status: 'WAIT',
+
+      reason: 'CALENDAR_DATA_MISSING',
+
+      exchange,
+
+      date
+
+    };
+
+  }
+
+  if (session.status === 'SPECIAL') {
+
+    return {
+
+      valid: false,
+
+      status: 'WAIT',
+
+      reason: 'SPECIAL_SESSION_NOT_CONFIGURED',
+
+      exchange,
+
+      date
+
+    };
+
+  }
+
+  return {
+
+    valid: true,
+
+    ...session
+
+  };
+
+}
+
+// ==========================================
+// MARKET SESSION PROTECTION
+// ==========================================
+
+function v17GetScannerSession(
+
+  exchange,
+
+  now = new Date()
+
+) {
+
+  const clock = getISTClock(now);
+
+  const session = v17GetExchangeSession(
+
+    exchange,
+
+    clock.date
+
+  );
+
+  if (!session.valid) return session;
+
+  if (session.status !== 'OPEN') {
+
+    return {
+
+      valid: false,
+
+      status: 'CLOSED',
+
+      reason: 'EXCHANGE_HOLIDAY'
+
+    };
+
+  }
+
+  if (
+
+    clock.time < V17_SCAN_CONFIG.MARKET_OPEN ||
+
+    clock.time >= V17_SCAN_CONFIG.MARKET_CLOSE
+
+  ) {
+
+    return {
+
+      valid: false,
+
+      status: 'CLOSED',
+
+      reason: 'OUTSIDE_MARKET_HOURS'
+
+    };
+
+  }
+
+  return {
+
+    valid: true,
+
+    status: 'OPEN',
+
+    exchange,
+
+    date: clock.date
+
+  };
+
+}
+
+function v17ScannerExchange(item) {
+
+  if (
+
+    item.symbol === 'SENSEX' ||
+
+    String(item.instrument_key || '')
+
+      .startsWith('BSE_')
+
+  ) {
+
+    return 'BSE';
+
+  }
+
+  return 'NSE';
+
+}
+
+console.log('[NSE CALENDAR VALIDATOR READY]');
+
+console.log('[BSE CALENDAR VALIDATOR READY]');
+
+console.log('[HOLIDAY PROTECTION READY]');
+
+console.log('[SPECIAL SESSION PROTECTION READY]');
+
+console.log('[MISSING CALENDAR = WAIT]');
+
+// ==========================================
+// END OF PART 12A-2
+// ==========================================
+      
+// ==========================================
+// PART 12A-3 - SCANNER SAFETY ENGINE
+// ==========================================
+
+function v17ScannerSafetyCheck(
+
+  item,
+
+  expected
+
+) {
+
+  if (state.shuttingDown) {
+
+    return v17ScannerWait('SERVER_SHUTTING_DOWN');
+
+  }
+
+  if (!state.ready) {
+
+    return v17ScannerWait('SERVER_NOT_READY');
+
+  }
+
+  if (API_ENGINE.authFailed) {
+
+    return v17ScannerWait('UPSTOX_AUTH_FAILED');
+
+  }
+
+  if (
+
+    Number.isFinite(API_ENGINE.blockedUntil) &&
+
+    Date.now() < API_ENGINE.blockedUntil
+
+  ) {
+
+    return v17ScannerWait('API_RATE_LIMIT_BACKOFF');
+
+  }
+
+  const ram =
+
+    process.memoryUsage().rss / 1024 / 1024;
+
+  if (ram >= V17_SCAN_CONFIG.RAM_CRITICAL_MB) {
+
+    return v17ScannerWait('CRITICAL_RAM_PRESSURE');
+
+  }
+
+  const memory = canStartNewScan();
+
+  if (!memory.allowed) {
+
+    return v17ScannerWait(
+
+      memory.reason || 'MEMORY_SCAN_BLOCKED'
+
+    );
+
+  }
+
+  const master = validateMasterForScan();
+
+  if (!master.allowed) {
+
+    return v17ScannerWait(
+
+      master.reason || 'MASTER_NOT_READY'
+
+    );
+
+  }
+
+  const session = v17GetScannerSession(
+
+    v17ScannerExchange(item)
+
+  );
+
+  if (!session.valid) {
+
+    return v17ScannerWait(session.reason);
+
+  }
+
+  if (
+
+    !Number.isFinite(expected) ||
+
+    expected !== expectedCompletedCandle()
+
+  ) {
+
+    return v17ScannerWait(
+
+      'COMPLETED_CANDLE_EXPIRED'
+
+    );
+
+  }
+
+  return {
+
+    valid: true,
+
+    generation: master.generation,
+
+    ramMB: ram
+
+  };
+
+}
+
+// ==========================================
+// UNIQUE CANDLE SCAN KEY
+// ==========================================
+
+function v17ScannerKey(item, marketType) {
+
+  return [
+
+    marketType,
+
+    item.instrument_key,
+
+    item.futureKey || ''
+
+  ].join(':');
+
+}
+
+// ==========================================
+// SCAN RESULT STORAGE
+// ==========================================
+
+function v17StoreScannerResult(
+
+  item,
+
+  marketType,
+
+  result
+
+) {
+
+  const engine = V17_SCAN_ENGINE;
+
+  const cache = marketType === 'INDEX'
+
+    ? engine.indexResults
+
+    : engine.stockResults;
+
+  const key = v17ScannerKey(
+
+    item,
+
+    marketType
+
+  );
+
+  setLimitedCache(
+
+    cache,
+
+    key,
+
+    result,
+
+    V17_SCAN_CONFIG.MAX_RANKING_RECORDS
+
+  );
+
+  return result;
+
+}
+
+// ==========================================
+// SCAN ADAPTER REGISTRATION
+// ==========================================
+
+function v17RegisterScannerAdapters(input) {
+
+  for (const name of [
+
+    'momentum',
+
+    'scoring',
+
+    'optionSelection'
+
+  ]) {
+
+    if (typeof input?.[name] !== 'function') {
+
+      return v17ScannerWait(
+
+        'MISSING_SCANNER_ADAPTER',
+
+        { adapter: name }
+
+      );
+
+    }
+
+  }
+
+  V17_SCAN_ENGINE.adapters = {
+
+    momentum: input.momentum,
+
+    scoring: input.scoring,
+
+    optionSelection: input.optionSelection
+
+  };
+
+  return {
+
+    valid: true,
+
+    adaptersRegistered: true
+
+  };
+
+}
+
+// ==========================================
+// SCANNER INTEGRATION STATUS
+// ==========================================
+
+function v17ScannerAdaptersReady() {
+
+  return Object.values(
+
+    V17_SCAN_ENGINE.adapters
+
+  ).every(handler =>
+
+    typeof handler === 'function'
+
+  );
+
+}
+
+console.log('[API RATE LIMIT PROTECTION READY]');
+
+console.log('[LOW RAM SCANNER CONTROL READY]');
+
+console.log('[DUPLICATE CANDLE PROTECTION READY]');
+
+console.log('[SCANNER ADAPTER VALIDATION READY]');
+
+// ==========================================
+// END OF PART 12A-3
+// ==========================================
+
+// ==========================================
+// PART 12B-1 - INDIVIDUAL SYMBOL SCANNER
+// ==========================================
+
+async function v17ScanSingleSymbol(
+
+  item,
+
+  marketType,
+
+  expected
+
+) {
+
+  const engine = V17_SCAN_ENGINE;
+
+  const key = v17ScannerKey(item, marketType);
+
+  const save = result =>
+
+    v17StoreScannerResult(
+
+      item,
+
+      marketType,
+
+      {
+
+        ...result,
+
+        symbol: item.symbol,
+
+        marketType,
+
+        candleTime: expected,
+
+        updatedAt: Date.now()
+
+      }
+
+    );
+
+  const safety = v17ScannerSafetyCheck(
+
+    item,
+
+    expected
+
+  );
+
+  if (!safety.valid) return save(safety);
+
+  if (
+
+    engine.activeScanTasks.has(key) ||
+
+    engine.processedCandles.get(key) === expected
+
+  ) {
+
+    engine.stats.duplicateBlocked++;
+
+    return v17ScannerWait(
+
+      'DUPLICATE_SYMBOL_SCAN'
+
+    );
+
+  }
+
+  engine.activeScanTasks.add(key);
+
+  try {
+
+    return await scanContext.run(
+
+      marketType,
+
+      async () => {
+
+        const marketData =
+
+          await getScannerMarketData(
+
+            item,
+
+            marketType
+
+          );
+
+        if (
+
+          !marketData?.valid ||
+
+          marketData.source !== 'UPSTOX' ||
+
+          !Array.isArray(marketData.candles)
+
+        ) {
+
+          engine.stats.missingData++;
+
+          return save(v17ScannerWait(
+
+            marketData?.reason ||
+
+            'UPSTOX_MARKET_DATA_MISSING'
+
+          ));
+
+        }
+
+        const latest = marketData.candles.at(-1);
+
+        if (
+
+          !latest ||
+
+          latest.timestamp !== expected ||
+
+          !isFreshCandle(latest) ||
+
+          !validateMasterGeneration(
+
+            safety.generation
+
+          )
+
+        ) {
+
+          engine.stats.staleBlocked++;
+
+          return save(v17ScannerWait(
+
+            'STALE_OR_CHANGED_MARKET_DATA'
+
+          ));
+
+        }
+
+        // Existing manual trade monitoring
+
+        // runs independently of new entry approval.
+
+        v17ProcessActiveTradeReversals(
+
+          marketData
+
+        );
+
+        if (!v17ScannerAdaptersReady()) {
+
+          return save(v17ScannerWait(
+
+            'SCANNER_ADAPTERS_NOT_CONNECTED'
+
+          ));
+
+        }
+
+        const technical =
+
+          analyzeAdvancedTechnicals(marketData);
+
+        const momentum =
+
+          await engine.adapters.momentum({
+
+            item,
+
+            marketType,
+
+            marketData,
+
+            technical
+
+          });
+
+        if (
+
+          !technical?.valid ||
+
+          !momentum?.valid
+
+        ) {
+
+          engine.stats.missingData++;
+
+          return save(v17ScannerWait(
+
+            'CRITICAL_CONFIRMATION_MISSING',
+
+            {
+
+              technicalReason:
+
+                technical?.reason ?? null,
+
+              momentumReason:
+
+                momentum?.reason ?? null
+
+            }
+
+          ));
+
+        }
+
+        const score =
+
+          await engine.adapters.scoring({
+
+            item,
+
+            marketType,
+
+            marketData,
+
+            technical,
+
+            momentum
+
+          });
+
+        if (
+
+          !score?.valid ||
+
+          score.source !== 'UPSTOX'
+
+        ) {
+
+          return save(v17ScannerWait(
+
+            'STRENGTH_SCORE_UNAVAILABLE'
+
+          ));
+
+        }
+
+        const bullish = safeNumber(
+
+          score.bullishScore
+
+        );
+
+        const bearish = safeNumber(
+
+          score.bearishScore
+
+        );
+
+        if (
+
+          bullish === null ||
+
+          bearish === null ||
+
+          bullish < 0 ||
+
+          bearish < 0 ||
+
+          bullish > 100 ||
+
+          bearish > 100
+
+        ) {
+
+          return save(v17ScannerWait(
+
+            'INVALID_STRENGTH_SCORE'
+
+          ));
+
+        }
+
+        const bullPassed = bullish >=
+
+          V17_SCAN_CONFIG.MIN_STRENGTH_SCORE;
+
+        const bearPassed = bearish >=
+
+          V17_SCAN_CONFIG.MIN_STRENGTH_SCORE;
+
+        const direction =
+
+          bullPassed && !bearPassed
+
+            ? 'BULLISH'
+
+            : bearPassed && !bullPassed
+
+              ? 'BEARISH'
+
+              : 'WAIT';
+
+        const blocked =
+
+          score.directionConflict !== false ||
+
+          score.criticalDataComplete !== true ||
+
+          score.directionConfirmed !== true ||
+
+          direction !== score.direction ||
+
+          (
+
+            direction === 'BULLISH' &&
+
+            technical.bullishBlocked !== false
+
+          ) ||
+
+          (
+
+            direction === 'BEARISH' &&
+
+            technical.bearishBlocked !== false
+
+          );
+
+        const finalSafety =
+
+          v17ScannerSafetyCheck(item, expected);
+
+        if (
+
+          !finalSafety.valid ||
+
+          !validateMasterGeneration(
+
+            safety.generation
+
+          )
+
+        ) {
+
+          return save(v17ScannerWait(
+
+            'SCAN_EXPIRED_BEFORE_CONFIRMATION'
+
+          ));
+
+        }
+
+        const candidate =
+
+          direction !== 'WAIT' && !blocked;
+
+        const result = {
+
+          valid: true,
+
+          source: 'UPSTOX',
+
+          symbol: item.symbol,
+
+          marketType,
+
+          instrumentKey: item.instrument_key,
+
+          futureKey: item.futureKey,
+
+          generation: safety.generation,
+
+          bullishScore: bullish,
+
+          bearishScore: bearish,
+
+          strength: Math.max(bullish, bearish),
+
+          direction: candidate
+
+            ? direction
+
+            : 'WAIT',
+
+          quality: candidate
+
+            ? direction === 'BULLISH'
+
+              ? 'VERY_VERY_STRONG_BUY_CANDIDATE'
+
+              : 'VERY_VERY_STRONG_SELL_CANDIDATE'
+
+            : 'WAIT',
+
+          candidate,
+
+          entryConfirmed:
+
+            score.entryConfirmed === true,
+
+          directionConflict:
+
+            score.directionConflict !== false,
+
+          technicalBlocked: blocked,
+
+          signal: 'WAIT',
+
+          tradeEntryAllowed: false,
+
+          candleTime: expected,
+
+          expiresAt:
+
+            expected + 2 * CANDLE_MS,
+
+          updatedAt: Date.now(),
+
+          autoOrder: false,
+
+          manualTradeOnly: true
+
+        };
+
+        engine.processedCandles.set(
+
+          key,
+
+          expected
+
+        );
+
+        trimMap(
+
+          engine.processedCandles,
+
+          V17_SCAN_CONFIG.MAX_RANKING_RECORDS
+
+        );
+
+        if (candidate) {
+
+          setLimitedCache(
+
+            engine.candidates,
+
+            key,
+
+            result,
+
+            V17_SCAN_CONFIG.MAX_RANKING_RECORDS
+
+          );
+
+          engine.stats.candidates++;
+
+        } else {
+
+          engine.candidates.delete(key);
+
+        }
+
+        console.log(
+
+          '[V17 SCANNER]',
+
+          item.symbol,
+
+          'BUY:', bullish + '/100',
+
+          'SELL:', bearish + '/100',
+
+          result.quality
+
+        );
+
+        return save(result);
+
+      }
+
+    );
+
+  } catch (error) {
+
+    engine.stats.errors++;
+
+    logError('V17_SYMBOL_SCANNER', error);
+
+    return save(v17ScannerWait(
+
+      'SYMBOL_SCAN_FAILED'
+
+    ));
+
+  } finally {
+
+    engine.activeScanTasks.delete(key);
+
+  }
+
+}
+
+console.log('[INDIVIDUAL INDEX SCANNER READY]');
+
+console.log('[INDEPENDENT NSE FNO SCANNER READY]');
+
+console.log('[100 POINT SCORE INTEGRATION READY]');
+
+console.log('[ACTIVE TRADE REVERSAL HOOK READY]');
+
+console.log('[MISSING CRITICAL DATA = WAIT]');
+
+// ==========================================
+// END OF PART 12B-1
+// ==========================================
+          
+// ==========================================
+// PART 12B-2 - PRIORITY BATCH SCANNER
+// ==========================================
+
+function v17GetScannerConcurrency(
+
+  marketType
+
+) {
+
+  const ram =
+
+    process.memoryUsage().rss / 1024 / 1024;
+
+  if (
+
+    ram >= V17_SCAN_CONFIG.RAM_TARGET_MB ||
+
+    marketType === 'STOCK'
+
+  ) {
+
+    return 1;
+
+  }
+
+  return V17_SCAN_CONFIG.INDEX_CONCURRENCY;
+
+}
+
+// ==========================================
+// INDEX SCANNER
+// ==========================================
+
+async function v17RunIndexScan(expected) {
+
+  const engine = V17_SCAN_ENGINE;
+
+  if (engine.indexRunning) {
+
+    engine.stats.duplicateBlocked++;
+
+    return v17ScannerWait('INDEX_SCAN_RUNNING');
+
+  }
+
+  engine.indexRunning = true;
+
+  engine.lastIndexAttempt = expected;
+
+  state.scanLocks.INDEX = true;
+
+  try {
+
+    const indexes = INDEX_NAMES
+
+      .map(symbol =>
+
+        state.indexes.find(
+
+          item => item.symbol === symbol
+
+        )
+
+      )
+
+      .filter(Boolean);
+
+    engine.progress.indexTotal = indexes.length;
+
+    engine.progress.indexCompleted = 0;
+
+    if (indexes.length !== INDEX_NAMES.length) {
+
+      return v17ScannerWait(
+
+        'INDEX_UNIVERSE_INCOMPLETE'
+
+      );
+
+    }
+
+    let cursor = 0;
+
+    async function worker() {
+
+      while (cursor < indexes.length) {
+
+        if (
+
+          state.shuttingDown ||
+
+          expected !== expectedCompletedCandle()
+
+        ) break;
+
+        const item = indexes[cursor++];
+
+        await v17ScanSingleSymbol(
+
+          item,
+
+          'INDEX',
+
+          expected
+
+        );
+
+        engine.progress.indexCompleted++;
+
+      }
+
+    }
+
+    await Promise.all(
+
+      Array.from(
+
+        {
+
+          length:
+
+            v17GetScannerConcurrency('INDEX')
+
+        },
+
+        () => worker()
+
+      )
+
+    );
+
+    engine.stats.indexScans++;
+
+    if (
+
+      engine.progress.indexCompleted ===
+
+        indexes.length
+
+    ) {
+
+      engine.lastIndexCandle = expected;
+
+    }
+
+    console.log(
+
+      '[V17 INDEX SCAN FINISHED]',
+
+      engine.progress.indexCompleted,
+
+      '/',
+
+      indexes.length
+
+    );
+
+    return {
+
+      valid: true,
+
+      completed: engine.progress.indexCompleted,
+
+      total: indexes.length
+
+    };
+
+  } finally {
+
+    engine.indexRunning = false;
+
+    state.scanLocks.INDEX = false;
+
+  }
+
+}
+
+// ==========================================
+// NSE FNO STOCK SCANNER
+// ==========================================
+
+async function v17RunStockScan(expected) {
+
+  const engine = V17_SCAN_ENGINE;
+
+  if (
+
+    engine.stockRunning ||
+
+    engine.indexRunning ||
+
+    engine.lastIndexCandle !== expected
+
+  ) {
+
+    return v17ScannerWait(
+
+      'INDEX_PRIORITY_OR_DUPLICATE_BLOCK'
+
+    );
+
+  }
+
+  engine.stockRunning = true;
+
+  engine.lastStockAttempt = expected;
+
+  state.scanLocks.STOCK = true;
+
+  try {
+
+    const stocks = state.stocks.filter(item =>
+
+      item.segment === 'NSE_FO' &&
+
+      item.instrument_type === 'FUT'
+
+    );
+
+    engine.progress.stockTotal = stocks.length;
+
+    engine.progress.stockCompleted = 0;
+
+    for (const item of stocks) {
+
+      if (
+
+        state.shuttingDown ||
+
+        engine.indexRunning ||
+
+        expected !== expectedCompletedCandle() ||
+
+        API_ENGINE.authFailed ||
+
+        Date.now() < API_ENGINE.blockedUntil ||
+
+        !canStartNewScan().allowed
+
+      ) {
+
+        console.warn(
+
+          '[V17 STOCK SCAN PAUSED]'
+
+        );
+
+        break;
+
+      }
+
+      await v17ScanSingleSymbol(
+
+        item,
+
+        'STOCK',
+
+        expected
+
+      );
+
+      engine.progress.stockCompleted++;
+
+      console.log(
+
+        '[V17 STOCK SCAN PROGRESS]',
+
+        engine.progress.stockCompleted +
+
+          '/' + stocks.length,
+
+        item.symbol
+
+      );
+
+    }
+
+    engine.stats.stockScans++;
+
+    if (
+
+      engine.progress.stockCompleted ===
+
+        stocks.length
+
+    ) {
+
+      engine.lastStockCandle = expected;
+
+    }
+
+    engine.lastCompletedScan = Date.now();
+
+    return {
+
+      valid: true,
+
+      completed: engine.progress.stockCompleted,
+
+      total: stocks.length,
+
+      partial:
+
+        engine.progress.stockCompleted !==
+
+          stocks.length
+
+    };
+
+  } finally {
+
+    engine.stockRunning = false;
+
+    state.scanLocks.STOCK = false;
+
+  }
+
+}
+
+console.log('[FOUR INDEX PRIORITY SCANNER READY]');
+
+console.log('[NSE FNO STOCK BATCH SCANNER READY]');
+
+console.log('[CASH STOCK SCANNER DISABLED]');
+
+console.log('[MIDCPNIFTY DISABLED]');
+
+console.log('[LOW RAM SEQUENTIAL STOCK SCAN READY]');
+
+// ==========================================
+// END OF PART 12B-2
+// ==========================================
+
+// ==========================================
+// PART 12B-3 - RANKING AND OPTION INTEGRATION
+// ==========================================
+
+function v17ExpireScannerCandidates() {
+
+  const engine = V17_SCAN_ENGINE;
+
+  const now = Date.now();
+
+  const expected = expectedCompletedCandle();
+
+  for (const [key, item] of engine.candidates) {
+
+    if (
+
+      now >= item.expiresAt ||
+
+      item.candleTime !== expected ||
+
+      !validateMasterGeneration(item.generation)
+
+    ) {
+
+      engine.candidates.delete(key);
+
+    }
+
+  }
+
+}
+
+// ==========================================
+// SEPARATE BUY SELL STRENGTH RANKING
+// ==========================================
+
+function getV17ScannerRankings() {
+
+  v17ExpireScannerCandidates();
+
+  const candidates = [
+
+    ...V17_SCAN_ENGINE.candidates.values()
+
+  ];
+
+  const rank = direction =>
+
+    candidates
+
+      .filter(item => item.direction === direction)
+
+      .sort((a, b) =>
+
+        b.strength - a.strength ||
+
+        a.symbol.localeCompare(b.symbol)
+
+      )
+
+      .map((item, index) => ({
+
+        ...item,
+
+        rank: index + 1
+
+      }));
+
+  return {
+
+    source: 'UPSTOX',
+
+    bullish: rank('BULLISH'),
+
+    bearish: rank('BEARISH'),
+
+    updatedAt: Date.now()
+
+  };
+
+}
+
+// ==========================================
+// AUTOMATIC OPTION CANDIDATE SELECTION
+// ==========================================
+
+async function v17SelectRankedOptions(
+
+  marketType,
+
+  expected
+
+) {
+
+  const engine = V17_SCAN_ENGINE;
+
+  if (!v17ScannerAdaptersReady()) {
+
+    return v17ScannerWait(
+
+      'OPTION_ADAPTER_NOT_CONNECTED'
+
+    );
+
+  }
+
+  const rankings = getV17ScannerRankings();
+
+  const candidates = [
+
+    ...rankings.bullish,
+
+    ...rankings.bearish
+
+  ]
+
+    .filter(item =>
+
+      item.marketType === marketType &&
+
+      item.candleTime === expected &&
+
+      item.entryConfirmed === true &&
+
+      item.directionConflict === false
+
+    )
+
+    .sort((a, b) => b.strength - a.strength)
+
+    .slice(
+
+      0,
+
+      V17_SCAN_CONFIG.MAX_OPTION_CANDIDATES
+
+    );
+
+  const results = [];
+
+  for (const candidate of candidates) {
+
+    if (
+
+      state.shuttingDown ||
+
+      expected !== expectedCompletedCandle() ||
+
+      API_ENGINE.authFailed ||
+
+      Date.now() < API_ENGINE.blockedUntil ||
+
+      !canStartNewScan().allowed
+
+    ) break;
+
+    const universe = marketType === 'INDEX'
+
+      ? state.indexes
+
+      : state.stocks;
+
+    const item = universe.find(row =>
+
+      row.instrument_key ===
+
+        candidate.instrumentKey &&
+
+      row.futureKey === candidate.futureKey
+
+    );
+
+    if (!item) continue;
+
+    const safety = v17ScannerSafetyCheck(
+
+      item,
+
+      expected
+
+    );
+
+    if (!safety.valid) continue;
+
+    const action = marketType === 'INDEX'
+
+      ? candidate.direction === 'BULLISH'
+
+        ? 'PE SELL'
+
+        : 'CE SELL'
+
+      : candidate.direction === 'BULLISH'
+
+        ? 'CE BUY'
+
+        : 'PE BUY';
+
+    try {
+
+      const selection = await scanContext.run(
+
+        marketType,
+
+        () => engine.adapters.optionSelection({
+
+          item,
+
+          candidate,
+
+          action,
+
+          marketType,
+
+          candleTime: expected
+
+        })
+
+      );
+
+      if (
+
+        !selection?.valid ||
+
+        selection.source !== 'UPSTOX' ||
+
+        selection.optionSelected !== true ||
+
+        selection.candleTime !== expected ||
+
+        selection.generation !==
+
+          candidate.generation ||
+
+        expected !== expectedCompletedCandle() ||
+
+        !validateMasterGeneration(
+
+          candidate.generation
+
+        )
+
+      ) {
+
+        continue;
+
+      }
+
+      const contract = getInstrumentByKey(
+
+        selection.option?.instrumentKey
+
+      );
+
+      const [optionType, side] = action.split(' ');
+
+      if (
+
+        !contract ||
+
+        contract.instrument_type !== optionType ||
+
+        selection.option.side !== side ||
+
+        !v17IsFreshOptionTimestamp(
+
+          selection.option.timestamp
+
+        )
+
+      ) {
+
+        continue;
+
+      }
+
+      const result = {
+
+        ...selection,
+
+        candidateAction: action,
+
+        strength: candidate.strength,
+
+        direction: candidate.direction,
+
+        signal: 'WAIT',
+
+        status: 'OPTION_CANDIDATE_READY',
+
+        riskApprovalRequired: true,
+
+        manualHedgeRequired: side === 'SELL',
+
+        tradeEntryAllowed: false,
+
+        autoOrder: false,
+
+        manualTradeOnly: true
+
+      };
+
+      results.push(result);
+
+      console.log(
+
+        '[V17 OPTION CANDIDATE]',
+
+        candidate.symbol,
+
+        action,
+
+        candidate.strength + '/100'
+
+      );
+
+    } catch (error) {
+
+      logError('V17_RANKED_OPTION', error);
+
+    }
+
+  }
+
+  return {
+
+    valid: true,
+
+    source: 'UPSTOX',
+
+    candidates: results,
+
+    tradeEntryAllowed: false
+
+  };
+
+}
+
+console.log('[SEPARATE BULLISH RANKING READY]');
+
+console.log('[SEPARATE BEARISH RANKING READY]');
+
+console.log('[95-100 CANDIDATE FILTER READY]');
+
+console.log('[SIGNAL EXPIRY PROTECTION READY]');
+
+console.log('[AUTOMATIC OPTION SELECTION HOOK READY]');
+
+console.log('[MANUAL RISK APPROVAL REQUIRED]');
+
+// ==========================================
+// END OF PART 12B-3
+// ==========================================
+      
+// ==========================================
+// PART 12B-4 - MORNING SCHEDULER
+// ==========================================
+
+function v17ResetScannerSession() {
+
+  const engine = V17_SCAN_ENGINE;
+
+  const today = istDate();
+
+  if (engine.currentDate === today) return;
+
+  if (engine.indexRunning || engine.stockRunning) {
+
+    return;
+
+  }
+
+  engine.currentDate = today;
+
+  engine.lastIndexCandle = null;
+
+  engine.lastStockCandle = null;
+
+  engine.lastIndexAttempt = null;
+
+  engine.lastStockAttempt = null;
+
+  engine.dailyJobs.clear();
+
+  engine.processedCandles.clear();
+
+  engine.indexResults.clear();
+
+  engine.stockResults.clear();
+
+  engine.candidates.clear();
+
+  // Never clear active trades or risk ledger here.
+
+  console.log('[V17 NEW SCANNER SESSION]', today);
+
+}
+
+// ==========================================
+// MORNING JOB PROTECTION
+// ==========================================
+
+async function v17RunDailyScannerJob(
+
+  name,
+
+  handler
+
+) {
+
+  const engine = V17_SCAN_ENGINE;
+
+  if (engine.dailyJobs.has(name)) return;
+
+  engine.dailyJobs.set(name, {
+
+    status: 'RUNNING',
+
+    startedAt: Date.now()
+
+  });
+
+  try {
+
+    const result = await handler();
+
+    engine.dailyJobs.set(name, {
+
+      status:
+
+        result?.valid === false ||
+
+        result?.status === 'WAIT' ||
+
+        result?.status === 'FAILED' ||
+
+        result === false
+
+          ? 'WAIT'
+
+          : 'FINISHED',
+
+      finishedAt: Date.now()
+
+    });
+
+  } catch (error) {
+
+    engine.dailyJobs.set(name, {
+
+      status: 'FAILED',
+
+      finishedAt: Date.now()
+
+    });
+
+    logError('V17_DAILY_JOB_' + name, error);
+
+  }
+
+}
+
+// ==========================================
+// AUTOMATIC MORNING TASKS
+// ==========================================
+
+async function v17RunMorningScannerJobs() {
+
+  const clock = getISTClock();
+
+  const time = clock.time;
+
+  if (
+
+    time >= '06:30' &&
+
+    time < '08:30'
+
+  ) {
+
+    await v17RunDailyScannerJob(
+
+      'INSTRUMENT_REFRESH',
+
+      () => ensureDailyMaster()
+
+    );
+
+  }
+
+  const nse = v17GetExchangeSession('NSE');
+
+  const bse = v17GetExchangeSession('BSE');
+
+  const tradingDay =
+
+    nse.status === 'OPEN' ||
+
+    bse.status === 'OPEN';
+
+  if (!tradingDay) return;
+
+  if (
+
+    time >= '08:30' &&
+
+    time < '08:45'
+
+  ) {
+
+    await v17RunDailyScannerJob(
+
+      'GLOBAL_MARKET',
+
+      () => scanGlobalMarkets()
+
+    );
+
+  }
+
+  if (
+
+    time >= '08:45' &&
+
+    time < '09:00'
+
+  ) {
+
+    await v17RunDailyScannerJob(
+
+      'OFFICIAL_NEWS',
+
+      () => scanOfficialNews()
+
+    );
+
+  }
+
+  if (
+
+    time >= '09:00' &&
+
+    time < '09:10'
+
+  ) {
+
+    await v17RunDailyScannerJob(
+
+      'PREMARKET',
+
+      () => scanPreMarket()
+
+    );
+
+  }
+
+  if (
+
+    time >= '09:10' &&
+
+    time < '09:15'
+
+  ) {
+
+    await v17RunDailyScannerJob(
+
+      'PREMARKET_WATCH',
+
+      () => updatePreMarketWatch()
+
+    );
+
+  }
+
+}
+
+console.log('[06:30 INSTRUMENT REFRESH READY]');
+
+console.log('[08:30 GLOBAL SCAN READY]');
+
+console.log('[08:45 NEWS SCAN READY]');
+
+console.log('[09:00 PREMARKET SCAN READY]');
+
+console.log('[09:10 WATCH ALERT READY]');
+
+// ==========================================
+// END OF PART 12B-4
+// ==========================================
+    
+// ==========================================
+// PART 12B-5 - AUTOMATIC SCANNER SCHEDULER
+// ==========================================
+
+function v17GetScannerPhase(expected) {
+
+  if (!Number.isFinite(expected)) {
+
+    return 'WAIT';
+
+  }
+
+  const clock = getISTClock(
+
+    new Date(expected + CANDLE_MS)
+
+  );
+
+  if (clock.time === '09:20') {
+
+    return 'FIRST_CONFIRMATION';
+
+  }
+
+  if (clock.time === '09:25') {
+
+    return 'CONTINUATION_CONFIRMATION';
+
+  }
+
+  return 'REGULAR_5_MINUTE_SCAN';
+
+}
+
+// ==========================================
+// SAFE BACKGROUND TASK
+// ==========================================
+
+function v17LaunchScannerTask(task, name) {
+
+  Promise.resolve()
+
+    .then(task)
+
+    .catch(error => {
+
+      V17_SCAN_ENGINE.stats.errors++;
+
+      logError(name, error);
+
+    });
+
+}
+
+// ==========================================
+// INDEX SCAN AND OPTION PIPELINE
+// ==========================================
+
+async function v17RunIndexPipeline(expected) {
+
+  const result = await v17RunIndexScan(expected);
+
+  if (
+
+    result.valid &&
+
+    expected === expectedCompletedCandle()
+
+  ) {
+
+    await v17SelectRankedOptions(
+
+      'INDEX',
+
+      expected
+
+    );
+
+  }
+
+  return result;
+
+}
+
+// ==========================================
+// STOCK SCAN AND OPTION PIPELINE
+// ==========================================
+
+async function v17RunStockPipeline(expected) {
+
+  const result = await v17RunStockScan(expected);
+
+  if (
+
+    result.valid &&
+
+    expected === expectedCompletedCandle() &&
+
+    !V17_SCAN_ENGINE.indexRunning
+
+  ) {
+
+    await v17SelectRankedOptions(
+
+      'STOCK',
+
+      expected
+
+    );
+
+  }
+
+  return result;
+
+}
+
+// ==========================================
+// MAIN SCHEDULER TICK
+// ==========================================
+
+async function v17ScannerSchedulerTick() {
+
+  const engine = V17_SCAN_ENGINE;
+
+  if (
+
+    !engine.running ||
+
+    engine.schedulerBusy ||
+
+    state.shuttingDown
+
+  ) return;
+
+  engine.schedulerBusy = true;
+
+  try {
+
+    v17ResetScannerSession();
+
+    v17ExpireScannerCandidates();
+
+    await v17RunMorningScannerJobs();
+
+    const nse = v17GetScannerSession('NSE');
+
+    const bse = v17GetScannerSession('BSE');
+
+    if (!nse.valid && !bse.valid) return;
+
+    if (
+
+      !state.ready ||
+
+      API_ENGINE.authFailed ||
+
+      Date.now() < API_ENGINE.blockedUntil ||
+
+      !canStartNewScan().allowed
+
+    ) return;
+
+    const expected = expectedCompletedCandle();
+
+    if (!Number.isFinite(expected)) return;
+
+    const completedAt = expected + CANDLE_MS;
+
+    if (
+
+      Date.now() < completedAt +
+
+        V17_SCAN_CONFIG.CANDLE_SETTLEMENT_DELAY_MS
+
+    ) return;
+
+    // First priority: indexes.
+
+    if (
+
+      !engine.indexRunning &&
+
+      engine.lastIndexAttempt !== expected
+
+    ) {
+
+      engine.lastIndexAttempt = expected;
+
+      console.log(
+
+        '[V17 AUTO SCAN PHASE]',
+
+        v17GetScannerPhase(expected)
+
+      );
+
+      v17LaunchScannerTask(
+
+        () => v17RunIndexPipeline(expected),
+
+        'V17_AUTO_INDEX_SCAN'
+
+      );
+
+      return;
+
+    }
+
+    // Second priority: NSE F&O stocks.
+
+    if (
+
+      nse.valid &&
+
+      !engine.indexRunning &&
+
+      !engine.stockRunning &&
+
+      engine.lastIndexCandle === expected &&
+
+      engine.lastStockAttempt !== expected
+
+    ) {
+
+      engine.lastStockAttempt = expected;
+
+      v17LaunchScannerTask(
+
+        () => v17RunStockPipeline(expected),
+
+        'V17_AUTO_STOCK_SCAN'
+
+      );
+
+    }
+
+  } finally {
+
+    engine.schedulerBusy = false;
+
+  }
+
+}
+
+// ==========================================
+// MANUAL SCAN REQUEST
+// ==========================================
+
+async function v17RequestManualScan(
+
+  marketType = 'ALL'
+
+) {
+
+  const engine = V17_SCAN_ENGINE;
+
+  if (
+
+    !['INDEX', 'STOCK', 'ALL']
+
+      .includes(marketType)
+
+  ) {
+
+    return v17ScannerWait(
+
+      'INVALID_MANUAL_SCAN_TYPE'
+
+    );
+
+  }
+
+  if (
+
+    state.shuttingDown ||
+
+    !state.ready ||
+
+    engine.indexRunning ||
+
+    engine.stockRunning ||
+
+    engine.schedulerBusy
+
+  ) {
+
+    return v17ScannerWait(
+
+      'SCANNER_BUSY_OR_NOT_READY'
+
+    );
+
+  }
+
+  const nse = v17GetScannerSession('NSE');
+
+  const bse = v17GetScannerSession('BSE');
+
+  if (!nse.valid && !bse.valid) {
+
+    return v17ScannerWait(
+
+      'MARKET_CLOSED_OR_UNVERIFIED'
+
+    );
+
+  }
+
+  if (marketType === 'STOCK' && !nse.valid) {
+
+    return v17ScannerWait('NSE_SESSION_CLOSED');
+
+  }
+
+  if (
+
+    API_ENGINE.authFailed ||
+
+    Date.now() < API_ENGINE.blockedUntil ||
+
+    !canStartNewScan().allowed
+
+  ) {
+
+    return v17ScannerWait(
+
+      'SCANNER_SAFETY_BLOCK'
+
+    );
+
+  }
+
+  const expected = expectedCompletedCandle();
+
+  if (!Number.isFinite(expected)) {
+
+    return v17ScannerWait(
+
+      'COMPLETED_CANDLE_NOT_AVAILABLE'
+
+    );
+
+  }
+
+  if (
+
+    Date.now() < expected + CANDLE_MS +
+
+      V17_SCAN_CONFIG.CANDLE_SETTLEMENT_DELAY_MS
+
+  ) {
+
+    return v17ScannerWait(
+
+      'CANDLE_SETTLEMENT_PENDING'
+
+    );
+
+  }
+
+  engine.lastManualScan = Date.now();
+
+  engine.stats.manualScans++;
+
+  const results = {};
+
+  if (
+
+    marketType === 'INDEX' ||
+
+    marketType === 'ALL' ||
+
+    engine.lastIndexCandle !== expected
+
+  ) {
+
+    results.index =
+
+      await v17RunIndexPipeline(expected);
+
+  }
+
+  if (
+
+    nse.valid &&
+
+    ['STOCK', 'ALL'].includes(marketType) &&
+
+    expected === expectedCompletedCandle()
+
+  ) {
+
+    results.stock =
+
+      await v17RunStockPipeline(expected);
+
+  }
+
+  return {
+
+    valid: true,
+
+    source: 'UPSTOX',
+
+    manualScan: true,
+
+    marketType,
+
+    results,
+
+    autoOrder: false
+
+  };
+
+}
+
+console.log('[09:20 FIRST CONFIRMATION READY]');
+
+console.log('[09:25 CONTINUATION READY]');
+
+console.log('[5 MINUTE AUTOMATIC SCAN READY]');
+
+console.log('[MANUAL SCAN READY]');
+
+console.log('[DUPLICATE SCAN BLOCK READY]');
+
+// ==========================================
+// END OF PART 12B-5
+// ==========================================
+    
+// ==========================================
+// PART 12B-6 - SCANNER LIFECYCLE
+// ==========================================
+
+function getV17ScannerStatus() {
+
+  const engine = V17_SCAN_ENGINE;
+
+  const expected = expectedCompletedCandle();
+
+  const rankings = getV17ScannerRankings();
+
+  const format = result => ({
+
+    ...result,
+
+    stale:
+
+      result.candleTime !== expected ||
+
+      (
+
+        result.generation !== undefined &&
+
+        !validateMasterGeneration(
+
+          result.generation
+
+        )
+
+      )
+
+  });
+
+  return {
+
+    version: CONFIG.VERSION,
+
+    source: 'UPSTOX',
+
+    date: istDate(),
+
+    running: engine.running,
+
+    adaptersReady: v17ScannerAdaptersReady(),
+
+    indexRunning: engine.indexRunning,
+
+    stockRunning: engine.stockRunning,
+
+    phase: v17GetScannerPhase(expected),
+
+    expectedCandle: expected,
+
+    lastIndexCandle: engine.lastIndexCandle,
+
+    lastStockCandle: engine.lastStockCandle,
+
+    lastManualScan: engine.lastManualScan,
+
+    lastCompletedScan: engine.lastCompletedScan,
+
+    nseSession: v17GetScannerSession('NSE'),
+
+    bseSession: v17GetScannerSession('BSE'),
+
+    progress: { ...engine.progress },
+
+    dailyJobs: Object.fromEntries(
+
+      engine.dailyJobs
+
+    ),
+
+    indexes: [
+
+      ...engine.indexResults.values()
+
+    ].map(format),
+
+    stocks: [
+
+      ...engine.stockResults.values()
+
+    ].map(format),
+
+    bullishRanking: rankings.bullish,
+
+    bearishRanking: rankings.bearish,
+
+    stats: { ...engine.stats },
+
+    ramMB: Math.round(
+
+      process.memoryUsage().rss / 1024 / 1024
+
+    ),
+
+    ramTargetMB: 250,
+
+    autoOrder: false,
+
+    manualTradeOnly: true,
+
+    updatedAt: Date.now()
+
+  };
+
+}
+
+// ==========================================
+// START AUTOMATIC SCANNER
+// ==========================================
+
+function startV17ScannerScheduler() {
+
+  const engine = V17_SCAN_ENGINE;
+
+  if (
+
+    engine.running ||
+
+    state.shuttingDown
+
+  ) return false;
+
+  // Avoid running two morning schedulers.
+
+  stopMorningScheduler();
+
+  engine.running = true;
+
+  engine.schedulerTimer = setInterval(() => {
+
+    void v17ScannerSchedulerTick()
+
+      .catch(error => {
+
+        logError(
+
+          'V17_SCHEDULER_TICK',
+
+          error
+
+        );
+
+      });
+
+  }, V17_SCAN_CONFIG.SCHEDULER_TICK_MS);
+
+  engine.schedulerTimer.unref?.();
+
+  console.log('[V17 SCANNER SCHEDULER STARTED]');
+
+  if (!v17ScannerAdaptersReady()) {
+
+    console.warn(
+
+      '[V17 SCANNER ADAPTERS PENDING]'
+
+    );
+
+  }
+
+  return true;
+
+}
+
+// ==========================================
+// STOP AUTOMATIC SCANNER
+// ==========================================
+
+function stopV17ScannerScheduler() {
+
+  const engine = V17_SCAN_ENGINE;
+
+  engine.running = false;
+
+  clearInterval(engine.schedulerTimer);
+
+  engine.schedulerTimer = null;
+
+  console.log('[V17 SCANNER SCHEDULER STOPPED]');
+
+}
+
+// ==========================================
+// PART 12 FINAL CONFIGURATION LOGS
+// ==========================================
+
+console.log('================================');
+
+console.log('[V17 AUTOMATIC SCANNER LOADED]');
+
+console.log('[06:30 INSTRUMENT REFRESH READY]');
+
+console.log('[08:30 GLOBAL MARKET READY]');
+
+console.log('[08:45 OFFICIAL NEWS READY]');
+
+console.log('[09:00 PREMARKET READY]');
+
+console.log('[09:10 BUY SELL WATCH READY]');
+
+console.log('[09:20 FIRST CONFIRMATION READY]');
+
+console.log('[09:25 CONTINUATION READY]');
+
+console.log('[EVERY 5 MINUTE SCANNER READY]');
+
+console.log('[NIFTY SCANNER READY]');
+
+console.log('[BANKNIFTY SCANNER READY]');
+
+console.log('[SENSEX SCANNER READY]');
+
+console.log('[FINNIFTY SCANNER READY]');
+
+console.log('[ALL NSE FNO SCANNER READY]');
+
+console.log('[INDEX PRIORITY ENABLED]');
+
+console.log('[MARKET HOLIDAY VALIDATOR READY]');
+
+console.log('[MARKET CLOSED PROTECTION READY]');
+
+console.log('[DUPLICATE SCAN PROTECTION READY]');
+
+console.log('[API RATE LIMIT PROTECTION READY]');
+
+console.log('[LOW RAM SCANNER READY]');
+
+console.log('[MANUAL SCAN READY]');
+
+console.log('[SIGNAL EXPIRY PROTECTION READY]');
+
+console.log('[100 POINT RANKING READY]');
+
+console.log('[ACTIVE TRADE REVERSAL HOOK READY]');
+
+console.log('[OPTION SELECTION HOOK READY]');
+
+console.log('[LIVE UPSTOX DATA ONLY]');
+
+console.log('[MISSING DATA = WAIT]');
+
+console.log('[CASH STOCK SCANNER DISABLED]');
+
+console.log('[MIDCPNIFTY DISABLED]');
+
+console.log('[AUTO HEDGE SELECTION DISABLED]');
+
+console.log('[AUTO MARGIN VERIFICATION DISABLED]');
+
+console.log('[AUTO ORDER DISABLED]');
+
+console.log('[MANUAL TRADE ONLY]');
+
+console.log('[SCANNER ADAPTER INTEGRATION PENDING]');
+
+console.log('[OFFICIAL CALENDAR DATA PENDING]');
+
+console.log('[SERVER STARTUP INTEGRATION PENDING]');
+
+console.log('================================');
+
+// ==========================================
+// END OF PART 12B-6
+// ==========================================
+              
