@@ -36021,3 +36021,2046 @@ console.log('================================');
 // END OF PART 13B-6
 // ==========================================
       
+// ==========================================
+// SMART TRADE INDIA V17 PRO
+// PART 14A-1 - HTTP SERVER CONFIGURATION
+// ==========================================
+
+const V17_HTTP_CONFIG = Object.freeze({
+
+  PORT: CONFIG.PORT,
+
+  HOST: '0.0.0.0',
+
+  MAX_BODY_BYTES: 16384,
+
+  MAX_RESPONSE_BYTES: 2097152,
+
+  REQUEST_TIMEOUT_MS: 15000,
+
+  HEADERS_TIMEOUT_MS: 10000,
+
+  KEEP_ALIVE_TIMEOUT_MS: 5000,
+
+  MAX_CONNECTIONS: 100,
+
+  RATE_LIMIT_WINDOW_MS: 60000,
+
+  READ_REQUEST_LIMIT: 180,
+
+  WRITE_REQUEST_LIMIT: 15,
+
+  MAX_RATE_LIMIT_CLIENTS: 1000,
+
+  DASHBOARD_REFRESH_MS: 1000,
+
+  DASHBOARD_CACHE_MS: 1000,
+
+  API_SECURITY: true,
+
+  CORS_PROTECTION: true,
+
+  OLD_DASHBOARD_COMPATIBILITY: true,
+
+  AUTO_ORDER: false,
+
+  MANUAL_TRADE_ONLY: true
+
+});
+
+const V17_HTTP_ENGINE = {
+
+  server: null,
+
+  running: false,
+
+  startedAt: null,
+
+  requests: 0,
+
+  rejectedRequests: 0,
+
+  errors: 0,
+
+  rateLimits: new Map(),
+
+  dashboardCache: null,
+
+  dashboardCacheTime: 0,
+
+  dashboardPending: null,
+
+  mutationRunning: false,
+
+  adapters: {
+
+    indexPrices: null,
+
+    optionDetails: null,
+
+    conditions: null,
+
+    riskLedger: null,
+
+    activeTrades: null,
+
+    manualHedge: null,
+
+    manualEntry: null,
+
+    manualExit: null
+
+  }
+
+};
+
+function v17RegisterHTTPAdapters(adapters) {
+
+  const names = Object.keys(
+
+    V17_HTTP_ENGINE.adapters
+
+  );
+
+  if (names.some(name =>
+
+    typeof adapters?.[name] !== 'function'
+
+  )) {
+
+    return {
+
+      valid: false,
+
+      reason: 'HTTP_ADAPTERS_MISSING'
+
+    };
+
+  }
+
+  V17_HTTP_ENGINE.adapters = {
+
+    ...adapters
+
+  };
+
+  return { valid: true };
+
+}
+
+function v17HTTPAdaptersReady() {
+
+  return Object.values(
+
+    V17_HTTP_ENGINE.adapters
+
+  ).every(handler =>
+
+    typeof handler === 'function'
+
+  );
+
+}
+
+console.log('[V17 HTTP CONFIG LOADED]');
+console.log('[API SECURITY READY]');
+console.log('[CORS PROTECTION READY]');
+console.log('[ONE SECOND DASHBOARD READY]');
+console.log('[AUTO ORDER DISABLED]');
+
+// ==========================================
+// END OF PART 14A-1
+// ==========================================
+                 
+// ==========================================
+// PART 14A-2 - API SECURITY ENGINE
+// ==========================================
+
+function v17SetSecurityHeaders(res) {
+
+  res.setHeader(
+
+    'X-Content-Type-Options', 'nosniff'
+
+  );
+
+  res.setHeader(
+
+    'X-Frame-Options', 'DENY'
+
+  );
+
+  res.setHeader(
+
+    'Referrer-Policy', 'no-referrer'
+
+  );
+
+  res.setHeader(
+
+    'Cache-Control', 'no-store'
+
+  );
+
+  res.setHeader(
+
+    'Permissions-Policy',
+
+    'camera=(), microphone=(), geolocation=()'
+
+  );
+
+  res.setHeader(
+
+    'Content-Security-Policy',
+
+    "default-src 'self'; " +
+
+    "script-src 'self'; " +
+
+    "style-src 'self' 'unsafe-inline'; " +
+
+    "connect-src 'self'; " +
+
+    "frame-ancestors 'none'; " +
+
+    "object-src 'none'; base-uri 'none'"
+
+  );
+
+}
+
+function v17ValidateAPIKey(req) {
+
+  if (
+
+    typeof SERVER_API_KEY !== 'string' ||
+
+    SERVER_API_KEY.length < 16
+
+  ) return false;
+
+  const key = req.headers['x-api-key'];
+
+  if (
+
+    typeof key !== 'string' ||
+
+    key.length > 512
+
+  ) return false;
+
+  return secureCompare(
+
+    key,
+
+    SERVER_API_KEY
+
+  );
+
+}
+
+// ==========================================
+// CORS VALIDATION
+// ==========================================
+
+function v17ApplyCORS(req, res) {
+
+  const origin = req.headers.origin;
+
+  if (!origin) return true;
+
+  const publicOrigin =
+
+    process.env.PUBLIC_ORIGIN ||
+
+    process.env.RENDER_EXTERNAL_URL ||
+
+    '';
+
+  if (
+
+    origin !== publicOrigin &&
+
+    !ALLOWED_ORIGINS.has(origin)
+
+  ) {
+
+    return false;
+
+  }
+
+  res.setHeader(
+
+    'Access-Control-Allow-Origin',
+
+    origin
+
+  );
+
+  res.setHeader('Vary', 'Origin');
+
+  res.setHeader(
+
+    'Access-Control-Allow-Methods',
+
+    'GET, POST, OPTIONS'
+
+  );
+
+  res.setHeader(
+
+    'Access-Control-Allow-Headers',
+
+    'Content-Type, X-API-Key'
+
+  );
+
+  res.setHeader(
+
+    'Access-Control-Max-Age', '600'
+
+  );
+
+  return true;
+
+}
+
+// ==========================================
+// BOUNDED RATE LIMIT CACHE
+// ==========================================
+
+function v17CheckHTTPRateLimit(req) {
+
+  const engine = V17_HTTP_ENGINE;
+
+  const now = Date.now();
+
+  const method = req.method;
+
+  const category = method === 'GET'
+
+    ? 'READ'
+
+    : 'WRITE';
+
+  const address =
+
+    req.socket.remoteAddress || 'UNKNOWN';
+
+  const key = address + ':' + category;
+
+  const limit = category === 'READ'
+
+    ? V17_HTTP_CONFIG.READ_REQUEST_LIMIT
+
+    : V17_HTTP_CONFIG.WRITE_REQUEST_LIMIT;
+
+  for (const [id, record] of
+
+    engine.rateLimits
+
+  ) {
+
+    if (now >= record.expiresAt) {
+
+      engine.rateLimits.delete(id);
+
+    }
+
+  }
+
+  let record = engine.rateLimits.get(key);
+
+  if (!record) {
+
+    if (
+
+      engine.rateLimits.size >=
+
+      V17_HTTP_CONFIG.MAX_RATE_LIMIT_CLIENTS
+
+    ) return false;
+
+    record = {
+
+      count: 0,
+
+      expiresAt: now +
+
+        V17_HTTP_CONFIG.RATE_LIMIT_WINDOW_MS
+
+    };
+
+    engine.rateLimits.set(key, record);
+
+  }
+
+  record.count++;
+
+  return record.count <= limit;
+
+}
+
+console.log('[API KEY VALIDATION READY]');
+console.log('[STRICT CORS READY]');
+console.log('[HTTP RATE LIMIT READY]');
+console.log('[SECURITY HEADERS READY]');
+
+// ==========================================
+// END OF PART 14A-2
+// ==========================================
+
+// ==========================================
+// PART 14A-3 - SAFE HTTP DATA ENGINE
+// ==========================================
+
+function v17HTTPError(status, message) {
+
+  const error = new Error(message);
+
+  error.httpStatus = status;
+
+  return error;
+
+}
+
+function v17SendJSON(res, status, data) {
+
+  if (
+
+    res.writableEnded ||
+
+    res.destroyed
+
+  ) return;
+
+  let content;
+
+  try {
+
+    content = JSON.stringify(data);
+
+    if (
+
+      Buffer.byteLength(content) >
+
+      V17_HTTP_CONFIG.MAX_RESPONSE_BYTES
+
+    ) {
+
+      status = 503;
+
+      content = JSON.stringify({
+
+        valid: false,
+
+        reason: 'RESPONSE_SIZE_LIMIT'
+
+      });
+
+    }
+
+  } catch {
+
+    status = 500;
+
+    content = JSON.stringify({
+
+      valid: false,
+
+      reason: 'JSON_SERIALIZATION_FAILED'
+
+    });
+
+  }
+
+  res.writeHead(status, {
+
+    'Content-Type':
+
+      'application/json; charset=utf-8',
+
+    'Content-Length':
+
+      Buffer.byteLength(content)
+
+  });
+
+  res.end(content);
+
+}
+
+// ==========================================
+// REQUEST BODY VALIDATION
+// ==========================================
+
+async function v17ReadJSONBody(req) {
+
+  const contentType = String(
+
+    req.headers['content-type'] || ''
+
+  ).split(';')[0].trim().toLowerCase();
+
+  if (contentType !== 'application/json') {
+
+    throw v17HTTPError(
+
+      415, 'JSON_CONTENT_TYPE_REQUIRED'
+
+    );
+
+  }
+
+  const declared = Number(
+
+    req.headers['content-length'] || 0
+
+  );
+
+  if (
+
+    declared >
+
+    V17_HTTP_CONFIG.MAX_BODY_BYTES
+
+  ) {
+
+    throw v17HTTPError(
+
+      413, 'REQUEST_BODY_TOO_LARGE'
+
+    );
+
+  }
+
+  const chunks = [];
+
+  let bytes = 0;
+
+  for await (const chunk of req) {
+
+    bytes += chunk.length;
+
+    if (
+
+      bytes >
+
+      V17_HTTP_CONFIG.MAX_BODY_BYTES
+
+    ) {
+
+      throw v17HTTPError(
+
+        413, 'REQUEST_BODY_TOO_LARGE'
+
+      );
+
+    }
+
+    chunks.push(chunk);
+
+  }
+
+  let body;
+
+  try {
+
+    body = JSON.parse(
+
+      Buffer.concat(chunks).toString('utf8')
+
+    );
+
+  } catch {
+
+    throw v17HTTPError(
+
+      400, 'INVALID_JSON_BODY'
+
+    );
+
+  }
+
+  if (
+
+    !body ||
+
+    typeof body !== 'object' ||
+
+    Array.isArray(body)
+
+  ) {
+
+    throw v17HTTPError(
+
+      400, 'INVALID_REQUEST_OBJECT'
+
+    );
+
+  }
+
+  return body;
+
+}
+
+function v17HTTPWait(reason) {
+
+  return {
+
+    valid: false,
+
+    status: 'WAIT',
+
+    signal: 'WAIT',
+
+    reason,
+
+    tradeEntryAllowed: false,
+
+    autoOrder: false,
+
+    manualTradeOnly: true
+
+  };
+
+}
+
+console.log('[SAFE JSON REQUEST READY]');
+console.log('[REQUEST SIZE PROTECTION READY]');
+console.log('[RESPONSE SIZE PROTECTION READY]');
+
+// ==========================================
+// END OF PART 14A-3
+// ==========================================
+
+// ==========================================
+// PART 14A-4 - LIVE DASHBOARD ENGINE
+// ==========================================
+
+async function v17ReadHTTPAdapter(name, input) {
+
+  const handler =
+
+    V17_HTTP_ENGINE.adapters[name];
+
+  if (typeof handler !== 'function') {
+
+    return v17HTTPWait(
+
+      'ADAPTER_NOT_CONNECTED_' + name
+
+    );
+
+  }
+
+  return await handler(input);
+
+}
+
+function v17NormalizeDashboardIndex(
+
+  symbol,
+
+  quote
+
+) {
+
+  const timestamp = safeNumber(
+
+    quote?.timestamp
+
+  );
+
+  const price = safeNumber(
+
+    quote?.ltp
+
+  );
+
+  const previousClose = safeNumber(
+
+    quote?.previousClose
+
+  );
+
+  const now = Date.now();
+
+  const fresh =
+
+    quote?.source === 'UPSTOX' &&
+
+    quote?.symbol === symbol &&
+
+    timestamp !== null &&
+
+    timestamp <= now &&
+
+    now - timestamp <=
+
+      CONFIG.QUOTE_MAX_AGE_MS &&
+
+    price !== null && price > 0;
+
+  const change =
+
+    fresh &&
+
+    previousClose !== null &&
+
+    previousClose > 0
+
+      ? price - previousClose
+
+      : null;
+
+  return {
+
+    symbol,
+
+    source: 'UPSTOX',
+
+    status: fresh ? 'LIVE' : 'WAIT',
+
+    ltp: fresh ? price : null,
+
+    changePoints: change,
+
+    changePercent: change !== null
+
+      ? change / previousClose * 100
+
+      : null,
+
+    timestamp,
+
+    stale: !fresh
+
+  };
+
+}
+
+// ==========================================
+// COMPLETE DASHBOARD SNAPSHOT
+// ==========================================
+
+async function v17BuildDashboardSnapshot() {
+
+  const scanner = getV17ScannerStatus();
+
+  const history = getV17HistoryStatus();
+
+  const quotes = await v17ReadHTTPAdapter(
+
+    'indexPrices'
+
+  );
+
+  const indexes = INDEX_NAMES.map(symbol => {
+
+    const quote = Array.isArray(quotes)
+
+      ? quotes.find(row =>
+
+          row.symbol === symbol
+
+        )
+
+      : null;
+
+    const price =
+
+      v17NormalizeDashboardIndex(
+
+        symbol, quote
+
+      );
+
+    const result = scanner.indexes.find(
+
+      row => row.symbol === symbol
+
+    );
+
+    const validScore =
+
+      result?.valid === true &&
+
+      result.stale === false;
+
+    return {
+
+      ...price,
+
+      bullishScore: validScore
+
+        ? result.bullishScore
+
+        : null,
+
+      bearishScore: validScore
+
+        ? result.bearishScore
+
+        : null,
+
+      quality: validScore
+
+        ? result.quality
+
+        : 'WAIT',
+
+      direction: validScore
+
+        ? result.direction
+
+        : 'WAIT',
+
+      signal: 'WAIT',
+
+      tradeEntryAllowed: false
+
+    };
+
+  });
+
+  return {
+
+    valid: true,
+
+    version: CONFIG.VERSION,
+
+    source: 'UPSTOX',
+
+    indexes,
+
+    stockRanking: {
+
+      bullish: scanner.bullishRanking,
+
+      bearish: scanner.bearishRanking
+
+    },
+
+    scanner: {
+
+      running: scanner.running,
+
+      phase: scanner.phase,
+
+      progress: scanner.progress,
+
+      dailyJobs: scanner.dailyJobs,
+
+      lastCompletedScan:
+
+        scanner.lastCompletedScan
+
+    },
+
+    risk: await v17ReadHTTPAdapter(
+
+      'riskLedger'
+
+    ),
+
+    activeTrades: await v17ReadHTTPAdapter(
+
+      'activeTrades'
+
+    ),
+
+    history,
+
+    ramMB: Math.round(
+
+      process.memoryUsage().rss / 1048576
+
+    ),
+
+    ramTargetMB: 250,
+
+    websocketConnected:
+
+      state.websocket.connected === true,
+
+    refreshMs: 1000,
+
+    autoOrder: false,
+
+    manualTradeOnly: true,
+
+    updatedAt: Date.now()
+
+  };
+
+}
+
+// ==========================================
+// ONE SECOND SHARED DASHBOARD CACHE
+// ==========================================
+
+async function getV17DashboardSnapshot() {
+
+  const engine = V17_HTTP_ENGINE;
+
+  if (
+
+    engine.dashboardCache &&
+
+    Date.now() - engine.dashboardCacheTime <
+
+      V17_HTTP_CONFIG.DASHBOARD_CACHE_MS
+
+  ) {
+
+    return engine.dashboardCache;
+
+  }
+
+  if (engine.dashboardPending) {
+
+    return engine.dashboardPending;
+
+  }
+
+  engine.dashboardPending =
+
+    v17BuildDashboardSnapshot()
+
+      .then(snapshot => {
+
+        engine.dashboardCache = snapshot;
+
+        engine.dashboardCacheTime = Date.now();
+
+        return snapshot;
+
+      })
+
+      .finally(() => {
+
+        engine.dashboardPending = null;
+
+      });
+
+  return engine.dashboardPending;
+
+}
+
+function v17InvalidateDashboardCache() {
+
+  V17_HTTP_ENGINE.dashboardCache = null;
+
+  V17_HTTP_ENGINE.dashboardCacheTime = 0;
+
+}
+
+console.log('[FOUR INDEX DASHBOARD READY]');
+console.log('[100 POINT SCORE DISPLAY READY]');
+console.log('[FNO RANKING DISPLAY READY]');
+console.log('[SHARED DASHBOARD CACHE READY]');
+
+// ==========================================
+// END OF PART 14A-4
+// ==========================================
+
+// ==========================================
+// PART 14B-1 - READ API ROUTES
+// ==========================================
+
+async function v17HandleReadAPI(
+
+  pathname,
+
+  url
+
+) {
+
+  switch (pathname) {
+
+    case '/api/dashboard':
+
+      return await getV17DashboardSnapshot();
+
+    case '/api/index-prices':
+
+      return {
+
+        source: 'UPSTOX',
+
+        indexes: (
+
+          await getV17DashboardSnapshot()
+
+        ).indexes
+
+      };
+
+    case '/api/status':
+
+      return getV17ScannerStatus();
+
+    case '/api/bullish':
+
+      return {
+
+        source: 'UPSTOX',
+
+        candidates:
+
+          getV17ScannerRankings().bullish
+
+      };
+
+    case '/api/bearish':
+
+      return {
+
+        source: 'UPSTOX',
+
+        candidates:
+
+          getV17ScannerRankings().bearish
+
+      };
+
+    case '/api/conditions': {
+
+      const symbol = String(
+
+        url.searchParams.get('symbol') || ''
+
+      ).toUpperCase();
+
+      if (
+
+        !/^[A-Z0-9&._-]{1,40}$/.test(symbol)
+
+      ) {
+
+        throw v17HTTPError(
+
+          400, 'INVALID_SYMBOL'
+
+        );
+
+      }
+
+      return await v17ReadHTTPAdapter(
+
+        'conditions',
+
+        { symbol }
+
+      );
+
+    }
+
+    case '/api/options': {
+
+      const symbol = String(
+
+        url.searchParams.get('symbol') || ''
+
+      ).toUpperCase();
+
+      if (
+
+        !/^[A-Z0-9&._-]{1,40}$/.test(symbol)
+
+      ) {
+
+        throw v17HTTPError(
+
+          400, 'INVALID_SYMBOL'
+
+        );
+
+      }
+
+      return await v17ReadHTTPAdapter(
+
+        'optionDetails',
+
+        { symbol }
+
+      );
+
+    }
+
+    case '/api/risk':
+
+      return await v17ReadHTTPAdapter(
+
+        'riskLedger'
+
+      );
+
+    case '/api/trades':
+
+      return await v17ReadHTTPAdapter(
+
+        'activeTrades'
+
+      );
+
+    case '/api/history':
+
+      return {
+
+        status: getV17HistoryStatus(),
+
+        closedTrades:
+
+          V17_HISTORY_ENGINE.data.closedTrades
+
+            .slice(-100)
+
+      };
+
+    case '/api/backtest': {
+
+      const report =
+
+        V17_BACKTEST_ENGINE.lastReport;
+
+      return {
+
+        running: V17_BACKTEST_ENGINE.running,
+
+        lastReport: report
+
+          ? {
+
+              valid: report.valid,
+
+              mode: report.mode,
+
+              evaluated: report.evaluated,
+
+              candidateCount:
+
+                report.candidateCount,
+
+              executionBacktestComplete:
+
+                report.executionBacktestComplete,
+
+              completedAt: report.completedAt
+
+            }
+
+          : null,
+
+        liveEntryGate: v17GetLiveEntryGate()
+
+      };
+
+    }
+
+    case '/api/errors':
+
+      return {
+
+        errors: state.errors.slice(0, 50)
+
+          .map(row => ({
+
+            engine: String(row.engine || '')
+
+              .slice(0, 100),
+
+            timestamp: row.timestamp || null,
+
+            status: 'ERROR_RECORDED'
+
+          }))
+
+      };
+
+    case '/api/signals':
+
+      return {
+
+        ...getV17ScannerRankings(),
+
+        tradeEntryAllowed: false,
+
+        candidateOnly: true
+
+      };
+
+    default:
+
+      throw v17HTTPError(
+
+        404, 'API_ROUTE_NOT_FOUND'
+
+      );
+
+  }
+
+}
+
+console.log('[DASHBOARD READ API READY]');
+console.log('[OPTION DETAILS API READY]');
+console.log('[RISK LEDGER API READY]');
+console.log('[HISTORY API READY]');
+console.log('[BACKTEST STATUS API READY]');
+
+// ==========================================
+// END OF PART 14B-1
+// ==========================================
+      
+// ==========================================
+// PART 14B-2 - MANUAL TRADE WRITE API
+// ==========================================
+
+async function v17HandleWriteAPI(
+
+  pathname,
+
+  body
+
+) {
+
+  const engine = V17_HTTP_ENGINE;
+
+  if (engine.mutationRunning) {
+
+    throw v17HTTPError(
+
+      409, 'MANUAL_REQUEST_ALREADY_RUNNING'
+
+    );
+
+  }
+
+  if (state.shuttingDown) {
+
+    throw v17HTTPError(
+
+      503, 'SERVER_SHUTTING_DOWN'
+
+    );
+
+  }
+
+  if (
+
+    CONFIG.AUTO_ORDER !== false ||
+
+    CONFIG.MANUAL_TRADE_ONLY !== true
+
+  ) {
+
+    throw v17HTTPError(
+
+      503, 'MANUAL_MODE_REQUIRED'
+
+    );
+
+  }
+
+  engine.mutationRunning = true;
+
+  try {
+
+    switch (pathname) {
+
+      case '/api/scan':
+
+        return await v17RequestManualScan(
+
+          body.marketType || 'ALL'
+
+        );
+
+      case '/api/manual/hedge':
+
+        return await v17ReadHTTPAdapter(
+
+          'manualHedge',
+
+          body
+
+        );
+
+      case '/api/manual/entry': {
+
+        // This route records an actual fill.
+
+        // It must never place a broker order.
+
+        if (
+
+          body.actualFillConfirmed !== true ||
+
+          typeof body.executionId !== 'string' ||
+
+          !body.executionId.trim()
+
+        ) {
+
+          throw v17HTTPError(
+
+            400, 'ACTUAL_FILL_DETAILS_REQUIRED'
+
+          );
+
+        }
+
+        const result =
+
+          await v17ReadHTTPAdapter(
+
+            'manualEntry',
+
+            body
+
+          );
+
+        if (result?.valid !== true) {
+
+          v17HistoryLock(
+
+            'ACTUAL_ENTRY_RECONCILIATION_REQUIRED'
+
+          );
+
+          return result;
+
+        }
+
+        if (!v17PersistRiskLedger(
+
+          'ACTUAL_MANUAL_ENTRY'
+
+        )) {
+
+          return {
+
+            valid: false,
+
+            reason: 'ENTRY_PERSISTENCE_FAILED',
+
+            reconciliationRequired: true,
+
+            capitalLocked: true
+
+          };
+
+        }
+
+        return result;
+
+      }
+
+      case '/api/manual/exit': {
+
+        if (
+
+          body.actualFillConfirmed !== true ||
+
+          typeof body.tradeId !== 'string' ||
+
+          typeof body.executionId !== 'string' ||
+
+          !body.executionId.trim()
+
+        ) {
+
+          throw v17HTTPError(
+
+            400, 'ACTUAL_EXIT_DETAILS_REQUIRED'
+
+          );
+
+        }
+
+        const result =
+
+          await v17ReadHTTPAdapter(
+
+            'manualExit',
+
+            body
+
+          );
+
+        if (result?.valid !== true) {
+
+          v17HistoryLock(
+
+            'ACTUAL_EXIT_RECONCILIATION_REQUIRED'
+
+          );
+
+          return result;
+
+        }
+
+        if (!v17PersistRiskLedger(
+
+          'ACTUAL_MANUAL_EXIT'
+
+        )) {
+
+          return {
+
+            valid: false,
+
+            reason: 'EXIT_PERSISTENCE_FAILED',
+
+            reconciliationRequired: true,
+
+            capitalLocked: true
+
+          };
+
+        }
+
+        return result;
+
+      }
+
+      default:
+
+        throw v17HTTPError(
+
+          404, 'WRITE_ROUTE_NOT_FOUND'
+
+        );
+
+    }
+
+  } finally {
+
+    engine.mutationRunning = false;
+
+    v17InvalidateDashboardCache();
+
+  }
+
+}
+
+console.log('[MANUAL HEDGE API READY]');
+console.log('[ACTUAL ENTRY RECORDING API READY]');
+console.log('[ACTUAL EXIT RECORDING API READY]');
+console.log('[PERSISTENT RISK SAVE HOOK READY]');
+console.log('[NO BROKER ORDER EXECUTION]');
+
+// ==========================================
+// END OF PART 14B-2
+// ==========================================
+       
+// ==========================================
+// PART 14B-3 - MAIN HTTP ROUTER
+// ==========================================
+
+async function v17HTTPRequestHandler(req, res) {
+
+  const engine = V17_HTTP_ENGINE;
+
+  engine.requests++;
+
+  v17SetSecurityHeaders(res);
+
+  try {
+
+    const url = new URL(
+
+      req.url,
+
+      'http://localhost'
+
+    );
+
+    const pathname = url.pathname;
+
+    if (!v17ApplyCORS(req, res)) {
+
+      engine.rejectedRequests++;
+
+      return v17SendJSON(res, 403, {
+
+        valid: false,
+
+        reason: 'ORIGIN_NOT_ALLOWED'
+
+      });
+
+    }
+
+    // Public health check.
+
+    if (
+
+      req.method === 'GET' &&
+
+      pathname === '/health'
+
+    ) {
+
+      return v17SendJSON(
+
+        res,
+
+        state.shuttingDown ? 503 : 200,
+
+        {
+
+          status: state.shuttingDown
+
+            ? 'STOPPING'
+
+            : 'ALIVE',
+
+          ready: state.ready === true,
+
+          version: CONFIG.VERSION
+
+        }
+
+      );
+
+    }
+
+    if (req.method === 'OPTIONS') {
+
+      res.writeHead(204);
+
+      return res.end();
+
+    }
+
+    if (
+
+      req.method === 'GET' &&
+
+      ['/', '/index.html', '/v17-dashboard.js']
+
+        .includes(pathname)
+
+    ) {
+
+      return v17ServeDashboardFile(
+
+        pathname, res
+
+      );
+
+    }
+
+    if (!pathname.startsWith('/api/')) {
+
+      return v17SendJSON(res, 404, {
+
+        valid: false,
+
+        reason: 'NOT_FOUND'
+
+      });
+
+    }
+
+    if (!v17CheckHTTPRateLimit(req)) {
+
+      res.setHeader('Retry-After', '60');
+
+      return v17SendJSON(res, 429, {
+
+        valid: false,
+
+        reason: 'HTTP_RATE_LIMIT'
+
+      });
+
+    }
+
+    if (!v17ValidateAPIKey(req)) {
+
+      engine.rejectedRequests++;
+
+      return v17SendJSON(res, 401, {
+
+        valid: false,
+
+        reason: 'API_AUTH_REQUIRED'
+
+      });
+
+    }
+
+    if (req.method === 'GET') {
+
+      const result = await v17HandleReadAPI(
+
+        pathname, url
+
+      );
+
+      return v17SendJSON(res, 200, result);
+
+    }
+
+    if (req.method === 'POST') {
+
+      const body = await v17ReadJSONBody(req);
+
+      const result = await v17HandleWriteAPI(
+
+        pathname, body
+
+      );
+
+      return v17SendJSON(
+
+        res,
+
+        result?.valid === false ? 409 : 200,
+
+        result
+
+      );
+
+    }
+
+    res.setHeader('Allow', 'GET, POST, OPTIONS');
+
+    return v17SendJSON(res, 405, {
+
+      valid: false,
+
+      reason: 'METHOD_NOT_ALLOWED'
+
+    });
+
+  } catch (error) {
+
+    engine.errors++;
+
+    logError('V17_HTTP_ROUTER', error);
+
+    const status =
+
+      Number.isInteger(error.httpStatus)
+
+        ? error.httpStatus
+
+        : 500;
+
+    return v17SendJSON(res, status, {
+
+      valid: false,
+
+      reason: status === 500
+
+        ? 'INTERNAL_SERVER_ERROR'
+
+        : error.message
+
+    });
+
+  }
+
+}
+
+console.log('[MAIN HTTP ROUTER READY]');
+console.log('[PUBLIC HEALTH CHECK READY]');
+console.log('[PRIVATE API AUTHENTICATION READY]');
+
+// ==========================================
+// END OF PART 14B-3
+// ==========================================
+    
+// ==========================================
+// PART 14B-4 - STATIC DASHBOARD SERVER
+// ==========================================
+
+function v17ServeDashboardFile(pathname, res) {
+
+  const files = {
+
+    '/': {
+
+      name: 'index.html',
+
+      type: 'text/html; charset=utf-8'
+
+    },
+
+    '/index.html': {
+
+      name: 'index.html',
+
+      type: 'text/html; charset=utf-8'
+
+    },
+
+    '/v17-dashboard.js': {
+
+      name: 'v17-dashboard.js',
+
+      type: 'application/javascript; charset=utf-8'
+
+    }
+
+  };
+
+  const target = files[pathname];
+
+  if (!target) {
+
+    return v17SendJSON(res, 404, {
+
+      valid: false,
+
+      reason: 'FILE_NOT_FOUND'
+
+    });
+
+  }
+
+  const file = path.join(
+
+    __dirname,
+
+    target.name
+
+  );
+
+  fs.stat(file, (error, info) => {
+
+    if (
+
+      error ||
+
+      !info.isFile() ||
+
+      info.size > 2097152
+
+    ) {
+
+      return v17SendJSON(res, 404, {
+
+        valid: false,
+
+        reason: 'DASHBOARD_FILE_UNAVAILABLE'
+
+      });
+
+    }
+
+    if (res.destroyed) return;
+
+    const stream = fs.createReadStream(file);
+
+    stream.once('error', () => {
+
+      res.destroy();
+
+    });
+
+    res.once('close', () => {
+
+      stream.destroy();
+
+    });
+
+    res.writeHead(200, {
+
+      'Content-Type': target.type,
+
+      'Content-Length': info.size
+
+    });
+
+    stream.pipe(res);
+
+  });
+
+}
+
+// ==========================================
+// HTTP SERVER STATUS
+// ==========================================
+
+function getV17HTTPStatus() {
+
+  return {
+
+    running: V17_HTTP_ENGINE.running,
+
+    port: V17_HTTP_CONFIG.PORT,
+
+    requests: V17_HTTP_ENGINE.requests,
+
+    rejectedRequests:
+
+      V17_HTTP_ENGINE.rejectedRequests,
+
+    errors: V17_HTTP_ENGINE.errors,
+
+    adaptersReady: v17HTTPAdaptersReady(),
+
+    startedAt: V17_HTTP_ENGINE.startedAt,
+
+    apiSecurity: true,
+
+    corsProtection: true,
+
+    autoOrder: false,
+
+    manualTradeOnly: true
+
+  };
+
+}
+
+console.log('[DASHBOARD FILE SERVER READY]');
+console.log('[STATIC FILE ALLOWLIST READY]');
+console.log('[HTTP STATUS READY]');
+
+// ==========================================
+// END OF PART 14B-4
+// ==========================================
+
+// ==========================================
+// PART 14B-5 - HTTP SERVER LIFECYCLE
+// ==========================================
+
+async function startV17HTTPServer() {
+
+  const engine = V17_HTTP_ENGINE;
+
+  if (engine.server || engine.running) {
+
+    return false;
+
+  }
+
+  if (
+
+    typeof SERVER_API_KEY !== 'string' ||
+
+    SERVER_API_KEY.length < 16
+
+  ) {
+
+    throw new Error(
+
+      'SECURE_API_KEY_REQUIRED'
+
+    );
+
+  }
+
+  const server = http.createServer({
+
+    requestTimeout:
+
+      V17_HTTP_CONFIG.REQUEST_TIMEOUT_MS,
+
+    headersTimeout:
+
+      V17_HTTP_CONFIG.HEADERS_TIMEOUT_MS,
+
+    keepAliveTimeout:
+
+      V17_HTTP_CONFIG.KEEP_ALIVE_TIMEOUT_MS,
+
+    maxHeaderSize: 8192
+
+  }, (req, res) => {
+
+    void v17HTTPRequestHandler(req, res)
+
+      .catch(error => {
+
+        logError('V17_HTTP_REQUEST', error);
+
+        if (!res.headersSent) {
+
+          v17SendJSON(res, 500, {
+
+            valid: false,
+
+            reason: 'REQUEST_FAILED'
+
+          });
+
+        } else {
+
+          res.destroy();
+
+        }
+
+      });
+
+  });
+
+  server.maxConnections =
+
+    V17_HTTP_CONFIG.MAX_CONNECTIONS;
+
+  engine.server = server;
+
+  try {
+
+    await new Promise((resolve, reject) => {
+
+      server.once('error', reject);
+
+      server.listen(
+
+        V17_HTTP_CONFIG.PORT,
+
+        V17_HTTP_CONFIG.HOST,
+
+        () => {
+
+          server.removeListener('error', reject);
+
+          resolve();
+
+        }
+
+      );
+
+    });
+
+  } catch (error) {
+
+    engine.server = null;
+
+    throw error;
+
+  }
+
+  server.on('error', error => {
+
+    logError('V17_HTTP_SERVER', error);
+
+  });
+
+  engine.running = true;
+
+  engine.startedAt = Date.now();
+
+  console.log(
+
+    '[V17 HTTP SERVER STARTED]',
+
+    V17_HTTP_CONFIG.PORT
+
+  );
+
+  return true;
+
+}
+
+// ==========================================
+// SAFE HTTP SERVER SHUTDOWN
+// ==========================================
+
+async function stopV17HTTPServer() {
+
+  const engine = V17_HTTP_ENGINE;
+
+  if (!engine.server) return true;
+
+  const server = engine.server;
+
+  engine.running = false;
+
+  await new Promise(resolve => {
+
+    const timer = setTimeout(() => {
+
+      server.closeAllConnections?.();
+
+    }, 10000);
+
+    timer.unref?.();
+
+    server.close(() => {
+
+      clearTimeout(timer);
+
+      resolve();
+
+    });
+
+    server.closeIdleConnections?.();
+
+  });
+
+  engine.server = null;
+
+  engine.dashboardCache = null;
+
+  engine.rateLimits.clear();
+
+  console.log('[V17 HTTP SERVER STOPPED]');
+
+  return true;
+
+}
+
+// ==========================================
+// PART 14 FINAL CONFIGURATION LOGS
+// ==========================================
+
+console.log('================================');
+
+console.log('[V17 DASHBOARD API LOADED]');
+console.log('[HTTP SERVER CONFIG READY]');
+console.log('[HEALTH CHECK READY]');
+console.log('[API SECURITY READY]');
+console.log('[CORS PROTECTION READY]');
+console.log('[HTTP RATE LIMIT READY]');
+console.log('[REQUEST SIZE PROTECTION READY]');
+
+console.log('[NIFTY DASHBOARD READY]');
+console.log('[BANKNIFTY DASHBOARD READY]');
+console.log('[SENSEX DASHBOARD READY]');
+console.log('[FINNIFTY DASHBOARD READY]');
+
+console.log('[NSE FNO RANKING API READY]');
+console.log('[100 POINT CONDITIONS API READY]');
+console.log('[OPTION DETAILS API HOOK READY]');
+console.log('[MANUAL HEDGE API HOOK READY]');
+console.log('[ACTUAL ENTRY API HOOK READY]');
+console.log('[ACTUAL EXIT API HOOK READY]');
+
+console.log('[RISK LEDGER API READY]');
+console.log('[HISTORY API READY]');
+console.log('[BACKTEST STATUS API READY]');
+console.log('[MANUAL SCAN API READY]');
+console.log('[ERROR LOG API READY]');
+
+console.log('[ONE SECOND DASHBOARD CACHE READY]');
+console.log('[RAM TARGET 250 MB]');
+console.log('[LIVE UPSTOX DATA ONLY]');
+console.log('[MISSING DATA = WAIT]');
+
+console.log('[CASH STOCK SCANNER DISABLED]');
+console.log('[MIDCPNIFTY DISABLED]');
+console.log('[AUTO HEDGE SELECTION DISABLED]');
+console.log('[AUTO MARGIN VERIFICATION DISABLED]');
+console.log('[AUTO ORDER DISABLED]');
+console.log('[MANUAL TRADE ONLY]');
+
+console.log('[HTTP ADAPTER INTEGRATION PENDING]');
+console.log('[DASHBOARD FRONTEND INTEGRATION PENDING]');
+console.log('[FINAL SERVER STARTUP PENDING]');
+
+console.log('================================');
+
+// ==========================================
+// END OF PART 14B-5
+// ==========================================
+
