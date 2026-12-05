@@ -501,6 +501,15 @@ const v18Symbols = [
 ];
 
 let v18ApiKey = '';
+ 
+function v18SyncApiKey() {
+  const field = document.querySelector(
+    'input[type="password"]'
+  );
+
+  v18ApiKey = field?.value?.trim() || '';
+}
+ 
 let v18Loading = false;
 
 function v18Format(n, digits = 2) {
@@ -524,7 +533,7 @@ async function v18LoadIndexCards() {
 
   if (v18Loading) return;
   v18Loading = true;
-
+v18SyncApiKey();
   const status = document.getElementById(
     'v18-index-status'
   );
