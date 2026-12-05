@@ -807,7 +807,17 @@ async function v18ScanFuturesOI() {
         source: 'UPSTOX_REST',
         isRealtimeWebSocket: false
       };
+     row.advanced = v18IntegrateAdvanced(row);
 
+row.signal = row.advanced.signal;
+
+console.log(
+  '[V18 ADVANCED SIGNAL]',
+  row.symbol,
+  row.advanced.signal,
+  row.advanced.buyScore,
+  row.advanced.sellScore
+);
       v18FuturesLive.set(contract.symbol, row);
 
       if (oi !== null) {
@@ -1202,3 +1212,533 @@ console.log('[V18 ATR ENGINE READY]');
 console.log('[V18 CANDLE PATTERNS READY]');
 
 // END PART 4A
+// ======================================
+// V18 LITE - PART 4B
+// AUTOMATIC PIVOT HIGH & LOW
+// ======================================
+
+function v18FindPivots(candles, left = 3, right = 3) {
+
+  const highs = [];
+  const lows = [];
+
+  if (candles.length < left + right + 1) {
+
+    return { highs, lows };
+
+  }
+
+  for (
+    let i = left;
+    i < candles.length - right;
+    i++
+  ) {
+
+    const c = candles[i];
+
+    let pivotHigh = true;
+    let pivotLow = true;
+
+    for (
+      let j = i - left;
+      j <= i + right;
+      j++
+    ) {
+
+      if (j === i) continue;
+
+      if (candles[j].h >= c.h)
+        pivotHigh = false;
+
+      if (candles[j].l <= c.l)
+        pivotLow = false;
+
+    }
+
+    if (pivotHigh) {
+
+      highs.push({
+        index: i,
+        price: c.h,
+        time: c.t
+      });
+
+    }
+
+    if (pivotLow) {
+
+      lows.push({
+        index: i,
+        price: c.l,
+        time: c.t
+      });
+
+    }
+
+  }
+
+  return {
+
+    highs,
+    lows,
+
+    lastHigh: highs.at(-1) || null,
+
+    lastLow: lows.at(-1) || null
+
+  };
+}
+
+console.log('[V18 PIVOT ENGINE READY]');
+
+// END PART 4B
+// ======================================
+// V18 LITE - PART 4C
+// ANCHORED VWAP ENGINE
+// ======================================
+
+function v18AnchoredVWAP(candles, anchor) {
+
+  if (!anchor || !candles.length)
+    return null;
+
+  const start = anchor.index;
+
+  if (!Number.isInteger(start) ||
+      start < 0 ||
+      start >= candles.length)
+    return null;
+
+  let totalPV = 0;
+  let totalVolume = 0;
+
+  for (let i = start; i < candles.length; i++) {
+
+    const c = candles[i];
+
+    if (![c.h, c.l, c.c, c.v]
+      .every(Number.isFinite))
+      return null;
+
+    if (c.v < 0) return null;
+
+    const typicalPrice =
+      (c.h + c.l + c.c) / 3;
+
+    totalPV += typicalPrice * c.v;
+
+    totalVolume += c.v;
+
+  }
+
+  if (totalVolume <= 0)
+    return null;
+
+  return totalPV / totalVolume;
+}
+
+function v18VWAPConfirmation(candles) {
+
+  const pivots = v18FindPivots(candles);
+
+  const bullishVWAP = v18AnchoredVWAP(
+    candles,
+    pivots.lastLow
+  );
+
+  const bearishVWAP = v18AnchoredVWAP(
+    candles,
+    pivots.lastHigh
+  );
+
+  const close = candles.at(-1)?.c;
+
+  return {
+
+    bullishVWAP,
+    bearishVWAP,
+
+    bullish:
+      Number.isFinite(close) &&
+      bullishVWAP !== null &&
+      close > bullishVWAP,
+
+    bearish:
+      Number.isFinite(close) &&
+      bearishVWAP !== null &&
+      close < bearishVWAP
+
+  };
+}
+
+console.log('[V18 ANCHORED VWAP READY]');
+
+// END PART 4C
+// ======================================
+// V18 LITE - PART 4D
+// AUTOMATIC FIBONACCI ENGINE
+// ======================================
+
+function v18Fibonacci(candles) {
+
+  const pivots = v18FindPivots(candles);
+
+  const high = pivots.lastHigh;
+  const low = pivots.lastLow;
+
+  if (!high || !low) return null;
+
+  const range = high.price - low.price;
+
+  if (range <= 0 ||
+      high.index === low.index)
+    return null;
+
+  const bullish = low.index < high.index;
+
+  const levels = {};
+
+  for (const ratio of [
+    0.382, 0.500, 0.618, 0.786
+  ]) {
+
+    levels[ratio.toFixed(3)] = bullish
+      ? high.price - range * ratio
+      : low.price + range * ratio;
+
+  }
+
+  const zoneLow = Math.min(
+    levels['0.382'],
+    levels['0.618']
+  );
+
+  const zoneHigh = Math.max(
+    levels['0.382'],
+    levels['0.618']
+  );
+
+  const c = candles.at(-1);
+
+  const zoneTouched =
+    c.l <= zoneHigh &&
+    c.h >= zoneLow;
+
+  const validSwing =
+    c.c > low.price &&
+    c.c < high.price;
+
+  return {
+
+    direction: bullish ? 'UP' : 'DOWN',
+
+    swingHigh: high.price,
+    swingLow: low.price,
+
+    levels,
+    zoneLow,
+    zoneHigh,
+    zoneTouched,
+
+    bullish:
+      bullish &&
+      validSwing &&
+      zoneTouched &&
+      c.c >= zoneLow,
+
+    bearish:
+      !bullish &&
+      validSwing &&
+      zoneTouched &&
+      c.c <= zoneHigh
+
+  };
+}
+
+console.log('[V18 AUTO FIBONACCI READY]');
+
+// END PART 4D
+// ======================================
+// V18 LITE - PART 4E
+// ATR STOP LOSS + TARGET ENGINE
+// ======================================
+
+function v18ATRRisk(candles, direction) {
+
+  const atr = v18ATR(candles, 14);
+
+  const entry = candles.at(-1)?.c;
+
+  if (!Number.isFinite(atr) ||
+      atr <= 0 ||
+      !Number.isFinite(entry) ||
+      entry <= 0)
+    return null;
+
+  if (!['UP', 'DOWN'].includes(direction))
+    return null;
+
+  const multiplier = 1.5;
+
+  const risk = atr * multiplier;
+
+  const bullish = direction === 'UP';
+
+  const side = bullish ? 1 : -1;
+
+  const stopLoss = entry - side * risk;
+
+  const target1 = entry + side * risk;
+
+  const target2 = entry + side * risk * 2;
+
+  const target3 = entry + side * risk * 3;
+
+  if (Math.min(
+    stopLoss, target1, target2, target3
+  ) <= 0) return null;
+
+  const round = n => Number(n.toFixed(2));
+
+  return {
+
+    direction,
+
+    entry: round(entry),
+
+    atr: round(atr),
+
+    stopLoss: round(stopLoss),
+
+    target1: round(target1),
+
+    target2: round(target2),
+
+    target3: round(target3),
+
+    riskPoints: round(risk),
+
+    riskReward1: '1:1',
+
+    riskReward2: '1:2',
+
+    riskReward3: '1:3',
+
+    priceType: 'UNDERLYING',
+
+    manualTradeOnly: true,
+
+    autoOrder: false
+
+  };
+}
+
+console.log('[V18 ATR RISK ENGINE READY]');
+
+// END PART 4E
+// ======================================
+// V18 LITE - PART 4F
+// ADVANCED SIGNAL CONFIRMATION
+// ======================================
+
+function v18AdvancedConfirmation(
+  candles, analysis
+) {
+
+  const completed = candles.filter(c =>
+    Number.isFinite(c.t) &&
+    c.t + 300000 <= Date.now()
+  );
+
+  const waiting = {
+    signal: 'WAIT',
+    buyScore: '0/4',
+    sellScore: '0/4',
+    risk: null
+  };
+
+  if (completed.length < 29)
+    return waiting;
+
+  const last = completed.at(-1);
+
+  if (Date.now() - last.t > 600000)
+    return waiting;
+
+  const vwap =
+    v18VWAPConfirmation(completed);
+
+  const fib =
+    v18Fibonacci(completed);
+
+  const pattern =
+    v18CandlePatterns(completed);
+
+  const buyChecks = {
+
+    existingScanner:
+      analysis?.signal === 'UP WATCH',
+
+    anchoredVWAP:
+      vwap?.bullish === true,
+
+    fibonacci:
+      fib?.bullish === true,
+
+    reversalCandle:
+      pattern?.bullish === true
+
+  };
+
+  const sellChecks = {
+
+    existingScanner:
+      analysis?.signal === 'DOWN WATCH',
+
+    anchoredVWAP:
+      vwap?.bearish === true,
+
+    fibonacci:
+      fib?.bearish === true,
+
+    reversalCandle:
+      pattern?.bearish === true
+
+  };
+
+  const buy = Object.values(buyChecks)
+    .filter(Boolean).length;
+
+  const sell = Object.values(sellChecks)
+    .filter(Boolean).length;
+
+  let signal = 'WAIT';
+  let risk = null;
+
+  if (signalTime() && buy === 4) {
+
+    risk = v18ATRRisk(completed, 'UP');
+
+    if (risk)
+      signal = 'STRONG UP WATCH';
+
+  } else if (signalTime() && sell === 4) {
+
+    risk = v18ATRRisk(completed, 'DOWN');
+
+    if (risk)
+      signal = 'STRONG DOWN WATCH';
+
+  }
+
+  return {
+
+    signal,
+
+    buyScore: `${buy}/4`,
+
+    sellScore: `${sell}/4`,
+
+    buyChecks,
+    sellChecks,
+
+    vwap,
+    fibonacci: fib,
+    candlePatterns: pattern,
+
+    risk,
+
+    candleTime: last.t,
+
+    manualTradeOnly: true,
+
+    autoOrder: false
+
+  };
+}
+
+console.log('[V18 ADVANCED CONFIRMATION READY]');
+
+// END PART 4F
+// ======================================
+// V18 LITE - PART 4G
+// FUTURES SCANNER INTEGRATION
+// ======================================
+
+const v18AdvancedPrevious = new Map();
+
+function v18IntegrateAdvanced(row) {
+
+  if (!marketSession()) {
+
+    return {
+      signal: 'WAIT',
+      reason: 'MARKET_CLOSED'
+    };
+
+  }
+
+  const key = row.instrumentKey;
+
+  const q = {
+    ltp: row.ltp,
+    oi: row.oi,
+    volume: row.volume
+  };
+
+  if (!key ||
+      !Number.isFinite(q.ltp) ||
+      !Number.isFinite(q.oi) ||
+      !Number.isFinite(q.volume) ||
+      q.ltp <= 0 ||
+      q.oi <= 0 ||
+      q.volume <= 0) {
+
+    return {
+      signal: 'WAIT',
+      reason: 'INVALID_FUTURES_DATA'
+    };
+
+  }
+
+  const previous =
+    v18AdvancedPrevious.get(key);
+
+  const candles =
+    updateCandles(key, q, previous);
+
+  const analysis =
+    analyse(candles, q, previous);
+
+  v18AdvancedPrevious.set(key, q);
+
+  const advanced =
+    v18AdvancedConfirmation(
+      candles,
+      analysis
+    );
+
+  return {
+
+    ...advanced,
+
+    ema9: analysis.ema9,
+    ema15: analysis.ema15,
+    adx: analysis.adx,
+    oiChange: analysis.oiChange,
+    volumeRatio: analysis.volumeRatio,
+
+    candleCount: candles.length,
+
+    source: 'UPSTOX_FUTURES_REST',
+
+    manualTradeOnly: true,
+
+    autoOrder: false
+
+  };
+}
+
+console.log('[V18 ADVANCED INTEGRATION READY]');
+
+// END PART 4G
