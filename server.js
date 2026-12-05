@@ -1742,3 +1742,944 @@ function v18IntegrateAdvanced(row) {
 console.log('[V18 ADVANCED INTEGRATION READY]');
 
 // END PART 4G
+// ======================================
+// V18 LITE - PART 5A
+// UPSTOX HISTORICAL CANDLE ENGINE
+// ======================================
+
+function v18HistoryDate(daysAgo = 0) {
+
+  const date = new Date(
+    Date.now() - daysAgo * 86400000
+  );
+
+  return new Intl.DateTimeFormat('en-CA', {
+
+    timeZone: 'Asia/Kolkata',
+
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+
+  }).format(date);
+}
+
+async function v18FetchHistoricalCandles(key) {
+
+  if (!CONFIG.TOKEN || !key)
+    throw new Error('TOKEN OR KEY MISSING');
+
+  const to = v18HistoryDate(0);
+  const from = v18HistoryDate(7);
+
+  const url =
+    'https://api.upstox.com/v3/' +
+    'historical-candle/' +
+    encodeURIComponent(key) +
+    '/minutes/5/' + to + '/' + from;
+
+  const response = await fetch(url, {
+
+    headers: {
+
+      Authorization:
+        `Bearer ${CONFIG.TOKEN}`,
+
+      Accept: 'application/json'
+
+    },
+
+    signal: AbortSignal.timeout(15000)
+
+  });
+
+  if (!response.ok) {
+
+    throw new Error(
+      'Historical HTTP ' + response.status
+    );
+
+  }
+
+  const result = await response.json();
+
+  const raw = result.data?.candles;
+
+  if (!Array.isArray(raw))
+    throw new Error('INVALID CANDLE DATA');
+
+  const unique = new Map();
+
+  for (const c of raw) {
+
+    if (!Array.isArray(c) ||
+        c.length < 6)
+      continue;
+
+    const row = {
+
+      t: Date.parse(c[0]),
+
+      o: Number(c[1]),
+
+      h: Number(c[2]),
+
+      l: Number(c[3]),
+
+      c: Number(c[4]),
+
+      v: Number(c[5]),
+
+      oi: c[6] == null
+        ? null : Number(c[6])
+
+    };
+
+    if (![row.t, row.o, row.h,
+          row.l, row.c, row.v]
+          .every(Number.isFinite))
+      continue;
+
+    if (row.l <= 0 ||
+        row.v < 0 ||
+        row.h < Math.max(row.o, row.c) ||
+        row.l > Math.min(row.o, row.c))
+      continue;
+
+    if (row.t + 300000 > Date.now())
+      continue;
+
+    unique.set(row.t, row);
+
+  }
+
+  const candles = [...unique.values()]
+
+    .sort((a, b) => a.t - b.t)
+
+    .slice(-200);
+
+  console.log(
+
+    '[V18 HISTORICAL CANDLES]',
+
+    key,
+
+    'COUNT:', candles.length
+
+  );
+
+  return candles;
+}
+
+console.log('[V18 HISTORY ENGINE READY]');
+
+// END PART 5A
+// ======================================
+// V18 LITE - PART 5B
+// AUTOMATIC HISTORICAL CANDLE LOADING
+// ======================================
+
+const v18HistoryLoaded = new Map();
+
+const v18HistoryLoading = new Set();
+
+async function v18LoadHistory(key) {
+
+  if (!key) return false;
+
+  const today = v18HistoryDate(0);
+
+  if (v18HistoryLoaded.get(key) === today)
+    return true;
+
+  if (v18HistoryLoading.has(key))
+    return false;
+
+  v18HistoryLoading.add(key);
+
+  try {
+
+    const candles =
+      await v18FetchHistoricalCandles(key);
+
+    if (candles.length < 29) {
+
+      console.log(
+        '[V18 HISTORY INSUFFICIENT]',
+        key,
+        candles.length
+      );
+
+      return false;
+
+    }
+
+    const existing =
+      candleStore.get(key) || [];
+
+    const merged = new Map();
+
+    for (const c of existing)
+      merged.set(c.t, c);
+
+    for (const c of candles)
+      merged.set(c.t, c);
+
+    const sorted = [...merged.values()]
+      .sort((a, b) => a.t - b.t)
+      .slice(-200);
+
+    candleStore.set(key, sorted);
+
+    v18HistoryLoaded.set(key, today);
+
+    console.log(
+      '[V18 HISTORY LOADED]',
+      key,
+      'CANDLES:', sorted.length
+    );
+
+    return true;
+
+  } catch (error) {
+
+    console.error(
+      '[V18 HISTORY LOAD ERROR]',
+      key,
+      error.message
+    );
+
+    return false;
+
+  } finally {
+
+    v18HistoryLoading.delete(key);
+
+  }
+}
+
+async function v18LoadAllFuturesHistory() {
+
+  for (const contract of v18Futures.values()) {
+
+    await v18LoadHistory(
+      contract.instrumentKey
+    );
+
+    await new Promise(resolve =>
+      setTimeout(resolve, 500)
+    );
+
+  }
+}
+
+console.log('[V18 AUTO HISTORY LOADER READY]');
+
+// END PART 5B
+// ======================================
+// V18 LITE - PART 5C
+// PREVIOUS SESSION CANDLE MANAGEMENT
+// ======================================
+
+function v18CandleSession(timestamp) {
+
+  if (!Number.isFinite(timestamp))
+    return null;
+
+  const parts = new Intl.DateTimeFormat(
+    'en-GB', {
+
+      timeZone: 'Asia/Kolkata',
+
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+
+      weekday: 'short',
+
+      hour: '2-digit',
+      minute: '2-digit',
+
+      hourCycle: 'h23'
+
+    }
+  ).formatToParts(new Date(timestamp));
+
+  const p = Object.fromEntries(
+    parts.map(x => [x.type, x.value])
+  );
+
+  const minutes =
+    Number(p.hour) * 60 +
+    Number(p.minute);
+
+  return {
+
+    date: `${p.year}-${p.month}-${p.day}`,
+
+    minutes,
+
+    valid:
+      !['Sat', 'Sun'].includes(p.weekday) &&
+      minutes >= 555 &&
+      minutes < 930
+
+  };
+}
+
+function v18ManageSessions(candles) {
+
+  const today = v18HistoryDate(0);
+
+  const current = [];
+  const previous = [];
+
+  const unique = new Map();
+
+  for (const c of candles) {
+
+    const session = v18CandleSession(c.t);
+
+    if (!session?.valid)
+      continue;
+
+    if (c.t + 300000 > Date.now())
+      continue;
+
+    unique.set(c.t, c);
+
+  }
+
+  const sorted = [...unique.values()]
+    .sort((a, b) => a.t - b.t);
+
+  for (const c of sorted) {
+
+    const session =
+      v18CandleSession(c.t);
+
+    if (session.date === today) {
+
+      current.push(c);
+
+    } else if (session.date < today) {
+
+      previous.push(c);
+
+    }
+  }
+
+  return {
+
+    currentSession: current,
+
+    previousSessions: previous,
+
+    allCandles: sorted.slice(-200),
+
+    currentCount: current.length,
+
+    previousCount: previous.length,
+
+    previousClose:
+      previous.at(-1)?.c ?? null,
+
+    sessionOpen:
+      current[0]?.o ?? null,
+
+    sessionDate: today
+
+  };
+}
+
+console.log('[V18 SESSION MANAGER READY]');
+
+// END PART 5C
+// ======================================
+// V18 LITE - PART 5D
+// LIVE + HISTORICAL CANDLE MERGE
+// ======================================
+
+function v18MergeCandles(key, liveCandles = []) {
+
+  const historical =
+    candleStore.get(key) || [];
+
+  const merged = new Map();
+
+  for (const c of [
+    ...liveCandles,
+    ...historical
+  ]) {
+
+    if (!c || ![
+      c.t, c.o, c.h,
+      c.l, c.c, c.v
+    ].every(Number.isFinite))
+      continue;
+
+    if (c.l <= 0 ||
+        c.v < 0 ||
+        c.h < Math.max(c.o, c.c) ||
+        c.l > Math.min(c.o, c.c))
+      continue;
+
+    const session =
+      v18CandleSession(c.t);
+
+    if (!session?.valid)
+      continue;
+
+    if (c.t + 300000 > Date.now())
+      continue;
+
+    merged.set(c.t, c);
+
+  }
+
+  return [...merged.values()]
+
+    .sort((a, b) => a.t - b.t)
+
+    .slice(-200);
+}
+
+function v18GetCompletedCandles(key) {
+
+  return v18MergeCandles(key);
+
+}
+
+function v18CandleSummary(key) {
+
+  const candles =
+    v18GetCompletedCandles(key);
+
+  const sessions =
+    v18ManageSessions(candles);
+
+  return {
+
+    totalCandles: candles.length,
+
+    currentCandles:
+      sessions.currentCount,
+
+    previousCandles:
+      sessions.previousCount,
+
+    previousClose:
+      sessions.previousClose,
+
+    sessionOpen:
+      sessions.sessionOpen,
+
+    lastCandleTime:
+      candles.at(-1)?.t ?? null,
+
+    ready: candles.length >= 29,
+
+    timeframe: '5 MIN',
+
+    source: 'UPSTOX',
+
+    completedCandleOnly: true
+
+  };
+}
+
+console.log('[V18 CANDLE MERGE READY]');
+console.log('[V18 COMPLETED CANDLE READY]');
+
+// END PART 5D
+// ======================================
+// V18 LITE - PART 5E
+// CANDLE FRESHNESS + GAP PROTECTION
+// ======================================
+
+function v18CandleProtection(candles) {
+
+  const result = {
+
+    ready: false,
+
+    freshness: false,
+
+    gapProtection: false,
+
+    completedOnly: false,
+
+    currentSession: false,
+
+    missingCandles: 0,
+
+    reason: 'WAIT'
+
+  };
+
+  if (!Array.isArray(candles) ||
+      candles.length < 29) {
+
+    result.reason = 'INSUFFICIENT_CANDLES';
+
+    return result;
+
+  }
+
+  const now = Date.now();
+
+  const interval = 300000;
+
+  const last = candles.at(-1);
+
+  const expected =
+    Math.floor(now / interval) *
+    interval - interval;
+
+  result.completedOnly = candles.every(c =>
+    Number.isFinite(c.t) &&
+    c.t + interval <= now
+  );
+
+  result.freshness =
+    last.t === expected;
+
+  const session =
+    v18CandleSession(last.t);
+
+  result.currentSession =
+    session?.valid === true &&
+    session.date === v18HistoryDate(0);
+
+  for (let i = 1; i < candles.length; i++) {
+
+    const p = candles[i - 1];
+
+    const c = candles[i];
+
+    const ps = v18CandleSession(p.t);
+
+    const cs = v18CandleSession(c.t);
+
+    if (!ps?.valid || !cs?.valid) {
+
+      result.reason = 'INVALID_SESSION';
+
+      return result;
+
+    }
+
+    if (c.t <= p.t) {
+
+      result.reason = 'INVALID_CANDLE_ORDER';
+
+      return result;
+
+    }
+
+    if (ps.date !== cs.date)
+      continue;
+
+    const gap = c.t - p.t;
+
+    if (gap !== interval) {
+
+      result.missingCandles += Math.max(
+        1,
+        Math.floor(gap / interval) - 1
+      );
+
+    }
+
+  }
+
+  result.gapProtection =
+    result.missingCandles === 0;
+
+  result.ready =
+
+    signalTime() &&
+
+    result.freshness &&
+
+    result.gapProtection &&
+
+    result.completedOnly &&
+
+    result.currentSession;
+
+  result.reason = result.ready
+
+    ? 'ALL_CANDLE_CHECKS_PASS'
+
+    : !signalTime()
+      ? 'MARKET_CLOSED_OR_EARLY'
+
+    : !result.completedOnly
+      ? 'INCOMPLETE_CANDLE'
+
+    : !result.currentSession
+      ? 'OLD_SESSION'
+
+    : !result.freshness
+      ? 'STALE_CANDLE'
+
+    : 'CANDLE_GAP_DETECTED';
+
+  return result;
+}
+
+console.log('[V18 CANDLE FRESHNESS READY]');
+
+console.log('[V18 CANDLE GAP PROTECTION READY]');
+
+// END PART 5E
+// ======================================
+// V18 LITE - PART 5F
+// HISTORICAL SCANNER INTEGRATION
+// ======================================
+
+const v18HistoryRetry = new Map();
+
+async function v18PrepareHistory(key) {
+
+  const today = v18HistoryDate(0);
+
+  if (v18HistoryLoaded.get(key) === today)
+    return true;
+
+  const lastTry =
+    v18HistoryRetry.get(key) || 0;
+
+  if (Date.now() - lastTry < 60000)
+    return false;
+
+  v18HistoryRetry.set(key, Date.now());
+
+  return await v18LoadHistory(key);
+}
+
+async function v18IntegratedScanner(row) {
+
+  const key = row.instrumentKey;
+
+  if (!key) {
+
+    return {
+      signal: 'WAIT',
+      reason: 'KEY_MISSING'
+    };
+
+  }
+
+  const loaded =
+    await v18PrepareHistory(key);
+
+  const summary =
+    v18CandleSummary(key);
+
+  if (!loaded || !marketSession()) {
+
+    return {
+
+      signal: 'WAIT',
+
+      reason: !loaded
+        ? 'HISTORY_PENDING'
+        : 'MARKET_CLOSED',
+
+      candleCount: summary.totalCandles,
+
+      history: summary,
+
+      buyScore: '0/4',
+
+      sellScore: '0/4',
+
+      risk: null
+
+    };
+  }
+
+  const advanced =
+    v18IntegrateAdvanced(row);
+
+  const candles =
+    v18GetCompletedCandles(key);
+
+  const protection =
+    v18CandleProtection(candles);
+
+  return {
+
+    ...advanced,
+
+    signal: protection.ready
+      ? advanced.signal : 'WAIT',
+
+    risk: protection.ready
+      ? advanced.risk : null,
+
+    candleCount: candles.length,
+
+    history: v18CandleSummary(key),
+
+    candleProtection: protection,
+
+    reason: protection.reason,
+
+    manualTradeOnly: true,
+
+    autoOrder: false
+
+  };
+}
+
+console.log('[V18 HISTORY INTEGRATION READY]');
+
+// END PART 5F
+// ======================================
+// V18 LITE - PART 5G
+// HISTORICAL BACKTEST VALIDATION
+// ======================================
+
+function v18Backtest(key) {
+
+  const candles =
+    v18GetCompletedCandles(key);
+
+  const result = {
+
+    instrumentKey: key,
+
+    totalCandles: candles.length,
+
+    tested: 0,
+
+    bullishCross: 0,
+
+    bearishCross: 0,
+
+    wins: 0,
+
+    losses: 0,
+
+    neutral: 0,
+
+    winRate: null,
+
+    mode: 'EMA_CROSS_VALIDATION',
+
+    autoOrder: false
+
+  };
+
+  if (candles.length < 40)
+    return result;
+
+  function calcEMA(values, period) {
+
+    const k = 2 / (period + 1);
+
+    let value = values[0];
+
+    for (let i = 1; i < values.length; i++) {
+
+      value =
+        values[i] * k +
+        value * (1 - k);
+
+    }
+
+    return value;
+  }
+
+  for (let i = 29; i < candles.length - 3; i++) {
+
+    const previous = candles
+      .slice(0, i)
+      .map(c => c.c);
+
+    const current = candles
+      .slice(0, i + 1)
+      .map(c => c.c);
+
+    const p9 = calcEMA(previous, 9);
+
+    const p15 = calcEMA(previous, 15);
+
+    const e9 = calcEMA(current, 9);
+
+    const e15 = calcEMA(current, 15);
+
+    const buy = p9 <= p15 && e9 > e15;
+
+    const sell = p9 >= p15 && e9 < e15;
+
+    if (!buy && !sell)
+      continue;
+
+    const entry = candles[i + 1].o;
+
+    const exit = candles[i + 3].c;
+
+    const start = v18CandleSession(
+      candles[i].t
+    );
+
+    const end = v18CandleSession(
+      candles[i + 3].t
+    );
+
+    if (start?.date !== end?.date)
+      continue;
+
+    if (candles[i + 3].t -
+        candles[i].t !== 900000)
+      continue;
+
+    result.tested++;
+
+    if (buy) result.bullishCross++;
+
+    if (sell) result.bearishCross++;
+
+    const points = buy
+
+      ? exit - entry
+
+      : entry - exit;
+
+    if (points > 0) result.wins++;
+
+    else if (points < 0) result.losses++;
+
+    else result.neutral++;
+
+  }
+
+  result.winRate = result.tested
+
+    ? Number(
+        (result.wins /
+         result.tested * 100).toFixed(2)
+      )
+
+    : null;
+
+  return result;
+}
+
+function v18BacktestAll() {
+
+  const results = [];
+
+  for (const contract of v18Futures.values()) {
+
+    results.push({
+
+      symbol: contract.symbol,
+
+      ...v18Backtest(contract.instrumentKey)
+
+    });
+
+  }
+
+  return results;
+}
+
+console.log('[V18 BACKTEST ENGINE READY]');
+
+// END PART 5G// ======================================
+// V18 LITE - PART 6A
+// DASHBOARD HISTORY DATA
+// ======================================
+
+function v18DashboardHistory() {
+
+  const rows = [];
+
+  for (const contract of v18Futures.values()) {
+
+    const key = contract.instrumentKey;
+
+    const history = v18CandleSummary(key);
+
+    const backtest = v18Backtest(key);
+
+    rows.push({
+
+      symbol: contract.symbol,
+
+      instrumentKey: key,
+
+      history,
+
+      backtest,
+
+      updatedAt: new Date().toISOString(),
+
+      manualTradeOnly: true,
+
+      autoOrder: false
+
+    });
+
+  }
+
+  return {
+
+    status: 'OK',
+
+    version: CONFIG.VERSION,
+
+    source: 'UPSTOX',
+
+    instruments: rows,
+
+    total: rows.length
+
+  };
+}
+
+console.log('[V18 DASHBOARD HISTORY READY]');
+
+// END PART 6A
+// ======================================
+// V18 LITE - PART 6B
+// BACKEND HISTORY API CONNECTION
+// ======================================
+
+function v18BuildStatusResponse() {
+
+  return {
+
+    ...state,
+
+    historicalAnalysis:
+      v18DashboardHistory(),
+
+    historicalEngine: {
+
+      enabled: true,
+
+      timeframe: '5 MIN',
+
+      maximumCandles: 200,
+
+      completedCandleOnly: true,
+
+      manualTradeOnly: true,
+
+      autoOrder: false
+
+    }
+
+  };
+}
+
+console.log('[V18 HISTORY API READY]');
+
+// END PART 6B
