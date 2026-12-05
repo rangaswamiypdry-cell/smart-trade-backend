@@ -2653,11 +2653,11 @@ console.log('[V18 DASHBOARD HISTORY READY]');
 // ======================================
 
 function v18BuildStatusResponse() {
-
+v18UpdateExpiryStatus();
   return {
 
     ...state,
-
+websocketLive: v18WSDashboardData(),
   historicalAnalysis:
   v18SafeHistoryDashboard(),
 
@@ -2787,3 +2787,629 @@ console.log(
 
 // END PART 6E
 
+// ======================================
+// V18 LITE - PART 7A
+// NEAREST EXPIRY STATUS
+// ======================================
+
+function v18UpdateExpiryStatus() {
+
+  const today = v18HistoryDate(0);
+
+  const rows = [];
+
+  for (const contract of v18Futures.values()) {
+
+    const raw = contract.expiry;
+
+    const date = typeof raw === 'number'
+      ? new Date(raw)
+      : new Date(String(raw || ''));
+
+    if (!Number.isFinite(date.getTime()))
+      continue;
+
+    const expiry = date.toISOString()
+      .slice(0, 10);
+
+    if (expiry < today)
+      continue;
+
+    rows.push({
+
+      symbol: contract.symbol,
+
+      expiry,
+
+      instrumentKey:
+        contract.instrumentKey
+
+    });
+  }
+
+  state.nearestExpiry = rows;
+
+  state.features.nearestExpiry =
+    rows.length === 4
+      ? 'FUTURES LOADED'
+      : 'PENDING';
+
+  return rows;
+}
+
+// END PART 7A
+// ======================================
+// V18 LITE - PART 7B-1
+// UPSTOX V3 WEBSOCKET AUTHORIZATION
+// ======================================
+
+async function v18AuthorizeWebSocket() {
+
+  state.features.websocket =
+    'AUTHORIZING';
+
+  try {
+
+    if (!CONFIG.TOKEN)
+      throw new Error('TOKEN MISSING');
+
+    const response = await fetch(
+
+      'https://api.upstox.com/v3/feed/market-data-feed/authorize',
+
+      {
+
+        headers: {
+
+          Authorization:
+            `Bearer ${CONFIG.TOKEN}`,
+
+          Accept: 'application/json'
+
+        },
+
+        signal: AbortSignal.timeout(15000)
+
+      }
+
+    );
+
+    if (!response.ok)
+      throw new Error(
+        'WS AUTH HTTP ' + response.status
+      );
+
+    const result = await response.json();
+
+    const url =
+      result.data?.authorized_redirect_uri;
+
+    if (!url || !url.startsWith('wss://'))
+      throw new Error('INVALID WS URL');
+
+    state.features.websocket =
+      'AUTHORIZED';
+
+    console.log('[V18 WS AUTH SUCCESS]');
+
+    return url;
+
+  } catch (error) {
+
+    state.features.websocket =
+      'AUTH ERROR';
+
+    console.error(
+      '[V18 WS AUTH ERROR]',
+      error.message
+    );
+
+    return null;
+
+  }
+}
+
+console.log('[V18 WS AUTH ENGINE READY]');
+
+// END PART 7B-1
+// ======================================
+// V18 LITE - PART 7B-2
+// WEBSOCKET CONNECTION
+// ======================================
+
+let v18WS = null;
+
+let v18WSConnecting = false;
+
+let v18WSLastMessage = 0;
+
+async function v18ConnectWebSocket() {
+
+  if (v18WSConnecting) return;
+
+  if (v18WS &&
+      [0, 1].includes(v18WS.readyState))
+    return;
+
+  v18WSConnecting = true;
+
+  try {
+
+    const url =
+      await v18AuthorizeWebSocket();
+
+    if (!url) return;
+
+    const WS = require('ws');
+
+    const socket = new WS(url, {
+      handshakeTimeout: 15000
+    });
+
+    v18WS = socket;
+
+    socket.on('open', () => {
+
+      state.features.websocket =
+        'CONNECTED_WAITING_DATA';
+
+      v18WSLastMessage = Date.now();
+
+      console.log('[V18 WS CONNECTED]');
+
+      v18SubscribeWebSocket();
+
+    });
+
+    socket.on('message', buffer => {
+
+      v18WSLastMessage = Date.now();
+
+      try {
+
+        v18DecodeWebSocket(buffer);
+
+      } catch (error) {
+
+        console.error(
+          '[V18 WS DECODE ERROR]',
+          error.message
+        );
+
+      }
+
+    });
+
+    socket.on('error', error => {
+
+      state.features.websocket =
+        'CONNECTION ERROR';
+
+      console.error(
+        '[V18 WS CONNECTION ERROR]',
+        error.message
+      );
+
+    });
+
+    socket.on('close', () => {
+
+      if (v18WS === socket)
+        v18WS = null;
+
+      state.features.websocket =
+        'DISCONNECTED';
+
+      console.log('[V18 WS CLOSED]');
+
+    });
+
+  } catch (error) {
+
+    state.features.websocket =
+      'START ERROR';
+
+    console.error(
+      '[V18 WS START ERROR]',
+      error.message
+    );
+
+  } finally {
+
+    v18WSConnecting = false;
+
+  }
+}
+
+console.log('[V18 WS CONNECTION READY]');
+
+// END PART 7B-2
+// ======================================
+// V18 LITE - PART 7B-3
+// PROTOBUF DECODER
+// ======================================
+
+let v18ProtoType = null;
+
+let v18WSDecoded = null;
+
+function v18LoadProto() {
+
+  if (v18ProtoType)
+    return v18ProtoType;
+
+  const protobuf = require('protobufjs');
+
+  const file = path.join(
+    __dirname,
+    'MarketDataFeedV3.proto'
+  );
+
+  if (!fs.existsSync(file))
+    throw new Error('PROTO FILE MISSING');
+
+  const root = protobuf.loadSync(file);
+
+  v18ProtoType = root.lookupType(
+    'com.upstox.marketdatafeederv3udapi.rpc.proto.FeedResponse'
+  );
+
+  console.log('[V18 PROTOBUF READY]');
+
+  return v18ProtoType;
+}
+
+function v18DecodeWebSocket(buffer) {
+
+  const type = v18LoadProto();
+
+  const decoded = type.decode(buffer);
+
+  const data = type.toObject(decoded, {
+
+    longs: Number,
+
+    enums: String,
+
+    defaults: false
+
+  });
+
+  v18WSDecoded = data;
+  v18ProcessWSData(data);
+
+  if (data.feeds &&
+      Object.keys(data.feeds).length > 0) {
+
+    state.features.websocket =
+      'FEED RECEIVED';
+
+  }
+
+  return data;
+}
+
+console.log('[V18 WS DECODER READY]');
+
+// END PART 7B-3
+// ======================================
+// V18 LITE - PART 7B-4
+// INDEX + FUTURES SUBSCRIPTION
+// ======================================
+
+function v18SubscribeWebSocket() {
+
+  if (!v18WS || v18WS.readyState !== 1)
+    return false;
+
+  const keys = new Set([
+
+    'NSE_INDEX|Nifty 50',
+
+    'NSE_INDEX|Nifty Bank',
+
+    'BSE_INDEX|SENSEX',
+
+    'NSE_INDEX|Nifty Fin Service'
+
+  ]);
+
+  for (const contract of v18Futures.values()) {
+
+    if (contract.instrumentKey)
+      keys.add(contract.instrumentKey);
+
+  }
+
+  const request = {
+
+    guid: 'v18-' + Date.now(),
+
+    method: 'sub',
+
+    data: {
+
+      mode: 'full',
+
+      instrumentKeys: [...keys]
+
+    }
+
+  };
+
+  v18WS.send(
+    Buffer.from(JSON.stringify(request))
+  );
+
+  console.log(
+
+    '[V18 WS SUBSCRIPTION SENT]',
+
+    'INSTRUMENTS:', keys.size
+
+  );
+
+  return true;
+}
+
+console.log('[V18 WS SUBSCRIPTION READY]');
+
+// END PART 7B-4
+// ======================================
+// V18 LITE - PART 7B-5
+// LIVE WEBSOCKET MARKET DATA
+// ======================================
+
+const v18WSMarket = new Map();
+
+function v18ProcessWSData(data) {
+
+  for (const [key, feed] of
+       Object.entries(data?.feeds || {})) {
+
+    const market = feed.fullFeed?.marketFF;
+
+    const index = feed.fullFeed?.indexFF;
+
+    const level = feed.firstLevelWithGreeks;
+
+    const ltpc =
+      market?.ltpc ||
+      index?.ltpc ||
+      level?.ltpc ||
+      feed.ltpc;
+
+    if (!ltpc ||
+        !Number.isFinite(ltpc.ltp) ||
+        ltpc.ltp <= 0)
+      continue;
+
+    const row = {
+
+      instrumentKey: key,
+
+      ltp: ltpc.ltp,
+
+      previousClose: ltpc.cp ?? null,
+
+      oi: market?.oi ?? level?.oi ?? null,
+
+      volume: market?.vtt ??
+              level?.vtt ?? null,
+
+      exchangeTime: ltpc.ltt ?? null,
+
+      receivedAt: Date.now(),
+
+      source: 'UPSTOX_WS_V3'
+
+    };
+
+    row.change = row.previousClose > 0
+      ? row.ltp - row.previousClose
+      : null;
+
+    row.changePercent = row.previousClose > 0
+      ? row.change / row.previousClose * 100
+      : null;
+
+    v18WSMarket.set(key, row);
+
+  }
+
+  if (v18WSMarket.size > 0) {
+
+    state.features.websocket =
+      'FEED RECEIVED';
+
+  }
+}
+
+console.log('[V18 WS MARKET ENGINE READY]');
+
+// END PART 7B-5
+// ======================================
+// V18 LITE - PART 7B-6
+// HEARTBEAT + AUTO RECONNECT
+// ======================================
+
+let v18WSMonitor = null;
+
+let v18WSRetryAt = 0;
+
+function v18StartWSMonitor() {
+
+  if (v18WSMonitor) return;
+
+  v18WSMonitor = setInterval(() => {
+
+    if (!marketSession()) {
+
+      state.features.websocket =
+        'MARKET CLOSED';
+
+      if (v18WS)
+        v18WS.close();
+
+      return;
+    }
+
+    const now = Date.now();
+
+    if (v18WS?.readyState === 1) {
+
+      const age = now - v18WSLastMessage;
+
+      if (age > 60000) {
+
+        state.features.websocket =
+          'STALE CONNECTION';
+
+        v18WS.terminate();
+
+        return;
+      }
+
+      v18WS.ping();
+
+      return;
+    }
+
+    if (v18WSConnecting ||
+        v18WS?.readyState === 0)
+      return;
+
+    if (now - v18WSRetryAt < 30000)
+      return;
+
+    v18WSRetryAt = now;
+
+    v18ConnectWebSocket();
+
+  }, 15000);
+
+  console.log('[V18 WS MONITOR STARTED]');
+}
+
+function v18StopWSMonitor() {
+
+  clearInterval(v18WSMonitor);
+
+  v18WSMonitor = null;
+
+  if (v18WS)
+    v18WS.close();
+
+}
+
+console.log('[V18 WS RECONNECT READY]');
+
+// END PART 7B-6
+// ======================================
+// V18 LITE - PART 7B-7
+// WEBSOCKET DASHBOARD DATA
+// ======================================
+
+function v18WSDashboardData() {
+
+  const now = Date.now();
+
+  const rows = [...v18WSMarket.values()]
+
+    .map(row => ({
+
+      ...row,
+
+      ageSeconds: Math.floor(
+        (now - row.receivedAt) / 1000
+      ),
+
+      fresh:
+        marketSession() &&
+        v18WS?.readyState === 1 &&
+        now - row.receivedAt <= 15000
+
+    }));
+
+  return {
+
+    status: state.features.websocket,
+
+    connected: v18WS?.readyState === 1,
+
+    total: rows.length,
+
+    freshCount:
+      rows.filter(r => r.fresh).length,
+
+    source: 'UPSTOX_WS_V3',
+
+    instruments: rows,
+
+    manualTradeOnly: true,
+
+    autoOrder: false
+
+  };
+}
+
+console.log('[V18 WS DASHBOARD READY]');
+
+// END PART 7B-7
+// ======================================
+// V18 LITE - PART 7B-8
+// WEBSOCKET STARTUP VALIDATION
+// ======================================
+
+function v18BootWebSocket() {
+
+  try {
+
+    require.resolve('ws');
+
+    require.resolve('protobufjs');
+
+    v18LoadProto();
+
+    console.log(
+      '[V18 WS DEPENDENCIES PASS]'
+    );
+
+    v18StartWSMonitor();
+
+    if (marketSession()) {
+
+      v18ConnectWebSocket();
+
+    } else {
+
+      state.features.websocket =
+        'MARKET CLOSED';
+
+    }
+
+  } catch (error) {
+
+    state.features.websocket =
+      'DEPENDENCY ERROR';
+
+    console.error(
+
+      '[V18 WS BOOT ERROR]',
+
+      error.message
+
+    );
+
+  }
+}
+
+setTimeout(v18BootWebSocket, 5000);
+
+process.once('SIGTERM', v18StopWSMonitor);
+
+process.once('SIGINT', v18StopWSMonitor);
+
+console.log('[V18 WS STARTUP READY]');
+
+// END PART 7B-8
