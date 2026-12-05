@@ -807,16 +807,17 @@ async function v18ScanFuturesOI() {
         source: 'UPSTOX_REST',
         isRealtimeWebSocket: false
       };
-     row.advanced = v18IntegrateAdvanced(row);
+     row.advanced = await v18IntegratedScanner(row);
 
 row.signal = row.advanced.signal;
 
-console.log(
+      console.log(
   '[V18 ADVANCED SIGNAL]',
   row.symbol,
   row.advanced.signal,
-  row.advanced.buyScore,
-  row.advanced.sellScore
+  row.advanced.buyScore ?? 'NOT_EVALUATED',
+  row.advanced.sellScore ?? 'NOT_EVALUATED',
+  row.advanced.reason ?? 'NO_REASON'
 );
       v18FuturesLive.set(contract.symbol, row);
 
