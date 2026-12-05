@@ -462,7 +462,7 @@ const server = http.createServer((req, res) => {
       });
     }
 
-    return sendJSON(res, 200, state);
+    return sendJSON(res, 200, v18BuildStatusResponse());
   }
 
   if (url.pathname === '/' ||
