@@ -2658,8 +2658,11 @@ function v18BuildStatusResponse() {
 
     ...state,
 
-    historicalAnalysis:
-      v18DashboardHistory(),
+  historicalAnalysis:
+  v18SafeHistoryDashboard(),
+
+historicalValidation:
+  v18ValidateHistoryEngine(),
 
     historicalEngine: {
 
@@ -2682,4 +2685,105 @@ function v18BuildStatusResponse() {
 
 console.log('[V18 HISTORY API READY]');
 
-// END PART 6B
+// END PART 6b
+// ======================================
+// V18 LITE - PART 6E
+// FINAL VALIDATION + ERROR PROTECTION
+// ======================================
+
+function v18ValidateHistoryEngine() {
+
+  const checks = {
+
+    historicalEngine:
+      typeof v18FetchHistoricalCandles === 'function',
+
+    autoLoader:
+      typeof v18LoadHistory === 'function',
+
+    sessionManager:
+      typeof v18ManageSessions === 'function',
+
+    candleMerge:
+      typeof v18MergeCandles === 'function',
+
+    candleProtection:
+      typeof v18CandleProtection === 'function',
+
+    scannerIntegration:
+      typeof v18IntegratedScanner === 'function',
+
+    backtestEngine:
+      typeof v18Backtest === 'function',
+
+    dashboardBuilder:
+      typeof v18DashboardHistory === 'function',
+
+    apiConnection:
+      typeof v18BuildStatusResponse === 'function',
+
+    manualTradeOnly:
+      CONFIG.MANUAL_TRADE_ONLY === true,
+
+    autoOrderDisabled:
+      CONFIG.AUTO_ORDER === false
+
+  };
+
+  const total = Object.keys(checks).length;
+
+  const passed =
+    Object.values(checks).filter(Boolean).length;
+
+  return {
+
+    checks,
+
+    passed,
+
+    total,
+
+    ready: passed === total,
+
+    status: passed === total
+      ? 'FUNCTIONS_READY'
+      : 'CHECK_REQUIRED',
+
+    liveDataVerified: false
+
+  };
+}
+
+function v18SafeHistoryDashboard() {
+
+  try {
+
+    return v18DashboardHistory();
+
+  } catch (error) {
+
+    console.error(
+      '[V18 DASHBOARD ERROR]',
+      error.message
+    );
+
+    return {
+
+      status: 'ERROR',
+
+      instruments: [],
+
+      total: 0
+
+    };
+
+  }
+}
+
+console.log(
+  '[V18 FINAL VALIDATION]',
+  JSON.stringify(v18ValidateHistoryEngine())
+);
+
+// END PART 6E
+
