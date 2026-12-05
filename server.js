@@ -3506,6 +3506,86 @@ function v18CheckAllCandleQuality() {
 console.log('[V18 CANDLE QUALITY READY]');
 
 // END PART 8A
+// ======================================
+// V18 LITE - PART 8A-1
+// UPSTOX API STABILITY
+// ======================================
+
+async function v18SafeFetch(url, options = {}) {
+
+  const maxAttempts = 3;
+
+  for (let attempt = 1;
+       attempt <= maxAttempts;
+       attempt++) {
+
+    let delay = attempt * 2000;
+
+    try {
+
+      const response = await fetch(url, {
+
+        ...options,
+
+        signal: AbortSignal.timeout(20000)
+
+      });
+
+      if ([401, 403].includes(response.status)) {
+
+        console.error(
+          '[V18 API AUTH ERROR]',
+          response.status
+        );
+
+        return response;
+      }
+
+      const retryable =
+        response.status === 429 ||
+        response.status >= 500;
+
+      if (!retryable ||
+          attempt === maxAttempts) {
+
+        return response;
+      }
+
+      const retryAfter = Number(
+        response.headers.get('retry-after')
+      );
+
+      if (retryAfter > 0) {
+
+        delay = Math.max(
+          delay, retryAfter * 1000
+        );
+      }
+
+      await response.body?.cancel();
+
+    } catch (error) {
+
+      console.error(
+        '[V18 API RETRY]',
+        attempt,
+        error.message
+      );
+
+      if (attempt === maxAttempts)
+        throw error;
+
+    }
+
+    await new Promise(resolve =>
+      setTimeout(resolve, delay)
+    );
+  }
+}
+
+console.log('[V18 API STABILITY READY]');
+
+// END PART 8A-1
 setTimeout(() => {
 
   console.log(
