@@ -882,6 +882,195 @@ setInterval(v18LoadAdvanced, 5000);
 </script>
 
 <!-- END PART 4H -->
+ <!-- ==================================
+V18 LITE - PART 6C
+HISTORICAL BACKTEST DASHBOARD
+=================================== -->
+
+<style>
+
+.v18-history-section {
+  background: #101827;
+  color: white;
+  padding: 15px;
+  border-radius: 12px;
+  margin: 15px 0;
+}
+
+.v18-history-grid {
+  display: grid;
+  grid-template-columns:
+    repeat(auto-fit, minmax(250px, 1fr));
+  gap: 12px;
+}
+
+.v18-history-card {
+  background: #1e293b;
+  border: 1px solid #334155;
+  padding: 15px;
+  border-radius: 10px;
+}
+
+.v18-history-card h3 {
+  color: #38bdf8;
+  margin-top: 0;
+}
+
+.v18-history-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid #334155;
+}
+
+.v18-history-green {
+  color: #22c55e;
+}
+
+.v18-history-red {
+  color: #ef4444;
+}
+
+</style>
+
+<section class="v18-history-section">
+
+<h2>HISTORICAL & BACKTEST ANALYSIS</h2>
+
+<p id="v18HistoryStatus">
+  Waiting for API connection...
+</p>
+
+<div class="v18-history-grid"
+     id="v18HistoryGrid">
+</div>
+
+<p>UPSTOX | 5 MIN | MANUAL TRADE ONLY</p>
+
+</section>
+
+<!-- END PART 6C -->
+ <script>
+
+// ======================================
+// V18 LITE - PART 6D
+// HISTORICAL DASHBOARD LIVE REFRESH
+// ======================================
+
+function v18RenderHistory(data) {
+
+  const grid =
+    document.getElementById('v18HistoryGrid');
+
+  const status =
+    document.getElementById('v18HistoryStatus');
+
+  if (!grid || !status) return;
+
+  const rows =
+    data?.historicalAnalysis?.instruments;
+
+  if (!Array.isArray(rows)) {
+
+    status.textContent = 'History API pending';
+
+    grid.replaceChildren();
+
+    return;
+
+  }
+
+  status.textContent =
+    'API CONNECTED | ' +
+    new Date().toLocaleTimeString('en-IN');
+
+  grid.replaceChildren();
+
+  for (const row of rows) {
+
+    const h = row.history || {};
+
+    const b = row.backtest || {};
+
+    const card = document.createElement('div');
+
+    card.className = 'v18-history-card';
+
+    const title = document.createElement('h3');
+
+    title.textContent =
+      row.symbol + ' FUTURES';
+
+    card.appendChild(title);
+
+    const fields = [
+
+      ['Historical Candles', h.totalCandles],
+
+      ['Previous Candles', h.previousCandles],
+
+      ['Today Candles', h.currentCandles],
+
+      ['Previous Close', h.previousClose],
+
+      ['Session Open', h.sessionOpen],
+
+      ['Timeframe', '5 MIN'],
+
+      ['Tested Signals', b.tested],
+
+      ['Bullish Cross', b.bullishCross],
+
+      ['Bearish Cross', b.bearishCross],
+
+      ['Winning Signals', b.wins],
+
+      ['Losing Signals', b.losses],
+
+      ['Neutral Signals', b.neutral],
+
+      ['Win Rate', b.winRate == null
+        ? '—' : b.winRate + '%'],
+
+      ['History Status', h.ready
+        ? 'READY' : 'WAIT'],
+
+      ['Trading Mode', 'MANUAL ONLY']
+
+    ];
+
+    for (const [label, value] of fields) {
+
+      const line = document.createElement('div');
+
+      line.className = 'v18-history-row';
+
+      const left = document.createElement('span');
+
+      const right = document.createElement('b');
+
+      left.textContent = label;
+
+      right.textContent = value ?? '—';
+
+      line.append(left, right);
+
+      card.appendChild(line);
+
+    }
+
+    grid.appendChild(card);
+
+  }
+}
+
+console.log('[V18 HISTORY DISPLAY READY]');
+
+// END PART 6D
+
+ </script>
+ 
  
 </body>
   </html>
