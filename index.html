@@ -290,6 +290,7 @@ async function refreshDashboard() {
     }
 
     const data = await response.json();
+   v18RenderHistory(data);
 
     el('connection').textContent =
       data.connection || 'UNKNOWN';
