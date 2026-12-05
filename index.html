@@ -1,10 +1,452 @@
-<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Smart Trade India V17 Pro</title>
-<style>*{box-sizing:border-box}body{margin:0;background:#0c1422;color:#e3eef2;font:16px/1.5 system-ui,sans-serif}main{max-width:940px;margin:auto;padding:24px 16px}h1{font-size:clamp(24px,5vw,38px);margin:0}header p{color:#8adbc6}section,article{background:#172335;padding:16px;border:1px solid #314257;border-radius:12px;margin:12px 0}form{display:flex;gap:8px;flex-wrap:wrap}input,button{font:inherit;padding:10px;border-radius:6px}input{background:#0c1422;color:white;border:1px solid #71869e;min-width:0}button{background:#72e2c5;color:#092c26;border:0;font-weight:700}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}article{margin:0}article strong{font-size:28px}h2{font-size:17px;margin:0 0 8px}dl{display:grid;grid-template-columns:1fr auto;gap:5px}dd{margin:0}dt{color:#adc0cf}</style>
-<script src="/v17-dashboard.js" defer></script></head><body><main><header><h1>Smart Trade India V17 Pro</h1><p>Live Upstox · Manual trade only</p></header>
-<section><h2>Service status</h2>Server <b id="server">Checking…</b> · Scanner <b id="scanner">Checking…</b></section>
-<section><form id="access"><label for="key">Scanner API key</label><input type="password" id="key" required maxlength="512"><button>Connect dashboard</button></form><p id="dashboard-status" role="status">Enter your key to connect.</p></section>
-<div class="grid"><article><h2>NIFTY</h2><strong id="NIFTY-ltp">—</strong><p><span id="NIFTY-change">—</span> · <span id="NIFTY-percent">—</span></p><dl><dt>Bullish score</dt><dd id="NIFTY-buy">—</dd><dt>Bearish score</dt><dd id="NIFTY-sell">—</dd><dt>Signal quality</dt><dd id="NIFTY-status">WAIT</dd></dl></article>
-<article><h2>BANKNIFTY</h2><strong id="BANKNIFTY-ltp">—</strong><p><span id="BANKNIFTY-change">—</span> · <span id="BANKNIFTY-percent">—</span></p><dl><dt>Bullish score</dt><dd id="BANKNIFTY-buy">—</dd><dt>Bearish score</dt><dd id="BANKNIFTY-sell">—</dd><dt>Signal quality</dt><dd id="BANKNIFTY-status">WAIT</dd></dl></article>
-<article><h2>SENSEX</h2><strong id="SENSEX-ltp">—</strong><p><span id="SENSEX-change">—</span> · <span id="SENSEX-percent">—</span></p><dl><dt>Bullish score</dt><dd id="SENSEX-buy">—</dd><dt>Bearish score</dt><dd id="SENSEX-sell">—</dd><dt>Signal quality</dt><dd id="SENSEX-status">WAIT</dd></dl></article>
-<article><h2>FINNIFTY</h2><strong id="FINNIFTY-ltp">—</strong><p><span id="FINNIFTY-change">—</span> · <span id="FINNIFTY-percent">—</span></p><dl><dt>Bullish score</dt><dd id="FINNIFTY-buy">—</dd><dt>Bearish score</dt><dd id="FINNIFTY-sell">—</dd><dt>Signal quality</dt><dd id="FINNIFTY-status">WAIT</dd></dl></article></div><section><h2>Feed status</h2><dl><dt>WebSocket</dt><dd id="ws-status">—</dd><dt>RAM</dt><dd id="ram-usage">—</dd><dt>Last update (IST)</dt><dd id="last-update">—</dd><dt>Live entry</dt><dd id="live-entry-status">WAIT</dd></dl></section></main></body></html>
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport"
+ content="width=device-width,initial-scale=1">
+<title>SMART TRADE INDIA V18 LITE</title>
+
+<style>
+:root {
+  --bg:#07111f;
+  --card:#142338;
+  --line:#29415b;
+  --green:#20df99;
+  --red:#ff627b;
+  --yellow:#ffc857;
+  --text:#edf5ff;
+  --muted:#91a9c2;
+}
+* { box-sizing:border-box; }
+body {
+  margin:0;
+  background:var(--bg);
+  color:var(--text);
+  font-family:Arial,sans-serif;
+}
+header {
+  padding:20px 14px;
+  background:#101e31;
+  border-bottom:1px solid var(--line);
+}
+h1 { margin:0;font-size:22px; }
+h2 { font-size:17px;margin:10px 0; }
+small,.muted { color:var(--muted); }
+main { padding:12px;max-width:1200px;margin:auto; }
+.card {
+  background:var(--card);
+  border:1px solid var(--line);
+  border-radius:12px;
+  padding:14px;
+  margin-bottom:12px;
+}
+.grid {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:10px;
+}
+@media(min-width:800px) {
+  .grid { grid-template-columns:repeat(4,1fr); }
+}
+.price { font-size:24px;font-weight:bold;margin:10px 0; }
+.green { color:var(--green); }
+.red { color:var(--red); }
+.yellow { color:var(--yellow); }
+.row {
+  display:flex;
+  justify-content:space-between;
+  gap:8px;
+  padding:6px 0;
+  border-bottom:1px solid #24374e;
+  font-size:13px;
+}
+.row span:first-child { color:var(--muted); }
+input {
+  background:#07111f;
+  border:1px solid var(--line);
+  color:white;
+  padding:12px;
+  border-radius:8px;
+  width:100%;
+  margin:8px 0;
+}
+button {
+  background:var(--green);
+  border:0;
+  padding:12px 18px;
+  border-radius:8px;
+  font-weight:bold;
+  cursor:pointer;
+}
+.status {
+  padding:8px;
+  border-radius:8px;
+  background:#21344b;
+  margin-top:8px;
+  font-size:13px;
+}
+table {
+  width:100%;
+  border-collapse:collapse;
+  font-size:12px;
+  white-space:nowrap;
+}
+th,td {
+  padding:10px 8px;
+  border-bottom:1px solid var(--line);
+  text-align:left;
+}
+th { color:var(--muted); }
+.scroll { overflow-x:auto; }
+.badge {
+  display:inline-block;
+  padding:5px 8px;
+  border-radius:6px;
+  background:#25384e;
+}
+.bar {
+  display:flex;
+  height:12px;
+  border-radius:10px;
+  overflow:hidden;
+  background:#26374b;
+  margin-top:10px;
+}
+#bullBar { background:var(--green);width:0%; }
+#bearBar { background:var(--red);width:0%; }
+</style>
+</head>
+
+<body>
+<header>
+  <h1>SMART TRADE INDIA V18 LITE</h1>
+  <small>UPSTOX REST • MANUAL TRADE ONLY</small>
+</header>
+
+<main>
+<section class="card">
+  <h2>Live Market Connection</h2>
+  <div id="connection" class="status">
+    Enter Scanner API Key
+  </div>
+
+  <input id="apiKey" type="password"
+    placeholder="Enter SCANNER_API_KEY">
+
+  <button onclick="connectDashboard()">
+    Connect Dashboard
+  </button>
+
+  <div class="row">
+    <span>Market Status</span>
+    <b id="market">—</b>
+  </div>
+  <div class="row">
+    <span>Last Update (IST)</span>
+    <b id="updated">—</b>
+  </div>
+  <div class="row">
+    <span>Data Source</span>
+    <b>UPSTOX REST</b>
+  </div>
+</section>
+
+<section class="card">
+  <h2>Market Direction</h2>
+  <div class="grid">
+    <div>
+      <small>BULLISH</small>
+      <div class="price green" id="bullCount">0</div>
+    </div>
+    <div>
+      <small>BEARISH</small>
+      <div class="price red" id="bearCount">0</div>
+    </div>
+  </div>
+  <div class="bar">
+    <div id="bullBar"></div>
+    <div id="bearBar"></div>
+  </div>
+  <p id="marketDirection" class="yellow">
+    WAIT — No confirmed direction
+  </p>
+</section>
+
+<section>
+  <h2>Live Index Prices</h2>
+  <div class="grid" id="indexCards"></div>
+</section>
+
+<section class="card">
+  <h2>NSE F&O Scanner</h2>
+  <div class="scroll">
+    <table>
+      <thead>
+        <tr>
+          <th>Symbol</th>
+          <th>LTP</th>
+          <th>Change %</th>
+          <th>OI Change %</th>
+          <th>Volume ×</th>
+          <th>EMA 9</th>
+          <th>EMA 15</th>
+          <th>ADX</th>
+          <th>Gap</th>
+          <th>Signal</th>
+        </tr>
+      </thead>
+      <tbody id="stockRows">
+        <tr><td colspan="10">Waiting for data</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card">
+  <h2>Entry / SL / Targets</h2>
+  <div id="tradeLevels" class="muted">
+    Waiting for confirmed setup
+  </div>
+</section>
+
+<section class="card">
+  <h2>Advanced Feature Status</h2>
+  <div id="featureStatus"></div>
+</section>
+
+<section class="card">
+  <h2>Scanner Errors</h2>
+  <div id="errors" class="muted">No data yet</div>
+</section>
+
+</main>
+
+<script>
+'use strict';
+
+let scannerKey = '';
+let dashboardTimer = null;
+
+const indexNames = [
+  'NIFTY','BANKNIFTY','SENSEX','FINNIFTY'
+];
+
+function el(id) {
+  return document.getElementById(id);
+}
+
+function fmt(value, digits=2) {
+  return typeof value === 'number' &&
+    Number.isFinite(value)
+      ? value.toFixed(digits) : '—';
+}
+
+function escapeHTML(value) {
+  return String(value ?? '').replace(
+    /[&<>"']/g,
+    c => ({
+      '&':'&amp;',
+      '<':'&lt;',
+      '>':'&gt;',
+      '"':'&quot;',
+      "'":'&#39;'
+    })[c]
+  );
+}
+
+function colour(signal) {
+  if(signal === 'UP WATCH') return 'green';
+  if(signal === 'DOWN WATCH') return 'red';
+  return 'yellow';
+}
+
+function connectDashboard() {
+  scannerKey = el('apiKey').value.trim();
+
+  if (!scannerKey) {
+    el('connection').textContent =
+      'Enter API Key first';
+    return;
+  }
+
+  if(dashboardTimer) clearInterval(dashboardTimer);
+
+  refreshDashboard();
+  dashboardTimer = setInterval(refreshDashboard, 5000);
+}
+
+async function refreshDashboard() {
+  try {
+    const response = await fetch('/api/status', {
+      headers: {
+        'x-api-key': scannerKey
+      },
+      cache:'no-store'
+    });
+
+    if (!response.ok) {
+      throw new Error('API HTTP ' + response.status);
+    }
+
+    const data = await response.json();
+
+    el('connection').textContent =
+      data.connection || 'UNKNOWN';
+
+    el('market').textContent =
+      data.market || 'UNKNOWN';
+
+    el('updated').textContent = data.updatedAt
+      ? new Date(data.updatedAt).toLocaleString(
+          'en-IN',{timeZone:'Asia/Kolkata'}
+        )
+      : '—';
+
+    const rows = Array.isArray(data.rows)
+      ? data.rows : [];
+
+    renderIndexes(rows);
+    renderStocks(rows);
+    renderDirection(rows);
+    renderTradeLevels(rows);
+    renderFeatures(data.features || {});
+
+    el('errors').textContent =
+      (data.errors || []).join(' | ') ||
+      'No scanner errors';
+
+  } catch(error) {
+    el('connection').textContent =
+      'ERROR: ' + error.message;
+  }
+}
+
+function renderIndexes(rows) {
+  el('indexCards').innerHTML = indexNames.map(name => {
+    const r = rows.find(x =>
+      String(x.name || '').toUpperCase()
+        .replace(/[^A-Z0-9]/g,'')
+        === name
+    );
+
+    if (!r) {
+      return `<div class="card">
+        <b>${name}</b>
+        <div class="price">—</div>
+        <small>Not configured</small>
+      </div>`;
+    }
+
+    return `<div class="card">
+      <b>${name}</b>
+      <div class="price">${fmt(r.ltp)}</div>
+      <div class="${r.change >= 0 ? 'green':'red'}">
+        ${fmt(r.change)}%
+      </div>
+      <div class="row"><span>EMA 9</span>
+        <b>${fmt(r.ema9)}</b></div>
+      <div class="row"><span>EMA 15</span>
+        <b>${fmt(r.ema15)}</b></div>
+      <div class="row"><span>ADX</span>
+        <b>${fmt(r.adx)}</b></div>
+      <div class="row"><span>OI Change</span>
+        <b>${fmt(r.oiChange)}%</b></div>
+      <p class="${colour(r.signal)}">
+        ${escapeHTML(r.signal)}
+      </p>
+    </div>`;
+  }).join('');
+}
+
+function renderStocks(rows) {
+  el('stockRows').innerHTML = rows.length
+    ? rows.map(r => `
+      <tr>
+        <td>${escapeHTML(r.name)}</td>
+        <td>${fmt(r.ltp)}</td>
+        <td>${fmt(r.change)}%</td>
+        <td>${fmt(r.oiChange)}%</td>
+        <td>${fmt(r.volumeRatio)}×</td>
+        <td>${fmt(r.ema9)}</td>
+        <td>${fmt(r.ema15)}</td>
+        <td>${fmt(r.adx)}</td>
+        <td>${escapeHTML(r.gapDirection)}</td>
+        <td class="${colour(r.signal)}">
+          ${escapeHTML(r.signal)}
+        </td>
+      </tr>
+    `).join('')
+    : '<tr><td colspan="10">No instruments</td></tr>';
+}
+
+function renderDirection(rows) {
+  const bull = rows.filter(
+    r => r.signal === 'UP WATCH'
+  ).length;
+
+  const bear = rows.filter(
+    r => r.signal === 'DOWN WATCH'
+  ).length;
+
+  const total = bull + bear;
+
+  el('bullCount').textContent = bull;
+  el('bearCount').textContent = bear;
+
+  el('bullBar').style.width =
+    (total ? bull / total * 100 : 0) + '%';
+
+  el('bearBar').style.width =
+    (total ? bear / total * 100 : 0) + '%';
+
+  el('marketDirection').textContent =
+    total === 0 ? 'WAIT — No confirmed signals'
+    : bull > bear ? 'BULLISH WATCH'
+    : bear > bull ? 'BEARISH WATCH'
+    : 'MIXED MARKET';
+}
+
+function renderTradeLevels(rows) {
+  const signals = rows.filter(r =>
+    r.signal !== 'WAIT' &&
+    r.entry !== null
+  );
+
+  el('tradeLevels').innerHTML = signals.length
+    ? signals.map(r => `
+      <div class="card">
+        <b>${escapeHTML(r.name)}</b>
+        <p class="${colour(r.signal)}">
+          ${escapeHTML(r.signal)}
+        </p>
+        <div class="row"><span>Entry</span>
+          <b>${fmt(r.entry)}</b></div>
+        <div class="row"><span>Indicative SL</span>
+          <b>${fmt(r.indicativeSL)}</b></div>
+        <div class="row"><span>Target 1</span>
+          <b>${fmt(r.indicativeT1)}</b></div>
+        <div class="row"><span>Target 2</span>
+          <b>${fmt(r.indicativeT2)}</b></div>
+        <small>Underlying-price illustration.
+        Not executable option levels.</small>
+      </div>
+    `).join('')
+    : 'No confirmed setup';
+}
+
+function renderFeatures(features) {
+  el('featureStatus').innerHTML =
+    Object.entries(features).map(([key,value]) => `
+      <div class="row">
+        <span>${escapeHTML(key)}</span>
+        <b class="yellow">${escapeHTML(value)}</b>
+      </div>
+    `).join('');
+}
+
+renderIndexes([]);
+</script>
+</body>
+  </html>
+  
