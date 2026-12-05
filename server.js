@@ -501,3 +501,363 @@ setInterval(scanMarket, 15000);
 
 // END PART 2
           
+
+'use strict';
+
+// V18 LITE - PART 3A
+// AUTOMATIC FUTURES INSTRUMENT FINDER
+
+const zlibV18 = require('node:zlib');
+const { promisify: v18Promisify } = require('node:util');
+
+const v18Gunzip = v18Promisify(zlibV18.gunzip);
+
+const V18_FUTURE_INDEXES = {
+  NIFTY: {
+    segment: 'NSE_FO',
+    underlying: 'NIFTY',
+    exchange: 'NSE'
+  },
+  BANKNIFTY: {
+    segment: 'NSE_FO',
+    underlying: 'BANKNIFTY',
+    exchange: 'NSE'
+  },
+  FINNIFTY: {
+    segment: 'NSE_FO',
+    underlying: 'FINNIFTY',
+    exchange: 'NSE'
+  },
+  SENSEX: {
+    segment: 'BSE_FO',
+    underlying: 'SENSEX',
+    exchange: 'BSE'
+  }
+};
+
+const v18Futures = new Map();
+
+let v18FuturesUpdatedAt = null;
+let v18FuturesError = null;
+
+function v18ExpiryTime(value) {
+  if (typeof value === 'number') {
+    return value < 1e12 ? value * 1000 : value;
+  }
+
+  if (typeof value === 'string' &&
+      /^\d+$/.test(value)) {
+    const n = Number(value);
+    return n < 1e12 ? n * 1000 : n;
+  }
+
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : NaN;
+}
+
+function v18InstrumentMatches(item, symbol, config) {
+  if (item.segment !== config.segment) return false;
+
+  const type = String(
+    item.instrument_type || ''
+  ).toUpperCase();
+
+
+if (!['FUT', 'FUTIDX'].includes(type)) return false;
+  
+
+  const underlying = String(
+    item.underlying_symbol ||
+    item.underlying ||
+    ''
+  ).toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+  const expected = symbol.replace(/[^A-Z0-9]/g, '');
+
+  return underlying === expected;
+}
+
+async function v18DownloadMaster(exchange) {
+  const url =
+    'https://assets.upstox.com/market-quote/' +
+    'instruments/exchange/' + exchange + '.json.gz';
+
+  const response = await fetch(url, {
+    signal: AbortSignal.timeout(30000)
+  });
+
+  if (!response.ok) {
+    throw new Error(
+      'Instrument master HTTP ' + response.status
+    );
+  }
+
+  const compressed = Buffer.from(
+    await response.arrayBuffer()
+  );
+
+  const uncompressed = await v18Gunzip(compressed);
+  const instruments = JSON.parse(
+    uncompressed.toString('utf8')
+  );
+
+  if (!Array.isArray(instruments)) {
+    throw new Error('Invalid instrument master');
+  }
+
+  return instruments;
+}
+
+async function v18RefreshFutures() {
+  try {
+    const [nse, bse] = await Promise.all([
+      v18DownloadMaster('NSE'),
+      v18DownloadMaster('BSE')
+    ]);
+
+    const now = Date.now();
+    const next = new Map();
+
+    for (const [symbol, config] of
+      Object.entries(V18_FUTURE_INDEXES)) {
+
+      const master = config.exchange === 'NSE'
+        ? nse : bse;
+
+      const matches = master.filter(item => {
+        const expiry = v18ExpiryTime(item.expiry);
+
+        return v18InstrumentMatches(
+          item, symbol, config
+        ) &&
+        Number.isFinite(expiry) &&
+        expiry >= now - 86400000 &&
+        typeof item.instrument_key === 'string';
+      });
+
+      matches.sort((a, b) =>
+        v18ExpiryTime(a.expiry) -
+        v18ExpiryTime(b.expiry)
+      );
+
+      if (matches.length) {
+        const selected = matches[0];
+
+        next.set(symbol, {
+          symbol,
+          instrumentKey: selected.instrument_key,
+          tradingSymbol: selected.trading_symbol,
+          expiry: selected.expiry,
+          lotSize: selected.lot_size,
+          segment: selected.segment
+        });
+      }
+    }
+
+    v18Futures.clear();
+
+    for (const [symbol, item] of next) {
+      v18Futures.set(symbol, item);
+    }
+
+    v18FuturesUpdatedAt = new Date().toISOString();
+    v18FuturesError = null;
+
+    console.log(
+      '[V18 FUTURES MASTER]',
+      [...v18Futures.keys()].join(',')
+    );
+
+  } catch (error) {
+    v18FuturesError = error.message;
+    console.error(
+      '[V18 FUTURES MASTER ERROR]',
+      error.message
+    );
+  }
+}
+
+// END PART 3A
+    
+// V18 LITE - PART 3B
+// FUTURES OI + PRICE + VOLUME ENGINE
+
+const v18FuturesLive = new Map();
+const v18PreviousFutures = new Map();
+
+let v18FuturesScanBusy = false;
+
+function v18Number(value) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+function v18Buildup(priceChange, oiChange) {
+  if (priceChange === null || oiChange === null) {
+    return 'DATA_PENDING';
+  }
+
+  if (priceChange > 0 && oiChange > 0) {
+    return 'LONG_BUILDUP';
+  }
+
+  if (priceChange < 0 && oiChange > 0) {
+    return 'SHORT_BUILDUP';
+  }
+
+  if (priceChange > 0 && oiChange < 0) {
+    return 'SHORT_COVERING';
+  }
+
+  if (priceChange < 0 && oiChange < 0) {
+    return 'LONG_UNWINDING';
+  }
+
+  return 'NEUTRAL';
+}
+
+async function v18ScanFuturesOI() {
+  if (v18FuturesScanBusy) return;
+  if (!CONFIG.TOKEN || !v18Futures.size) return;
+
+  v18FuturesScanBusy = true;
+
+  try {
+    const contracts = [...v18Futures.values()];
+    const keys = contracts.map(x => x.instrumentKey);
+
+    const url =
+      'https://api.upstox.com/v2/market-quote/quotes?' +
+      new URLSearchParams({
+        instrument_key: keys.join(',')
+      });
+
+    const response = await fetch(url, {
+      headers: {
+        Authorization: `Bearer ${CONFIG.TOKEN}`,
+        Accept: 'application/json'
+      },
+      signal: AbortSignal.timeout(12000)
+    });
+
+    if (!response.ok) {
+      throw new Error(
+        'Futures Quote HTTP ' + response.status
+      );
+    }
+
+    const result = await response.json();
+    const quotes = result.data || {};
+
+    for (const contract of contracts) {
+      const quoteEntry = Object.entries(quotes)
+        .find(([key, value]) =>
+          key === contract.instrumentKey ||
+          value.instrument_token === contract.instrumentKey
+        );
+
+      if (!quoteEntry) continue;
+
+      const q = quoteEntry[1];
+      const ltp = v18Number(q.last_price);
+      const oi = v18Number(q.oi);
+      const volume = v18Number(q.volume);
+
+      if (ltp === null || ltp <= 0) continue;
+
+      const prevClose = v18Number(q.ohlc?.close);
+
+      const priceChange = prevClose > 0
+        ? (ltp - prevClose) / prevClose * 100
+        : null;
+
+      const previous = v18PreviousFutures.get(
+        contract.instrumentKey
+      );
+
+      // Previous poll comparison only.
+      // NOT previous-day OI change.
+      const oiChange = previous &&
+        previous.oi > 0 &&
+        oi !== null
+        ? (oi - previous.oi) /
+          previous.oi * 100
+        : null;
+
+      const buildup = v18Buildup(
+        priceChange,
+        oiChange
+      );
+
+      const row = {
+        symbol: contract.symbol,
+        tradingSymbol: contract.tradingSymbol,
+        instrumentKey: contract.instrumentKey,
+        expiry: contract.expiry,
+        ltp,
+        oi,
+        volume,
+        priceChange,
+        oiChange,
+        oiChangeBasis: 'PREVIOUS_POLL',
+        buildup,
+        direction: 'WAIT',
+        signal: 'WAIT',
+        updatedAt: new Date().toISOString(),
+        source: 'UPSTOX_REST',
+        isRealtimeWebSocket: false
+      };
+
+      v18FuturesLive.set(contract.symbol, row);
+
+      if (oi !== null) {
+        v18PreviousFutures.set(
+          contract.instrumentKey,
+          { oi, volume, ltp }
+        );
+      }
+
+      console.log(
+        '[V18 FUTURES OI]',
+        contract.symbol,
+        'LTP:', ltp,
+        'OI:', oi,
+        'BUILDUP:', buildup
+      );
+    }
+
+    state.futures = [...v18FuturesLive.values()];
+    state.futuresUpdatedAt =
+      new Date().toISOString();
+    state.futuresError = null;
+
+  } catch (error) {
+    state.futuresError = error.message;
+
+    console.error(
+      '[V18 FUTURES OI ERROR]',
+      error.message
+    );
+  } finally {
+    v18FuturesScanBusy = false;
+  }
+}
+
+// Start after server initialization.
+// Existing server.listen stays unchanged.
+
+async function v18StartFuturesEngine() {
+  await v18RefreshFutures();
+  await v18ScanFuturesOI();
+}
+
+v18StartFuturesEngine();
+
+setInterval(v18ScanFuturesOI, 15000);
+
+setInterval(
+  v18RefreshFutures,
+  6 * 60 * 60 * 1000
+);
+
+// END PART 3B
