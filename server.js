@@ -861,3 +861,204 @@ setInterval(
 );
 
 // END PART 3B
+
+// ==========================================
+// V18 LITE - PART 4A
+// INDEX + FUTURES OI SIGNAL INTEGRATION
+// ==========================================
+
+const v18CombinedPrevious = new Map();
+const v18CombinedVolume = new Map();
+const v18CombinedResults = new Map();
+
+function v18IndexSignalEngine() {
+
+  const symbols = [
+    'NIFTY',
+    'BANKNIFTY',
+    'SENSEX',
+    'FINNIFTY'
+  ];
+
+  for (const symbol of symbols) {
+
+    const spot = state.rows.find(row =>
+      String(row.name).toUpperCase()
+        .replace(/[^A-Z0-9]/g, '') === symbol
+    );
+
+    const future = v18FuturesLive.get(symbol);
+
+    if (!spot || !future) {
+      v18CombinedResults.set(symbol, {
+        symbol,
+        signal: 'WAIT',
+        reason: 'DATA_PENDING'
+      });
+      continue;
+    }
+
+    const fresh =
+      Date.now() - Date.parse(future.updatedAt)
+        <= 30000 &&
+      Date.now() - Date.parse(state.updatedAt)
+        <= 30000 &&
+      state.connection === 'CONNECTED_REST_POLLING' &&
+      !state.futuresError;
+
+    if (!fresh || !signalTime()) {
+      v18CombinedResults.set(symbol, {
+        symbol,
+        signal: 'WAIT',
+        reason: 'STALE_DATA_OR_MARKET_CLOSED'
+      });
+      continue;
+    }
+
+    const previous = v18CombinedPrevious.get(symbol);
+
+    if (previous?.updatedAt === future.updatedAt) {
+      continue;
+    }
+
+    v18CombinedPrevious.set(symbol, {
+      ...future
+    });
+
+    if (!previous ||
+        previous.instrumentKey !== future.instrumentKey ||
+        !(previous.oi > 0) ||
+        !(future.oi > 0) ||
+        !(previous.ltp > 0) ||
+        !Number.isFinite(future.volume) ||
+        !Number.isFinite(previous.volume) ||
+        future.volume < previous.volume) {
+
+      v18CombinedVolume.delete(symbol);
+
+      v18CombinedResults.set(symbol, {
+        symbol,
+        signal: 'WAIT',
+        reason: 'FUTURES_WARMING_UP'
+      });
+
+      continue;
+    }
+
+    const priceChange =
+      (future.ltp - previous.ltp) /
+      previous.ltp * 100;
+
+    const oiChange =
+      (future.oi - previous.oi) /
+      previous.oi * 100;
+
+    const volumeDelta =
+      future.volume - previous.volume;
+
+    const history =
+      v18CombinedVolume.get(symbol) || [];
+
+    const averageVolume = history.length >= 20
+      ? history.reduce((a, b) => a + b, 0) /
+        history.length
+      : null;
+
+    const volumeRatio = averageVolume > 0
+      ? volumeDelta / averageVolume
+      : null;
+
+    history.push(volumeDelta);
+
+    if (history.length > 20) history.shift();
+
+    v18CombinedVolume.set(symbol, history);
+
+    const ready =
+      Number.isFinite(spot.ema9) &&
+      Number.isFinite(spot.ema15) &&
+      Number.isFinite(spot.adx) &&
+      Number.isFinite(volumeRatio);
+
+    const buyChecks = [
+      ready && spot.ltp > spot.ema9,
+      ready && spot.ema9 > spot.ema15,
+      priceChange > 0,
+      oiChange > 0,
+      ready && volumeRatio >= 1.5,
+      ready && spot.adx >= 20
+    ];
+
+    const sellChecks = [
+      ready && spot.ltp < spot.ema9,
+      ready && spot.ema9 < spot.ema15,
+      priceChange < 0,
+      oiChange > 0,
+      ready && volumeRatio >= 1.5,
+      ready && spot.adx >= 20
+    ];
+
+    const buyScore =
+      buyChecks.filter(Boolean).length;
+
+    const sellScore =
+      sellChecks.filter(Boolean).length;
+
+    let signal = 'WAIT';
+
+    if (ready && buyScore === 6 &&
+        !spot.fakeBreakout) {
+      signal = 'UP WATCH';
+    }
+
+    if (ready && sellScore === 6 &&
+        !spot.fakeBreakdown) {
+      signal = 'DOWN WATCH';
+    }
+
+    const result = {
+      symbol,
+      spotPrice: spot.ltp,
+      futuresPrice: future.ltp,
+      futuresKey: future.instrumentKey,
+      ema9: spot.ema9,
+      ema15: spot.ema15,
+      adx: spot.adx,
+      oi: future.oi,
+      oiChange,
+      priceChange,
+      volume: future.volume,
+      volumeRatio,
+      buildup: v18Buildup(
+        priceChange, oiChange
+      ),
+      buy: `${buyScore}/6`,
+      sell: `${sellScore}/6`,
+      signal,
+      dataQuality: ready
+        ? 'READY' : 'WARMING_UP',
+      updatedAt: future.updatedAt,
+      source: 'UPSTOX_REST',
+      signalType: 'WATCH_ONLY'
+    };
+
+    v18CombinedResults.set(symbol, result);
+
+    console.log(
+      '[V18 INDEX COMBINED]',
+      JSON.stringify(result)
+    );
+  }
+
+  state.indexSignals =
+    [...v18CombinedResults.values()];
+}
+
+setInterval(v18IndexSignalEngine, 1000);
+
+console.log(
+  '[V18 INDEX + FUTURES ENGINE STARTED]'
+);
+
+// END PART 4A
+        
