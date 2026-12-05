@@ -701,6 +701,187 @@ setInterval(v18LoadIndexCards,1000);
 </script>
 
 <!-- END PART 4B -->
+ <!-- V18 PART 4H ADVANCED DASHBOARD -->
+
+<section style="padding:12px">
+
+<h2>ADVANCED FUTURES SCANNER</h2>
+
+<input id="v18AdvancedKey"
+ type="password"
+ placeholder="Scanner API Key">
+
+<button onclick="v18LoadAdvanced()">
+ Connect
+</button>
+
+<p id="v18AdvancedStatus">Waiting</p>
+
+<div id="v18AdvancedCards"></div>
+
+</section>
+
+<script>
+
+let v18AdvancedBusy = false;
+
+async function v18LoadAdvanced() {
+
+  if (v18AdvancedBusy) return;
+
+  v18AdvancedBusy = true;
+
+  const status = document.getElementById(
+    'v18AdvancedStatus'
+  );
+
+  const box = document.getElementById(
+    'v18AdvancedCards'
+  );
+
+  try {
+
+    const key = document.getElementById(
+      'v18AdvancedKey'
+    ).value.trim();
+
+    const res = await fetch('/api/status', {
+      headers: { 'x-api-key': key },
+      cache: 'no-store'
+    });
+
+    if (!res.ok)
+      throw new Error('HTTP ' + res.status);
+
+    const data = await res.json();
+
+    box.replaceChildren();
+
+    const fmt = n =>
+      Number.isFinite(n)
+        ? n.toFixed(2) : '—';
+
+    for (const symbol of [
+      'NIFTY', 'BANKNIFTY',
+      'SENSEX', 'FINNIFTY'
+    ]) {
+
+      const r = (data.futures || [])
+        .find(x => x.symbol === symbol);
+
+      const a = r?.advanced || {};
+      const risk = a.risk || {};
+      const fib = a.fibonacci || {};
+      const levels = fib.levels || {};
+      const vwap = a.vwap || {};
+
+      const age = Date.now() -
+        Date.parse(r?.updatedAt);
+
+      const fresh =
+        Number.isFinite(age) &&
+        age >= 0 && age <= 45000 &&
+        !data.futuresError;
+
+      const signal = fresh
+        ? a.signal || 'WAIT'
+        : 'DATA PENDING / STALE';
+
+      const card =
+        document.createElement('pre');
+
+      card.style.cssText =
+        'background:#111827;color:white;' +
+        'padding:15px;border-radius:12px;' +
+        'white-space:pre-wrap;line-height:1.8';
+
+      card.textContent = [
+
+        symbol + ' FUTURES',
+
+        'LTP: ' + fmt(r?.ltp),
+
+        'SIGNAL: ' + signal,
+
+        'BUY: ' + (a.buyScore || '—'),
+
+        'SELL: ' + (a.sellScore || '—'),
+
+        'EMA 9: ' + fmt(a.ema9),
+
+        'EMA 15: ' + fmt(a.ema15),
+
+        'ADX: ' + fmt(a.adx),
+
+        'OI CHANGE: ' + fmt(a.oiChange),
+
+        'VOLUME RATIO: ' + fmt(a.volumeRatio),
+
+        'BULL VWAP: ' + fmt(vwap.bullishVWAP),
+
+        'BEAR VWAP: ' + fmt(vwap.bearishVWAP),
+
+        'FIB 38.2: ' + fmt(levels['0.382']),
+
+        'FIB 50: ' + fmt(levels['0.500']),
+
+        'FIB 61.8: ' + fmt(levels['0.618']),
+
+        'FIB 78.6: ' + fmt(levels['0.786']),
+
+        'PATTERN: ' + (
+          a.candlePatterns?.bullish ? 'BULLISH' :
+          a.candlePatterns?.bearish ? 'BEARISH' :
+          'WAIT'
+        ),
+
+        'ATR: ' + fmt(risk.atr),
+
+        'ENTRY: ' + fmt(fresh ? risk.entry : null),
+
+        'SL: ' + fmt(fresh ? risk.stopLoss : null),
+
+        'T1: ' + fmt(fresh ? risk.target1 : null),
+
+        'T2: ' + fmt(fresh ? risk.target2 : null),
+
+        'T3: ' + fmt(fresh ? risk.target3 : null),
+
+        'CANDLES: ' + (a.candleCount ?? 0),
+
+        'MANUAL TRADE ONLY',
+
+        'AUTO ORDER DISABLED'
+
+      ].join('\n');
+
+      box.appendChild(card);
+
+    }
+
+    status.textContent = data.futuresError
+      ? 'Futures error: ' + data.futuresError
+      : 'Dashboard updated: ' +
+        new Date().toLocaleTimeString('en-IN');
+
+  } catch (error) {
+
+    box.replaceChildren();
+
+    status.textContent = error.message;
+
+  } finally {
+
+    v18AdvancedBusy = false;
+
+  }
+}
+
+setInterval(v18LoadAdvanced, 5000);
+
+</script>
+
+<!-- END PART 4H -->
  
 </body>
   </html>
