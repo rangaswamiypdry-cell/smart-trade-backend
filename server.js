@@ -2659,6 +2659,7 @@ v18UpdateExpiryStatus();
 
     ...state,
 websocketLive: v18WSDashboardData(),
+    candleQuality: v18CheckAllCandleQuality(),
   historicalAnalysis:
   v18SafeHistoryDashboard(),
 
@@ -3414,3 +3415,104 @@ process.once('SIGINT', v18StopWSMonitor);
 console.log('[V18 WS STARTUP READY]');
 
 // END PART 7B-8
+// ======================================
+// V18 LITE - PART 8A
+// HISTORICAL CANDLE QUALITY CHECK
+// ======================================
+
+function v18CheckCandleQuality(key) {
+
+  const raw = candleStore.get(key) || [];
+
+  const clean = v18GetCompletedCandles(key);
+
+  const accepted = new Set(
+    clean.map(c => c.t)
+  );
+
+  const rejected = raw.filter(
+    c => !accepted.has(c.t)
+  );
+
+  let missing = 0;
+
+  for (let i = 1; i < clean.length; i++) {
+
+    const p = clean[i - 1];
+
+    const c = clean[i];
+
+    const ps = v18CandleSession(p.t);
+
+    const cs = v18CandleSession(c.t);
+
+    if (ps?.date !== cs?.date)
+      continue;
+
+    const gap = c.t - p.t;
+
+    if (gap > 300000) {
+
+      missing += Math.floor(
+        gap / 300000
+      ) - 1;
+
+    }
+  }
+
+  return {
+
+    instrumentKey: key,
+
+    rawCandles: raw.length,
+
+    validCandles: clean.length,
+
+    removedCandles:
+      raw.length - clean.length,
+
+    missingCandles: missing,
+
+    rejectedTimes: rejected.map(c =>
+      Number.isFinite(c.t)
+        ? new Date(c.t).toISOString()
+        : 'INVALID_TIME'
+    ),
+
+    quality:
+      clean.length < 29
+        ? 'INSUFFICIENT_DATA'
+        : missing > 0
+          ? 'GAP_DETECTED'
+          : 'CHECK_PASS'
+
+  };
+}
+
+function v18CheckAllCandleQuality() {
+
+  return [...v18Futures.values()]
+    .map(contract => ({
+
+      symbol: contract.symbol,
+
+      ...v18CheckCandleQuality(
+        contract.instrumentKey
+      )
+
+    }));
+}
+
+console.log('[V18 CANDLE QUALITY READY]');
+
+// END PART 8A
+setTimeout(() => {
+
+  console.log(
+    '[V18 CANDLE QUALITY]',
+    JSON.stringify(
+      v18CheckAllCandleQuality()
+    )
+  );
+
+}, 60000);
