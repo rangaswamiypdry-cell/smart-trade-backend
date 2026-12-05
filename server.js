@@ -1094,3 +1094,111 @@ console.log(
 
 // END PART 4A
         
+// ======================================
+// V18 LITE - PART 4A
+// ATR + CANDLESTICK REVERSAL ENGINE
+// ======================================
+
+function v18ATR(candles, period = 14) {
+
+  if (candles.length < period + 1)
+    return null;
+
+  const tr = [];
+
+  for (let i = 1; i < candles.length; i++) {
+
+    const c = candles[i];
+    const p = candles[i - 1];
+
+    tr.push(Math.max(
+      c.h - c.l,
+      Math.abs(c.h - p.c),
+      Math.abs(c.l - p.c)
+    ));
+  }
+
+  let atr = tr.slice(0, period)
+    .reduce((a, b) => a + b, 0) / period;
+
+  for (let i = period; i < tr.length; i++) {
+
+    atr = (
+      atr * (period - 1) + tr[i]
+    ) / period;
+
+  }
+
+  return Number.isFinite(atr) && atr > 0
+    ? atr : null;
+}
+
+function v18CandlePatterns(candles) {
+
+  if (candles.length < 2) return null;
+
+  const c = candles.at(-1);
+  const p = candles.at(-2);
+
+  const range = c.h - c.l;
+
+  if (range <= 0) return null;
+
+  const body = Math.abs(c.c - c.o);
+
+  const upper = c.h -
+    Math.max(c.o, c.c);
+
+  const lower =
+    Math.min(c.o, c.c) - c.l;
+
+  const bullishEngulfing =
+    p.c < p.o &&
+    c.c > c.o &&
+    c.o <= p.c &&
+    c.c >= p.o;
+
+  const bearishEngulfing =
+    p.c > p.o &&
+    c.c < c.o &&
+    c.o >= p.c &&
+    c.c <= p.o;
+
+  const hammer =
+    body > 0 &&
+    lower >= body * 2 &&
+    upper <= body &&
+    lower >= range * 0.60;
+
+  const bullishPinBar =
+    lower >= range * 0.60 &&
+    c.c >= c.l + range * 0.65;
+
+  const bearishPinBar =
+    upper >= range * 0.60 &&
+    c.c <= c.l + range * 0.35;
+
+  return {
+
+    hammer,
+    bullishPinBar,
+    bearishPinBar,
+    bullishEngulfing,
+    bearishEngulfing,
+
+    bullish:
+      hammer ||
+      bullishPinBar ||
+      bullishEngulfing,
+
+    bearish:
+      bearishPinBar ||
+      bearishEngulfing
+
+  };
+}
+
+console.log('[V18 ATR ENGINE READY]');
+console.log('[V18 CANDLE PATTERNS READY]');
+
+// END PART 4A
