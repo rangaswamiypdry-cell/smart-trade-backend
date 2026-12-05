@@ -447,6 +447,252 @@ function renderFeatures(features) {
 
 renderIndexes([]);
 </script>
+
+<!-- V18 LITE - PART 4B -->
+
+<style>
+.v18-grid {
+  display:grid;
+  grid-template-columns:
+    repeat(auto-fit,minmax(280px,1fr));
+  gap:12px;
+  padding:10px;
+}
+.v18-card {
+  background:#101827;
+  color:#fff;
+  padding:16px;
+  border:1px solid #334155;
+  border-radius:12px;
+  font-family:Arial,sans-serif;
+}
+.v18-card p {
+  margin:10px 0;
+  display:flex;
+  justify-content:space-between;
+}
+.v18-up {color:#22c55e;}
+.v18-down {color:#ef4444;}
+.v18-wait {color:#facc15;}
+.v18-bar {
+  background:#334155;
+  height:8px;
+  border-radius:6px;
+  overflow:hidden;
+}
+</style>
+
+<h2>LIVE INDEX + FUTURES OI</h2>
+
+<div id="v18-index-status">
+  Connecting...
+</div>
+
+<div class="v18-grid"
+     id="v18-index-grid">
+</div>
+
+<script>
+const v18Symbols = [
+  'NIFTY',
+  'BANKNIFTY',
+  'SENSEX',
+  'FINNIFTY'
+];
+
+let v18ApiKey = '';
+let v18Loading = false;
+
+function v18Format(n, digits = 2) {
+  return typeof n === 'number' &&
+    Number.isFinite(n)
+    ? n.toFixed(digits) : '--';
+}
+
+function v18Escape(value) {
+  return String(value ?? '--')
+    .replace(/[&<>"']/g, c => ({
+      '&':'&amp;',
+      '<':'&lt;',
+      '>':'&gt;',
+      '"':'&quot;',
+      "'":'&#39;'
+    })[c]);
+}
+
+async function v18LoadIndexCards() {
+
+  if (v18Loading) return;
+  v18Loading = true;
+
+  const status = document.getElementById(
+    'v18-index-status'
+  );
+
+  const grid = document.getElementById(
+    'v18-index-grid'
+  );
+
+  try {
+
+    const response = await fetch(
+      '/api/status', {
+        cache:'no-store',
+        headers:{
+          'x-api-key':v18ApiKey
+        },
+        signal:AbortSignal.timeout(10000)
+      }
+    );
+
+    if (response.status === 401) {
+      throw new Error('API KEY REQUIRED');
+    }
+
+    if (!response.ok) {
+      throw new Error('HTTP '+response.status);
+    }
+
+    const data = await response.json();
+
+    status.textContent =
+      data.connection + ' | ' +
+      (data.market || 'UNKNOWN');
+
+    grid.innerHTML = v18Symbols.map(symbol => {
+
+      const r = (data.indexSignals || [])
+        .find(x => x.symbol === symbol) || {};
+
+      const fresh =
+        Date.now() - Date.parse(r.updatedAt)
+          <= 30000 &&
+        data.connection ===
+          'CONNECTED_REST_POLLING' &&
+        !data.futuresError &&
+        data.market ===
+          'SESSION_TIME_HOLIDAY_UNVERIFIED';
+
+      const signal = fresh
+        ? (r.signal || 'WAIT') : 'WAIT';
+
+      const color = signal === 'UP WATCH'
+        ? 'v18-up'
+        : signal === 'DOWN WATCH'
+        ? 'v18-down' : 'v18-wait';
+
+      const buy = fresh
+        ? Math.min(6,Math.max(0,
+          parseInt(r.buy)||0)) : 0;
+
+      const sell = fresh
+        ? Math.min(6,Math.max(0,
+          parseInt(r.sell)||0)) : 0;
+
+      return `
+      <div class="v18-card">
+
+        <h2>${symbol}</h2>
+
+        <h3 class="${color}">
+          ${v18Escape(signal)}
+        </h3>
+
+        <p>Spot Price
+          <b>${v18Format(r.spotPrice)}</b>
+        </p>
+
+        <p>Futures Price
+          <b>${v18Format(r.futuresPrice)}</b>
+        </p>
+
+        <p>Futures OI
+          <b>${v18Format(r.oi,0)}</b>
+        </p>
+
+        <p>OI Change
+          <b>${v18Format(r.oiChange)}%</b>
+        </p>
+
+        <p>Futures Volume
+          <b>${v18Format(r.volume,0)}</b>
+        </p>
+
+        <p>Volume Strength
+          <b>${v18Format(r.volumeRatio)}x</b>
+        </p>
+
+        <p>EMA 9
+          <b>${v18Format(r.ema9)}</b>
+        </p>
+
+        <p>EMA 15
+          <b>${v18Format(r.ema15)}</b>
+        </p>
+
+        <p>ADX
+          <b>${v18Format(r.adx)}</b>
+        </p>
+
+        <p>Buildup
+          <b>${v18Escape(r.buildup)}</b>
+        </p>
+
+        <p class="v18-up">
+          BUY Confirmation
+          <b>${buy}/6</b>
+        </p>
+
+        <div class="v18-bar">
+          <div style="height:100%;
+            background:#22c55e;
+            width:${buy/6*100}%">
+          </div>
+        </div>
+
+        <p class="v18-down">
+          SELL Confirmation
+          <b>${sell}/6</b>
+        </p>
+
+        <div class="v18-bar">
+          <div style="height:100%;
+            background:#ef4444;
+            width:${sell/6*100}%">
+          </div>
+        </div>
+
+        <p>Data Quality
+          <b>${fresh
+            ? v18Escape(r.dataQuality)
+            : 'PENDING / STALE'}</b>
+        </p>
+
+        <small>UPSTOX REST | WATCH ONLY</small>
+
+      </div>`;
+    }).join('');
+
+  } catch(error) {
+
+    status.textContent =
+      'ERROR: '+error.message;
+
+    grid.textContent =
+      'Live data unavailable. WAIT';
+
+  } finally {
+    v18Loading = false;
+  }
+}
+
+v18LoadIndexCards();
+
+setInterval(v18LoadIndexCards,1000);
+</script>
+
+<!-- END PART 4B -->
+ 
 </body>
   </html>
   
