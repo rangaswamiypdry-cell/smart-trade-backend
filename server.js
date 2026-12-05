@@ -889,14 +889,30 @@ function v18IndexSignalEngine() {
 
     const future = v18FuturesLive.get(symbol);
 
-    if (!spot || !future) {
-      v18CombinedResults.set(symbol, {
-        symbol,
-        signal: 'WAIT',
-        reason: 'DATA_PENDING'
-      });
-      continue;
-    }
+    
+if (!spot || !future) {
+  v18CombinedResults.set(symbol, {
+    symbol,
+    spotPrice: spot?.ltp ?? null,
+    futuresPrice: future?.ltp ?? null,
+    oi: future?.oi ?? null,
+    volume: future?.volume ?? null,
+    oiChange: null,
+    volumeRatio: null,
+    ema9: spot?.ema9 ?? null,
+    ema15: spot?.ema15 ?? null,
+    adx: spot?.adx ?? null,
+    buildup: future?.buildup ?? 'DATA_PENDING',
+    buy: '0/6',
+    sell: '0/6',
+    signal: 'WAIT',
+    dataQuality: 'DATA_PENDING',
+    reason: 'SPOT_OR_FUTURES_MISSING',
+    updatedAt: future?.updatedAt ?? null
+  });
+  continue;
+}
+    
 
     const fresh =
       Date.now() - Date.parse(future.updatedAt)
@@ -906,14 +922,30 @@ function v18IndexSignalEngine() {
       state.connection === 'CONNECTED_REST_POLLING' &&
       !state.futuresError;
 
-    if (!fresh || !signalTime()) {
-      v18CombinedResults.set(symbol, {
-        symbol,
-        signal: 'WAIT',
-        reason: 'STALE_DATA_OR_MARKET_CLOSED'
-      });
-      continue;
-    }
+    
+if (!fresh || !signalTime()) {
+  v18CombinedResults.set(symbol, {
+    symbol,
+    spotPrice: spot.ltp ?? null,
+    futuresPrice: future.ltp ?? null,
+    oi: future.oi ?? null,
+    volume: future.volume ?? null,
+    oiChange: future.oiChange ?? null,
+    volumeRatio: null,
+    ema9: spot.ema9 ?? null,
+    ema15: spot.ema15 ?? null,
+    adx: spot.adx ?? null,
+    buildup: future.buildup ?? 'DATA_PENDING',
+    buy: '0/6',
+    sell: '0/6',
+    signal: 'WAIT',
+    dataQuality: 'MARKET_CLOSED_OR_STALE',
+    reason: 'STALE_DATA_OR_MARKET_CLOSED',
+    updatedAt: future.updatedAt ?? null
+  });
+  continue;
+                              }
+    
 
     const previous = v18CombinedPrevious.get(symbol);
 
