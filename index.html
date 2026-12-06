@@ -33,7 +33,45 @@ function v18RenderPremarket(data){
  $('v18Global').innerHTML=current&&Array.isArray(pm.globalMarket?.rows)?'<h2>Global Market</h2>'+group(pm.globalMarket.rows.map(r=>[r.symbol,r.verified?fmt(r.changePct)+'%':'DATA PENDING'])):'';
 }
 
-let last={};async function refresh(){if(busy)return;busy=true;try{const r=await fetch('/api/status',{cache:'no-store',headers:apiKey?{'x-api-key':apiKey}:{},signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error(r.status===401?'Unauthorized: enter SCANNER_API_KEY':'Backend HTTP '+r.status);last=await r.json();render(last);v18RenderPremarket(last);$('error').textContent=[...(Array.isArray(last.errors)?last.errors:[]),last.futuresError].filter(Boolean).join('\n');}catch(e){render(last,true);v18RenderPremarket({});$('error').textContent=e.message;}finally{busy=false;}}
+let last={};
+
+async function refresh(){
+  if(busy)return;
+  busy=true;
+
+  try{
+    const r=await fetch('/api/status',{
+      cache:'no-store',
+      headers:apiKey?{'x-api-key':apiKey}:{},
+      signal:AbortSignal.timeout(20000)
+    });
+
+    if(!r.ok)throw Error(
+      r.status===401
+      ?'Unauthorized: enter SCANNER_API_KEY'
+      :'Backend HTTP '+r.status
+    );
+
+    last=await r.json();
+
+    render(last);
+    v18RenderPremarket(last);
+    v18RenderBharat(last);
+
+    $('error').textContent=[
+      ...(Array.isArray(last.errors)?last.errors:[]),
+      last.futuresError
+    ].filter(Boolean).join('\n');
+
+  }catch(e){
+    render(last,true);
+    v18RenderPremarket({});
+    $('error').textContent=e.message;
+  }finally{
+    busy=false;
+  }
+     }
+ 
 $('auth').addEventListener('submit',e=>{e.preventDefault();apiKey=$('key').value.trim();refresh();});render({});v18RenderPremarket({});refresh();setInterval(refresh,5000);
 </script>
  
