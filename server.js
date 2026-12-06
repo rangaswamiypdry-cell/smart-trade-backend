@@ -315,7 +315,7 @@ async function scanMarket() {
         Authorization: `Bearer ${CONFIG.TOKEN}`,
         Accept: 'application/json'
       },
-      signal: AbortSignal.timeout(12000)
+      signal: AbortSignal.timeout(30000)
     });
 
     if (!response.ok) {
