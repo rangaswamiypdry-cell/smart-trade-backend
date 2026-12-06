@@ -54,6 +54,11 @@ async function refresh(){
 
     last=await r.json();
 
+document.getElementById('bharatStatus').textContent =
+  last.bharatStock
+    ? 'BACKEND DATA FOUND'
+    : 'BACKEND DATA MISSING';
+   
     render(last);
     v18RenderPremarket(last);
     v18RenderBharat(last);
