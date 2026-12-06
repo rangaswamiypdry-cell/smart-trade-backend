@@ -309,8 +309,8 @@ async function scanMarket() {
       new URLSearchParams({
         instrument_key: INSTRUMENTS.join(',')
       });
-
-    const response = await fetch(url, {
+const response = await v18SafeFetch(url, {
+  
       headers: {
         Authorization: `Bearer ${CONFIG.TOKEN}`,
         Accept: 'application/json'
@@ -582,7 +582,9 @@ async function v18DownloadMaster(exchange) {
     'https://assets.upstox.com/market-quote/' +
     'instruments/exchange/' + exchange + '.json.gz';
 
-  const response = await fetch(url, {
+  
+const response = await v18SafeFetch(url, {
+  
     signal: AbortSignal.timeout(30000)
   });
 
@@ -732,7 +734,9 @@ async function v18ScanFuturesOI() {
         instrument_key: keys.join(',')
       });
 
-    const response = await fetch(url, {
+    
+const response = await v18SafeFetch(url, {
+  
       headers: {
         Authorization: `Bearer ${CONFIG.TOKEN}`,
         Accept: 'application/json'
@@ -1779,7 +1783,9 @@ async function v18FetchHistoricalCandles(key) {
     encodeURIComponent(key) +
     '/minutes/5/' + to + '/' + from;
 
-  const response = await fetch(url, {
+  
+const response = await v18SafeFetch(url, {
+  
 
     headers: {
 
@@ -4471,7 +4477,9 @@ async function v18FetchOptionChain(key, expiry) {
       expiry_date: expiry
     });
 
-  const response = await fetch(url, {
+  
+const response = await v18SafeFetch(url, {
+  
     headers: {
       Authorization: `Bearer ${CONFIG.TOKEN}`,
       Accept: 'application/json'
@@ -4529,7 +4537,9 @@ async function v18OptionContracts(symbol) {
     'https://api.upstox.com/v2/option/contract?' +
     new URLSearchParams({ instrument_key: key });
 
-  const res = await fetch(url, {
+  
+const res = await v18SafeFetch(url, {
+  
     headers: {
       Authorization: `Bearer ${CONFIG.TOKEN}`,
       Accept: 'application/json'
