@@ -3596,3 +3596,858 @@ setTimeout(() => {
   );
 
 }, 60000);
+
+ // ======================================
+ // V18 LITE - PART 8B-1
+ // ADVANCED 4 GAP DIRECTION ENGINE
+ // ======================================
+
+function v18GapDirectionEngine(key) {
+
+  const candles =
+    v18GetCompletedCandles(key);
+
+  const session =
+    v18ManageSessions(candles);
+
+  const current = session.currentSession;
+
+  const prevClose = session.previousClose;
+  const open = session.sessionOpen;
+
+  const pending = {
+    pattern: 'DATA_PENDING',
+    direction: 'WAIT',
+    gapPct: null
+  };
+
+  if (!signalTime() ||
+      !(prevClose > 0) ||
+      !(open > 0) ||
+      current.length < 2) {
+    return pending;
+  }
+
+  const first = current[0];
+  const last = current.at(-1);
+
+  if (v18CandleSession(first.t)?.minutes !== 555 ||
+      Date.now() - last.t > 600000) {
+    return pending;
+  }
+
+  const gap =
+    (open - prevClose) / prevClose * 100;
+
+  const move =
+    (last.c - open) / open * 100;
+
+  const bullish =
+    move >= 0.10 &&
+    last.c > first.h;
+
+  const bearish =
+    move <= -0.10 &&
+    last.c < first.l;
+
+  let pattern = 'SIDEWAYS';
+  let direction = 'WAIT';
+
+  if (gap > 0.10) {
+
+    if (bullish) {
+      pattern = 'GAP_UP_CONTINUATION';
+      direction = 'BULLISH';
+    } else if (bearish) {
+      pattern = 'GAP_UP_REVERSAL';
+      direction = 'BEARISH';
+    }
+
+  } else if (gap < -0.10) {
+
+    if (bearish) {
+      pattern = 'GAP_DOWN_CONTINUATION';
+      direction = 'BEARISH';
+    } else if (bullish) {
+      pattern = 'GAP_DOWN_REVERSAL';
+      direction = 'BULLISH';
+    }
+
+  } else {
+
+    pattern = bullish ? 'FLAT_OPEN_BULLISH'
+      : bearish ? 'FLAT_OPEN_BEARISH'
+      : 'FLAT_OPEN_SIDEWAYS';
+
+    direction = bullish ? 'BULLISH'
+      : bearish ? 'BEARISH'
+      : 'WAIT';
+  }
+
+  return {
+    pattern,
+    direction,
+    gapPct: Number(gap.toFixed(3)),
+    movePct: Number(move.toFixed(3)),
+    previousClose: prevClose,
+    sessionOpen: open,
+    firstHigh: first.h,
+    firstLow: first.l,
+    close: last.c,
+    candleTime: last.t,
+    manualTradeOnly: true,
+    autoOrder: false
+  };
+}
+
+console.log('[V18 GAP DIRECTION ENGINE READY]');
+
+// END PART 8B-1
+
+// ======================================
+// V18 LITE - PART 8B-2
+// OPENING RANGE BREAKOUT / BREAKDOWN
+// ======================================
+
+function v18OpeningRangeEngine(key) {
+
+  const session = v18ManageSessions(
+    v18GetCompletedCandles(key)
+  );
+
+  const candles = session.currentSession;
+
+  const pending = {
+    signal: 'WAIT',
+    status: 'DATA_PENDING'
+  };
+
+  if (!signalTime() || candles.length < 3)
+    return pending;
+
+  const first = candles[0];
+  const second = candles[1];
+  const last = candles.at(-1);
+
+  if (v18CandleSession(first.t)?.minutes !== 555 ||
+      second.t - first.t !== 300000 ||
+      Date.now() - last.t > 600000)
+    return pending;
+
+  const high = Math.max(first.h, second.h);
+  const low = Math.min(first.l, second.l);
+
+  const range = last.h - last.l;
+  const body = Math.abs(last.c - last.o);
+
+  const strong = range > 0 &&
+    body / range >= 0.50;
+
+  const breakout =
+    last.c > high &&
+    last.c > last.o &&
+    strong;
+
+  const breakdown =
+    last.c < low &&
+    last.c < last.o &&
+    strong;
+
+  return {
+    openingHigh: high,
+    openingLow: low,
+    breakout,
+    breakdown,
+    strongCandle: strong,
+    signal: breakout ? 'ORB_UP'
+      : breakdown ? 'ORB_DOWN'
+      : 'WAIT',
+    status: 'READY'
+  };
+}
+
+console.log('[V18 OPENING RANGE ENGINE READY]');
+
+// END PART 8B-2
+
+// ======================================
+// V18 LITE - PART 8B-3
+// VWAP RETEST + EMA GAP STRENGTH
+// ======================================
+
+function v18VWAPRetestEngine(key) {
+
+  const candles =
+    v18GetCompletedCandles(key);
+
+  const session =
+    v18ManageSessions(candles);
+
+  const current = session.currentSession;
+
+  const pending = {
+    signal: 'WAIT',
+    status: 'DATA_PENDING'
+  };
+
+  if (!signalTime() ||
+      candles.length < 29 ||
+      current.length < 3)
+    return pending;
+
+  const last = current.at(-1);
+  const prev = current.at(-2);
+
+  if (Date.now() - last.t > 600000 ||
+      last.t - prev.t !== 300000)
+    return pending;
+
+  const closes = candles.map(c => c.c);
+
+  const fast = ema(closes, 9);
+  const slow = ema(closes, 15);
+
+  if (!(fast > 0) || !(slow > 0))
+    return pending;
+
+  const emaGap =
+    Math.abs(fast - slow) / slow * 100;
+
+  function sessionVWAP(rows) {
+
+    let pv = 0;
+    let volume = 0;
+
+    for (const c of rows) {
+
+      pv += ((c.h + c.l + c.c) / 3) * c.v;
+      volume += c.v;
+    }
+
+    return volume > 0 ? pv / volume : null;
+  }
+
+  const vwap = sessionVWAP(current);
+
+  const previousVWAP =
+    sessionVWAP(current.slice(0, -1));
+
+  if (!(vwap > 0) || !(previousVWAP > 0))
+    return pending;
+
+  const tolerance = vwap * 0.0005;
+
+  const touched =
+    last.l <= vwap + tolerance &&
+    last.h >= vwap - tolerance;
+
+  const bullish =
+    prev.c > previousVWAP &&
+    touched &&
+    last.c > vwap &&
+    last.c > last.o &&
+    fast > slow &&
+    emaGap >= 0.02;
+
+  const bearish =
+    prev.c < previousVWAP &&
+    touched &&
+    last.c < vwap &&
+    last.c < last.o &&
+    fast < slow &&
+    emaGap >= 0.02;
+
+  return {
+    ema9: fast,
+    ema15: slow,
+    emaGap: Number(emaGap.toFixed(4)),
+    vwap: Number(vwap.toFixed(2)),
+    emaStrength: emaGap >= 0.02,
+    bullishRetest: bullish,
+    bearishRetest: bearish,
+    signal: bullish ? 'VWAP_RETEST_UP'
+      : bearish ? 'VWAP_RETEST_DOWN'
+      : 'WAIT',
+    status: 'READY'
+  };
+}
+
+console.log('[V18 VWAP RETEST ENGINE READY]');
+
+// END PART 8B-3
+  
+// ======================================
+// V18 LITE - PART 8B-4
+// CONTINUOUS MOMENTUM + MARKET STRUCTURE
+// ======================================
+
+function v18MomentumEngine(key) {
+
+  const candles =
+    v18GetCompletedCandles(key);
+
+  const session =
+    v18ManageSessions(candles);
+
+  const current = session.currentSession;
+
+  const pending = {
+    signal: 'WAIT',
+    status: 'DATA_PENDING'
+  };
+
+  if (!signalTime() ||
+      candles.length < 29 ||
+      current.length < 3)
+    return pending;
+
+  const a = current.at(-3);
+  const b = current.at(-2);
+  const c = current.at(-1);
+
+  if (Date.now() - c.t > 600000 ||
+      b.t - a.t !== 300000 ||
+      c.t - b.t !== 300000)
+    return pending;
+
+  const hh =
+    c.h > b.h && b.h > a.h;
+
+  const hl =
+    c.l > b.l && b.l > a.l;
+
+  const lh =
+    c.h < b.h && b.h < a.h;
+
+  const ll =
+    c.l < b.l && b.l < a.l;
+
+  const continuousUp =
+    c.c > b.c && b.c > a.c;
+
+  const continuousDown =
+    c.c < b.c && b.c < a.c;
+
+  const history =
+    candles.slice(-21, -1);
+
+  const avgVolume =
+    history.reduce(
+      (sum, x) => sum + x.v, 0
+    ) / history.length;
+
+  const volumeRatio = avgVolume > 0
+    ? c.v / avgVolume : null;
+
+  const strength = adx(candles, 14);
+
+  const bullish =
+    hh && hl &&
+    continuousUp &&
+    volumeRatio !== null &&
+    volumeRatio >= 1.5 &&
+    strength !== null &&
+    strength >= 20;
+
+  const bearish =
+    lh && ll &&
+    continuousDown &&
+    volumeRatio !== null &&
+    volumeRatio >= 1.5 &&
+    strength !== null &&
+    strength >= 20;
+
+  return {
+    higherHigh: hh,
+    higherLow: hl,
+    lowerHigh: lh,
+    lowerLow: ll,
+    continuousUp,
+    continuousDown,
+    volumeRatio,
+    adx: strength,
+    signal: bullish ? 'STRONG_UP_MOMENTUM'
+      : bearish ? 'STRONG_DOWN_MOMENTUM'
+      : 'WAIT',
+    status: 'READY'
+  };
+}
+
+console.log('[V18 MOMENTUM ENGINE READY]');
+
+// END PART 8B-4
+  
+// ======================================
+// V18 LITE - PART 8B-5
+// SIDEWAYS + FAKE MOMENTUM PROTECTION
+// ======================================
+
+function v18MomentumProtection(key) {
+
+  const candles = v18GetCompletedCandles(key);
+
+  const current =
+    v18ManageSessions(candles).currentSession;
+
+  const pending = {
+    status: 'DATA_PENDING',
+    allowBuy: false,
+    allowSell: false
+  };
+
+  if (!signalTime() ||
+      candles.length < 29 ||
+      current.length < 3)
+    return pending;
+
+  const last = current.at(-1);
+  const prev = current.at(-2);
+
+  if (Date.now() - last.t > 600000 ||
+      last.t - prev.t !== 300000)
+    return pending;
+
+  const atr = v18ATR(candles.slice(0, -1), 14);
+  const strength = adx(candles, 14);
+
+  if (!(atr > 0) || strength === null)
+    return pending;
+
+  const range = last.h - last.l;
+  const body = Math.abs(last.c - last.o);
+
+  const bodyRatio =
+    range > 0 ? body / range : 0;
+
+  const upperWick =
+    last.h - Math.max(last.o, last.c);
+
+  const lowerWick =
+    Math.min(last.o, last.c) - last.l;
+
+  const sideways = strength < 20;
+
+  const spike = range > atr * 2.5;
+
+  const fakeUp =
+    last.h > prev.h &&
+    last.c < prev.h;
+
+  const fakeDown =
+    last.l < prev.l &&
+    last.c > prev.l;
+
+  const weakCandle = bodyRatio < 0.50;
+
+  const allowBuy =
+    !sideways &&
+    !spike &&
+    !fakeUp &&
+    !weakCandle &&
+    last.c > last.o &&
+    upperWick <= body;
+
+  const allowSell =
+    !sideways &&
+    !spike &&
+    !fakeDown &&
+    !weakCandle &&
+    last.c < last.o &&
+    lowerWick <= body;
+
+  return {
+    status: 'READY',
+    sideways,
+    spike,
+    fakeUp,
+    fakeDown,
+    weakCandle,
+    bodyRatio,
+    adx: strength,
+    allowBuy,
+    allowSell
+  };
+}
+
+console.log('[V18 MOMENTUM PROTECTION READY]');
+
+// END PART 8B-5
+
+// ======================================
+// V18 LITE - PART 8B-6
+// MORNING DIRECTION CONFIRMATION
+// ======================================
+
+function v18MorningConfirmation(key) {
+
+  const current = v18ManageSessions(
+    v18GetCompletedCandles(key)
+  ).currentSession;
+
+  const pending = {
+    firstConfirmation: 'WAIT',
+    continuation: 'WAIT',
+    status: 'DATA_PENDING'
+  };
+
+  if (!signalTime() || !current.length)
+    return pending;
+
+  const first = current[0];
+  const second = current[1];
+
+  if (v18CandleSession(first.t)?.minutes !== 555)
+    return pending;
+
+  const range = first.h - first.l;
+
+  const body = Math.abs(first.c - first.o);
+
+  const strong =
+    range > 0 && body / range >= 0.50;
+
+  const firstConfirmation =
+    strong && first.c > first.o
+      ? 'BULLISH'
+      : strong && first.c < first.o
+      ? 'BEARISH'
+      : 'WAIT';
+
+  let continuation = 'WAIT';
+
+  if (second &&
+      second.t - first.t === 300000) {
+
+    if (firstConfirmation === 'BULLISH' &&
+        second.c > first.h &&
+        second.c > second.o) {
+
+      continuation = 'BULLISH';
+
+    } else if (
+        firstConfirmation === 'BEARISH' &&
+        second.c < first.l &&
+        second.c < second.o) {
+
+      continuation = 'BEARISH';
+
+    } else if (second.c < first.l) {
+
+      continuation = 'DOWNSIDE_REVERSAL';
+
+    } else if (second.c > first.h) {
+
+      continuation = 'UPSIDE_REVERSAL';
+    }
+  }
+
+  return {
+    firstConfirmation,
+    continuation,
+    firstHigh: first.h,
+    firstLow: first.l,
+    firstTime: '09:20',
+    secondTime: '09:25',
+    status: second &&
+      second.t - first.t === 300000
+      ? 'READY' : 'FIRST_CANDLE_ONLY'
+  };
+}
+
+console.log('[V18 MORNING CONFIRMATION READY]');
+
+// END PART 8B-6
+
+// ======================================
+// V18 LITE - PART 8B-7
+// FINAL MARKET DIRECTION ENGINE
+// ======================================
+
+function v18FinalMarketDirection(key) {
+
+  const gap = v18GapDirectionEngine(key);
+
+  const orb = v18OpeningRangeEngine(key);
+
+  const vwap = v18VWAPRetestEngine(key);
+
+  const momentum = v18MomentumEngine(key);
+
+  const protection = v18MomentumProtection(key);
+
+  const morning = v18MorningConfirmation(key);
+
+  const buyChecks = {
+
+    gap: gap.direction === 'BULLISH',
+
+    openingRange: orb.breakout === true,
+
+    vwap: vwap.bullishRetest === true,
+
+    momentum:
+      momentum.signal === 'STRONG_UP_MOMENTUM',
+
+    protection: protection.allowBuy === true,
+
+    morning:
+      morning.continuation === 'BULLISH' ||
+      morning.continuation === 'UPSIDE_REVERSAL'
+  };
+
+  const sellChecks = {
+
+    gap: gap.direction === 'BEARISH',
+
+    openingRange: orb.breakdown === true,
+
+    vwap: vwap.bearishRetest === true,
+
+    momentum:
+      momentum.signal === 'STRONG_DOWN_MOMENTUM',
+
+    protection: protection.allowSell === true,
+
+    morning:
+      morning.continuation === 'BEARISH' ||
+      morning.continuation === 'DOWNSIDE_REVERSAL'
+  };
+
+  const buy = Object.values(buyChecks)
+    .filter(Boolean).length;
+
+  const sell = Object.values(sellChecks)
+    .filter(Boolean).length;
+
+  let signal = 'WAIT';
+
+  if (signalTime() &&
+      protection.status === 'READY') {
+
+    if (buy === 6) {
+      signal = 'VERY STRONG UP WATCH';
+    }
+
+    if (sell === 6) {
+      signal = 'VERY STRONG DOWN WATCH';
+    }
+  }
+
+  return {
+    signal,
+    buyScore: `${buy}/6`,
+    sellScore: `${sell}/6`,
+    buyChecks,
+    sellChecks,
+    gap,
+    orb,
+    vwap,
+    momentum,
+    protection,
+    morning,
+    updatedAt: new Date().toISOString(),
+    manualTradeOnly: true,
+    autoOrder: false
+  };
+}
+
+console.log('[V18 FINAL MARKET DIRECTION READY]');
+
+// END PART 8B-7
+  
+// ======================================
+// V18 LITE - PART 8B-8
+// MARKET DIRECTION API INTEGRATION
+// ======================================
+
+function v18UpdateMarketDirection() {
+
+  const results = [];
+
+  for (const [symbol, contract]
+       of v18Futures.entries()) {
+
+    try {
+
+      const key = contract.instrumentKey;
+
+      const direction =
+        v18FinalMarketDirection(key);
+
+      const live = v18FuturesLive.get(symbol);
+
+      const fresh = live &&
+        Date.now() -
+        Date.parse(live.updatedAt) <= 30000 &&
+        live.instrumentKey === key &&
+        !state.futuresError;
+
+      const existingSignal = fresh
+        ? live.advanced?.signal ?? 'WAIT'
+        : 'WAIT';
+
+      let finalSignal = 'WAIT';
+
+      if (fresh && signalTime()) {
+
+        if (
+          direction.signal ===
+            'VERY STRONG UP WATCH' &&
+          existingSignal === 'STRONG UP WATCH'
+        ) {
+          finalSignal = 'VERY STRONG UP WATCH';
+        }
+
+        if (
+          direction.signal ===
+            'VERY STRONG DOWN WATCH' &&
+          existingSignal === 'STRONG DOWN WATCH'
+        ) {
+          finalSignal = 'VERY STRONG DOWN WATCH';
+        }
+      }
+
+      results.push({
+        symbol,
+        instrumentKey: key,
+        ...direction,
+        existingSignal,
+        finalSignal,
+        dataFresh: Boolean(fresh),
+        source: 'UPSTOX_FUTURES',
+        signalType: 'WATCH_ONLY'
+      });
+
+    } catch (error) {
+
+      results.push({
+        symbol,
+        finalSignal: 'WAIT',
+        error: error.message
+      });
+    }
+  }
+
+  state.marketDirection = results;
+
+  state.marketDirectionUpdatedAt =
+    new Date().toISOString();
+
+  return results;
+}
+
+setInterval(
+  v18UpdateMarketDirection,
+  15000
+);
+
+console.log('[V18 MARKET DIRECTION API READY]');
+
+// END PART 8B-8
+
+// ======================================
+// V18 LITE - PART 8B-9
+// VALIDATION + SIGNAL MONITOR
+// ======================================
+
+function v18ValidateDirectionEngine() {
+
+  const checks = {
+
+    gapEngine:
+      typeof v18GapDirectionEngine === 'function',
+
+    openingRange:
+      typeof v18OpeningRangeEngine === 'function',
+
+    vwapRetest:
+      typeof v18VWAPRetestEngine === 'function',
+
+    momentum:
+      typeof v18MomentumEngine === 'function',
+
+    protection:
+      typeof v18MomentumProtection === 'function',
+
+    morningConfirmation:
+      typeof v18MorningConfirmation === 'function',
+
+    finalDirection:
+      typeof v18FinalMarketDirection === 'function',
+
+    apiIntegration:
+      typeof v18UpdateMarketDirection === 'function',
+
+    manualTradeOnly:
+      CONFIG.MANUAL_TRADE_ONLY === true,
+
+    autoOrderDisabled:
+      CONFIG.AUTO_ORDER === false
+  };
+
+  const passed = Object.values(checks)
+    .filter(Boolean).length;
+
+  const total = Object.keys(checks).length;
+
+  return {
+    checks,
+    passed,
+    total,
+    ready: passed === total,
+    liveDataVerified: false
+  };
+}
+
+state.directionValidation =
+  v18ValidateDirectionEngine();
+
+console.log(
+  '[V18 DIRECTION VALIDATION]',
+  JSON.stringify(state.directionValidation)
+);
+
+const v18DirectionLogMemory = new Map();
+
+setInterval(() => {
+
+  if (!signalTime()) return;
+
+  for (const row of state.marketDirection || []) {
+
+    const signature = [
+      row.gap?.pattern,
+      row.buyScore,
+      row.sellScore,
+      row.finalSignal
+    ].join('|');
+
+    if (
+      v18DirectionLogMemory.get(row.symbol)
+      === signature
+    ) continue;
+
+    v18DirectionLogMemory.set(
+      row.symbol,
+      signature
+    );
+
+    console.log(
+      '[V18 MARKET DIRECTION]',
+      JSON.stringify({
+        symbol: row.symbol,
+        gap: row.gap?.pattern,
+        gapPct: row.gap?.gapPct,
+        buy: row.buyScore,
+        sell: row.sellScore,
+        signal: row.finalSignal,
+        fresh: row.dataFresh
+      })
+    );
+  }
+
+}, 15000);
+
+console.log('[V18 DIRECTION MONITOR READY]');
+
+// END PART 8B-9
