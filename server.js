@@ -5030,3 +5030,730 @@ function v18LiveValidation() {
 
 setInterval(v18LiveValidation, 15000);
 
+
+// ==========================================
+// V18 PART 9A - PRE-MARKET CONFIG
+// ==========================================
+
+const V18_PREMARKET_CONFIG = {
+  enabled: true,
+  timezone: 'Asia/Kolkata',
+
+  globalScan: '08:30',
+  newsScan: '08:45',
+  premarketStart: '09:00',
+  premarketEnd: '09:08',
+  watchTime: '09:10',
+  confirmationTime: '09:20',
+
+  symbols: [
+    'NIFTY',
+    'BANKNIFTY',
+    'SENSEX',
+    'FINNIFTY'
+  ],
+
+  gapThreshold: 0.10,
+  volumeMultiplier: 1.5,
+
+  requireVerifiedData: true,
+  manualTradeOnly: true,
+  autoOrder: false
+};
+
+state.premarket = {
+  status: 'DATA_PENDING',
+  updatedAt: null,
+  verified: false,
+  rows: []
+};
+
+state.features.premarket = 'CONFIG_READY';
+
+console.log('[V18 PRE-MARKET CONFIG READY]');
+
+// END PART 9A
+
+// ==========================================
+// V18 PART 9B - PRE-MARKET DATA FETCH
+// ==========================================
+
+async function v18FetchPremarket() {
+  const p = istParts();
+  const hm = `${p.hour}:${p.minute}`;
+
+  if (
+    ['Sat', 'Sun'].includes(p.weekday) ||
+    hm < '09:00' ||
+    hm >= '09:15'
+  ) return;
+
+  if (!CONFIG.TOKEN || !INSTRUMENTS.length) {
+    state.premarket.status = 'NOT_CONFIGURED';
+    return;
+  }
+
+  try {
+    const url =
+      'https://api.upstox.com/v2/market-quote/quotes?' +
+      new URLSearchParams({
+        instrument_key: INSTRUMENTS.join(',')
+      });
+
+    const response = await v18SafeFetch(url, {
+      headers: {
+        Authorization: `Bearer ${CONFIG.TOKEN}`,
+        Accept: 'application/json'
+      },
+      signal: AbortSignal.timeout(30000)
+    });
+
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
+    }
+
+    const result = await response.json();
+
+    state.premarket.rawQuotes = result.data || {};
+    state.premarket.updatedAt =
+      new Date().toISOString();
+
+    state.premarket.verified = false;
+    state.premarket.status = 'QUOTE_RECEIVED';
+
+    state.features.premarket =
+      'VERIFICATION_PENDING';
+
+    console.log('[V18 PRE-MARKET QUOTES RECEIVED]');
+
+  } catch (error) {
+    state.premarket.verified = false;
+    state.premarket.status = 'DATA_ERROR';
+    state.premarket.error = error.message;
+
+    console.error(
+      '[V18 PRE-MARKET ERROR]',
+      error.message
+    );
+  }
+}
+
+console.log('[V18 PRE-MARKET FETCH READY]');
+
+// END PART 9B
+      
+// ==========================================
+// V18 PART 9C - PREVIOUS CLOSE COMPARISON
+// ==========================================
+
+function v18PremarketComparison() {
+  const pm = state.premarket;
+
+  if (pm.status !== 'QUOTE_RECEIVED') return;
+
+  pm.rows = INSTRUMENTS.map((key, i) => {
+
+    const item = Object.entries(
+      pm.rawQuotes || {}
+    ).find(([name, q]) =>
+      name === key ||
+      q.instrument_token === key
+    );
+
+    const q = item?.[1] || {};
+
+    const price = Number(q.last_price);
+    const prevClose = Number(q.ohlc?.close);
+
+    const valid =
+      Number.isFinite(price) &&
+      Number.isFinite(prevClose) &&
+      price > 0 &&
+      prevClose > 0;
+
+    const change = valid
+      ? price - prevClose
+      : null;
+
+    const changePct = valid
+      ? change / prevClose * 100
+      : null;
+
+    return {
+      symbol: NAMES[i] || key,
+      instrumentKey: key,
+      previousClose: valid ? prevClose : null,
+      quotePrice: valid ? price : null,
+      change,
+      changePct,
+      verified: false,
+      signal: 'WAIT',
+      status: valid
+        ? 'VERIFICATION_PENDING'
+        : 'DATA_PENDING'
+    };
+  });
+
+  pm.status = 'COMPARISON_READY';
+
+  console.log(
+    '[V18 PRE-MARKET COMPARISON]',
+    JSON.stringify(pm.rows)
+  );
+}
+
+console.log('[V18 PRE-MARKET COMPARISON READY]');
+
+// END PART 9
+
+// ==========================================
+// V18 PART 9D - PRE-MARKET GAP DETECTION
+// ==========================================
+
+function v18PremarketGapDetection() {
+
+  const pm = state.premarket;
+
+  if (pm.status !== 'COMPARISON_READY')
+    return;
+
+  const threshold =
+    V18_PREMARKET_CONFIG.gapThreshold;
+
+  pm.rows = pm.rows.map(row => {
+
+    const gap = row.changePct;
+
+    let gapDirection = 'DATA_PENDING';
+
+    if (Number.isFinite(gap)) {
+
+      gapDirection =
+        gap > threshold ? 'GAP UP' :
+        gap < -threshold ? 'GAP DOWN' :
+        'GAP FLAT';
+    }
+
+    return {
+      ...row,
+
+      estimatedGapPct: gap,
+
+      estimatedGapDirection: gapDirection,
+
+      gapVerified: false,
+
+      signal: 'WAIT',
+
+      reason: 'PREMARKET_VERIFICATION_PENDING'
+    };
+  });
+
+  pm.status = 'GAP_ANALYSIS_READY';
+
+  console.log(
+    '[V18 PRE-MARKET GAP]',
+    JSON.stringify(pm.rows)
+  );
+}
+
+console.log('[V18 PRE-MARKET GAP ENGINE READY]');
+
+// END PART 9D
+
+// ==========================================
+// V18 PART 9E - BUY SELL QUANTITY ANALYSIS
+// ==========================================
+
+function v18PremarketPressure() {
+
+  const pm = state.premarket;
+
+  if (pm.status !== 'GAP_ANALYSIS_READY')
+    return;
+
+  pm.rows = pm.rows.map(row => {
+
+    const item = Object.entries(
+      pm.rawQuotes || {}
+    ).find(([key, q]) =>
+      key === row.instrumentKey ||
+      q.instrument_token === row.instrumentKey
+    );
+
+    const q = item?.[1] || {};
+
+    const buy = Number(q.total_buy_quantity);
+    const sell = Number(q.total_sell_quantity);
+
+    const valid =
+      Number.isFinite(buy) &&
+      Number.isFinite(sell) &&
+      buy >= 0 &&
+      sell >= 0 &&
+      buy + sell > 0;
+
+    const buyPct = valid
+      ? buy / (buy + sell) * 100
+      : null;
+
+    const sellPct = valid
+      ? 100 - buyPct
+      : null;
+
+    const pressure = !valid
+      ? 'DATA_UNAVAILABLE'
+      : buyPct >= 60
+      ? 'BUYING_PRESSURE'
+      : sellPct >= 60
+      ? 'SELLING_PRESSURE'
+      : 'NEUTRAL';
+
+    return {
+      ...row,
+      buyQuantity: valid ? buy : null,
+      sellQuantity: valid ? sell : null,
+      buyPressure: buyPct,
+      sellPressure: sellPct,
+      pressure,
+      pressureVerified: false,
+      signal: 'WAIT'
+    };
+  });
+
+  pm.status = 'PRESSURE_ANALYSIS_READY';
+
+  console.log(
+    '[V18 PRE-MARKET PRESSURE]',
+    JSON.stringify(pm.rows)
+  );
+}
+
+console.log('[V18 PRE-MARKET PRESSURE READY]');
+
+// END PART 9E
+    
+// ==========================================
+// V18 PART 9F - INDEX CONSTITUENT STRENGTH
+// ==========================================
+
+function v18ConstituentStrength(stocks = []) {
+
+  let bullish = 0;
+  let bearish = 0;
+  let neutral = 0;
+
+  for (const stock of stocks) {
+
+    if (stock.verified !== true) continue;
+
+    const change = stock.changePct;
+
+    if (!Number.isFinite(change)) continue;
+
+    if (change > 0.10) bullish++;
+    else if (change < -0.10) bearish++;
+    else neutral++;
+  }
+
+  const total = bullish + bearish + neutral;
+
+  const bullPct = total
+    ? bullish / total * 100
+    : null;
+
+  const bearPct = total
+    ? bearish / total * 100
+    : null;
+
+  return {
+    bullish,
+    bearish,
+    neutral,
+    total,
+    bullPct,
+    bearPct,
+
+    strength: total < 5
+      ? 'DATA_PENDING'
+      : bullPct >= 70
+      ? 'STRONG_BULLISH'
+      : bearPct >= 70
+      ? 'STRONG_BEARISH'
+      : 'MIXED'
+  };
+}
+
+function v18PremarketConstituents() {
+
+  const pm = state.premarket;
+
+  if (pm.status !== 'PRESSURE_ANALYSIS_READY')
+    return;
+
+  pm.rows = pm.rows.map(row => ({
+
+    ...row,
+
+    constituentStrength:
+      v18ConstituentStrength(
+        pm.constituents?.[row.symbol] || []
+      ),
+
+    signal: 'WAIT'
+  }));
+
+  pm.status = 'CONSTITUENT_ANALYSIS_READY';
+
+  console.log(
+    '[V18 CONSTITUENT ANALYSIS READY]'
+  );
+}
+
+// END PART 9F
+
+// ==========================================
+// V18 PART 9G - GLOBAL MARKET ENGINE
+// ==========================================
+
+function v18GlobalMarketAnalysis() {
+
+  const pm = state.premarket;
+
+  const markets = [
+    'GIFT_NIFTY',
+    'DOW_JONES',
+    'NASDAQ',
+    'SP500',
+    'NIKKEI',
+    'HANG_SENG',
+    'CRUDE_OIL',
+    'USD_INR'
+  ];
+
+  const rows = markets.map(symbol => {
+
+    const q = pm.globalQuotes?.[symbol];
+
+    const change = q?.changePct;
+
+    const valid =
+      q?.verified === true &&
+      Number.isFinite(change) &&
+      Number.isFinite(Date.parse(q.updatedAt)) &&
+      Date.now() >= Date.parse(q.updatedAt) &&
+      Date.now() - Date.parse(q.updatedAt)
+        <= 15 * 60 * 1000;
+
+    return {
+      symbol,
+      price: valid ? q.price : null,
+      changePct: valid ? change : null,
+      verified: valid,
+
+      direction: !valid
+        ? 'DATA_PENDING'
+        : change > 0.10
+        ? 'UP'
+        : change < -0.10
+        ? 'DOWN'
+        : 'FLAT'
+    };
+  });
+
+  const gift = rows.find(
+    r => r.symbol === 'GIFT_NIFTY'
+  );
+
+  pm.globalMarket = {
+    rows,
+
+    giftNiftyDirection:
+      gift?.direction || 'DATA_PENDING',
+
+    verified: rows.every(r => r.verified),
+
+    signal: 'WAIT',
+
+    updatedAt: new Date().toISOString()
+  };
+
+  console.log(
+    '[V18 GLOBAL MARKET]',
+    JSON.stringify(pm.globalMarket)
+  );
+}
+
+console.log('[V18 GLOBAL MARKET ENGINE READY]');
+
+// END PART 9G
+        
+  
+// ==========================================
+// V18 PART 9H - PRE-MARKET DIRECTION WATCH
+// ==========================================
+
+function v18PremarketWatch() {
+
+  const pm = state.premarket;
+
+  if (pm.status !== 'CONSTITUENT_ANALYSIS_READY')
+    return;
+
+  pm.rows = pm.rows.map(row => {
+
+    let signal = 'WAIT';
+    let score = 0;
+
+    const gap = row.estimatedGapDirection;
+    const pressure = row.pressure;
+    const strength =
+      row.constituentStrength?.strength;
+
+    const gift =
+      pm.globalMarket?.giftNiftyDirection;
+
+    if (
+      row.gapVerified === true &&
+      row.pressureVerified === true &&
+      pm.verified === true
+    ) {
+
+      if (gap === 'GAP UP') score++;
+      if (gap === 'GAP DOWN') score--;
+
+      if (pressure === 'BUYING_PRESSURE')
+        score++;
+
+      if (pressure === 'SELLING_PRESSURE')
+        score--;
+
+      if (strength === 'STRONG_BULLISH')
+        score++;
+
+      if (strength === 'STRONG_BEARISH')
+        score--;
+
+      if (gift === 'UP') score++;
+      if (gift === 'DOWN') score--;
+
+      if (score >= 3)
+        signal = 'BULLISH WATCH';
+
+      else if (score <= -3)
+        signal = 'BEARISH WATCH';
+    }
+
+    return {
+      ...row,
+      score,
+      signal,
+      tradeAllowed: false,
+      confirmationRequired: true,
+      confirmationTime: '09:20'
+    };
+  });
+
+  pm.status = 'WATCH_READY';
+
+  console.log(
+    '[V18 PRE-MARKET WATCH]',
+    JSON.stringify(pm.rows)
+  );
+}
+
+console.log('[V18 PRE-MARKET WATCH READY]');
+
+// END PART 9H
+
+// ==========================================
+// V18 PART 9I - PRE-MARKET SCHEDULER
+// ==========================================
+
+let v18PremarketBusy = false;
+let v18PremarketWatchDate = '';
+
+async function v18PremarketScheduler() {
+
+  if (v18PremarketBusy) return;
+  if (!V18_PREMARKET_CONFIG.enabled) return;
+
+  const now = new Date();
+
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Kolkata',
+      weekday: 'short',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23'
+    }).formatToParts(now)
+      .map(p => [p.type, p.value])
+  );
+
+  if (['Sat', 'Sun'].includes(parts.weekday))
+    return;
+
+  const hm = `${parts.hour}:${parts.minute}`;
+
+  const date =
+    `${parts.year}-${parts.month}-${parts.day}`;
+
+  if (hm < '09:00' || hm >= '09:15')
+    return;
+
+  v18PremarketBusy = true;
+
+  try {
+
+    if (state.premarket.sessionDate !== date) {
+
+      state.premarket = {
+        sessionDate: date,
+        status: 'DATA_PENDING',
+        verified: false,
+        rows: []
+      };
+    }
+
+    if (hm < '09:09') {
+
+      await v18FetchPremarket();
+
+      v18PremarketComparison();
+      v18PremarketGapDetection();
+      v18PremarketPressure();
+      v18PremarketConstituents();
+      v18GlobalMarketAnalysis();
+    }
+
+    if (
+      hm >= '09:10' &&
+      v18PremarketWatchDate !== date
+    ) {
+
+      v18PremarketWatch();
+
+      if (state.premarket.status === 'WATCH_READY') {
+
+        v18PremarketWatchDate = date;
+
+        console.log(
+          '[V18 09:10 PRE-MARKET WATCH READY]'
+        );
+      }
+    }
+
+  } catch (error) {
+
+    console.error(
+      '[V18 PRE-MARKET SCHEDULER ERROR]',
+      error.message
+    );
+
+  } finally {
+
+    v18PremarketBusy = false;
+  }
+}
+
+const v18PremarketTimer = setInterval(
+  v18PremarketScheduler,
+  30000
+);
+
+console.log('[V18 PRE-MARKET SCHEDULER READY]');
+
+// END PART 9I
+
+// ==========================================
+// V18 PART 9J - PRE-MARKET VALIDATION
+// ==========================================
+
+function v18PremarketDashboard() {
+
+  const pm = state.premarket || {};
+
+  return {
+    enabled: V18_PREMARKET_CONFIG.enabled,
+    status: pm.status || 'DATA_PENDING',
+    sessionDate: pm.sessionDate || null,
+    updatedAt: pm.updatedAt || null,
+    verified: pm.verified === true,
+    rows: pm.rows || [],
+    globalMarket: pm.globalMarket || null,
+    watchTime: '09:10',
+    confirmationTime: '09:20',
+    manualTradeOnly: true,
+    autoOrder: false
+  };
+}
+
+function v18ValidatePremarket() {
+
+  const checks = {
+
+    config: !!V18_PREMARKET_CONFIG,
+
+    dataFetch:
+      typeof v18FetchPremarket === 'function',
+
+    comparison:
+      typeof v18PremarketComparison === 'function',
+
+    gapDetection:
+      typeof v18PremarketGapDetection === 'function',
+
+    pressure:
+      typeof v18PremarketPressure === 'function',
+
+    constituents:
+      typeof v18PremarketConstituents === 'function',
+
+    globalMarket:
+      typeof v18GlobalMarketAnalysis === 'function',
+
+    watch:
+      typeof v18PremarketWatch === 'function',
+
+    scheduler:
+      typeof v18PremarketScheduler === 'function',
+
+    dashboard:
+      typeof v18PremarketDashboard === 'function'
+  };
+
+  const passed =
+    Object.values(checks).filter(Boolean).length;
+
+  const total = Object.keys(checks).length;
+
+  state.premarket.validation = {
+    checks,
+    passed,
+    total,
+    ready: passed === total,
+    liveDataVerified: false
+  };
+
+  state.features.premarket =
+    passed === total
+      ? 'FUNCTIONS_READY'
+      : 'INCOMPLETE';
+
+  console.log(
+    '[V18 PRE-MARKET VALIDATION]',
+    JSON.stringify(state.premarket.validation)
+  );
+}
+
+v18ValidatePremarket();
+
+// END PART 9J
+
+
+      
+                             
