@@ -35,4 +35,105 @@ function v18RenderPremarket(data){
 
 let last={};async function refresh(){if(busy)return;busy=true;try{const r=await fetch('/api/status',{cache:'no-store',headers:apiKey?{'x-api-key':apiKey}:{},signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error(r.status===401?'Unauthorized: enter SCANNER_API_KEY':'Backend HTTP '+r.status);last=await r.json();render(last);v18RenderPremarket(last);$('error').textContent=[...(Array.isArray(last.errors)?last.errors:[]),last.futuresError].filter(Boolean).join('\n');}catch(e){render(last,true);v18RenderPremarket({});$('error').textContent=e.message;}finally{busy=false;}}
 $('auth').addEventListener('submit',e=>{e.preventDefault();apiKey=$('key').value.trim();refresh();});render({});v18RenderPremarket({});refresh();setInterval(refresh,5000);
-</script></body></html>
+</script>
+ 
+<!-- PART 11G - BHARATSTOCK DASHBOARD -->
+
+<section style="padding:15px;background:#111827;
+color:white;border-radius:12px;margin:12px 0;">
+
+<h2>📊 BharatStock Fundamentals</h2>
+
+<div id="bharatStatus">DATA PENDING</div>
+<div id="bharatUsage"></div>
+<div id="bharatUpdated"></div>
+
+<div id="bharatFundamentals"></div>
+
+<h3>Quarterly Results</h3>
+<pre id="bharatResults"
+style="white-space:pre-wrap;overflow-wrap:anywhere;">
+DATA PENDING
+</pre>
+
+<h3>Bulk & Block Deals</h3>
+<pre id="bharatDeals"
+style="white-space:pre-wrap;overflow-wrap:anywhere;">
+DATA PENDING
+</pre>
+
+</section>
+
+<script>
+
+function v18RenderBharat(data) {
+
+  const b = data?.bharatStock;
+
+  if (!b) return;
+
+  const show = (id, value) => {
+    document.getElementById(id).textContent =
+      value ?? 'DATA PENDING';
+  };
+
+  show('bharatStatus',
+    b.errors?.length
+      ? '⚠️ PARTIAL DATA'
+      : '🟢 DATA RECEIVED'
+  );
+
+  show('bharatUsage',
+    'Session Requests: ' +
+    b.requestsUsed + ' / 55'
+  );
+
+  show('bharatUpdated',
+    'Updated: ' +
+    new Date(b.updatedAt).toLocaleString('en-IN', {
+      timeZone: 'Asia/Kolkata'
+    })
+  );
+
+  const container =
+    document.getElementById('bharatFundamentals');
+
+  container.replaceChildren();
+
+  for (const stock of b.fundamentals || []) {
+
+    const card = document.createElement('div');
+
+    card.style.cssText =
+      'background:#1f2937;padding:12px;' +
+      'margin:10px 0;border-radius:10px;' +
+      'white-space:pre-line';
+
+    card.textContent = [
+      stock.symbol,
+      'Revenue: ' + (stock.revenue ?? 'N/A'),
+      'Net Profit: ' + (stock.profit ?? 'N/A'),
+      'Total Debt: ' + (stock.debt ?? 'N/A'),
+      'Promoter Holding: ' +
+        (stock.promoterHolding ?? 'N/A'),
+      'PE Ratio: ' + (stock.pe ?? 'N/A'),
+      'ROE: ' + (stock.roe ?? 'N/A')
+    ].join('\n');
+
+    container.appendChild(card);
+  }
+
+  show('bharatResults',
+    JSON.stringify(b.results ?? [], null, 2)
+  );
+
+  show('bharatDeals',
+    JSON.stringify(b.deals ?? null, null, 2)
+  );
+}
+
+</script>
+
+<!-- END PART 11G -->
+ 
+</body></html>
