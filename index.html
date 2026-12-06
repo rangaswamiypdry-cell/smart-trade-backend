@@ -1087,10 +1087,18 @@ console.log('[V18 HISTORY DISPLAY READY]');
 .v18-grid {
   display: grid;
   grid-template-columns:
-    repeat(auto-fit, minmax(260px, 1fr));
+    repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
+@media (max-width: 600px) {
+  #v18Direction .v18-grid {
+    grid-template-columns: 1fr;
+  }
 
+  #v18Direction .v18-card {
+    min-width: 0;
+  }
+ }
 .v18-card {
   background: #111c2e;
   border: 1px solid #304057;
