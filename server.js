@@ -6242,3 +6242,226 @@ console.log('[V18 NEWS SOURCE CHECK READY]');
 console.log('[V18 MANUAL TRADING ONLY]');
 
 // END PART 10F
+
+// ======================================
+// PART 11A - BHARATSTOCK API AUTH
+// ======================================
+
+const V18_BHARAT_CONFIG = {
+  API_KEY: process.env.BHARATSTOCK_API_KEY || '',
+  BASE_URL: 'https://bharatstockapi.com/v1',
+  DAILY_LIMIT: 60
+};
+
+async function v18BharatAuthTest() {
+
+  if (!V18_BHARAT_CONFIG.API_KEY) {
+    console.log('[V18 BHARAT] API KEY MISSING');
+    return false;
+  }
+
+  try {
+
+    const response = await fetch(
+      V18_BHARAT_CONFIG.BASE_URL +
+      '/stocks/RELIANCE',
+      {
+        headers: {
+          'X-API-Key': V18_BHARAT_CONFIG.API_KEY,
+          'Accept': 'application/json'
+        },
+        signal: AbortSignal.timeout(15000)
+      }
+    );
+
+    if (!response.ok) {
+      console.log(
+        '[V18 BHARAT AUTH ERROR]',
+        response.status
+      );
+      return false;
+    }
+
+    const data = await response.json();
+
+    if (!data || typeof data !== 'object') {
+      console.log('[V18 BHARAT] INVALID DATA');
+      return false;
+    }
+
+    console.log('[V18 BHARAT AUTH PASS]');
+    console.log('[V18 BHARAT DATA RECEIVED]');
+
+    return true;
+
+  } catch (error) {
+
+    console.log(
+      '[V18 BHARAT ERROR]',
+      error.message
+    );
+
+    return false;
+  }
+}
+
+v18BharatAuthTest();
+
+console.log('[V18 PART 11A READY]');
+
+// END PART 11A
+// PART 11B - FUNDAMENTALS
+
+async function v18BharatFundamentals(symbol) {
+
+  const data = await v18BharatRequest(
+    '/stocks/' + encodeURIComponent(symbol)
+  );
+
+  const m = data.metrics || {};
+
+  return {
+    symbol,
+    revenue: m.revenue_ttm ?? null,
+    profit: m.net_profit_ttm ?? null,
+    debt: m.total_debt ?? null,
+    promoterHolding: m.promoter_holding ?? null,
+    pe: m.pe_ratio ?? null,
+    roe: m.roe ?? null,
+    source: 'BHARATSTOCK',
+    fetchedAt: new Date().toISOString()
+  };
+}
+
+console.log('[V18 FUNDAMENTALS ENGINE READY]');
+
+// END PART 11B
+// PART 11C - QUARTERLY RESULTS
+
+async function v18BharatResults(symbol) {
+
+  return await v18BharatRequest(
+    '/stocks/' +
+    encodeURIComponent(symbol) +
+    '/financials?period_type=quarterly&page_size=4'
+  );
+}
+
+console.log('[V18 RESULTS ENGINE READY]');
+
+// END PART 11C
+// PART 11D - BULK BLOCK DEALS
+
+async function v18BharatDeals() {
+
+  const bulk = await v18BharatRequest(
+    '/deals/bulk?page_size=50'
+  );
+
+  const block = await v18BharatRequest(
+    '/deals/block?page_size=50'
+  );
+
+  return {
+    bulk,
+    block,
+    source: 'BHARATSTOCK',
+    fetchedAt: new Date().toISOString()
+  };
+}
+
+console.log('[V18 DEALS ENGINE READY]');
+
+// END PART 11D
+// PART 11E - API LIMIT PROTECTION
+
+const v18BharatCache = new Map();
+const v18BharatPending = new Map();
+
+let v18BharatDay = '';
+let v18BharatCount = 0;
+
+async function v18BharatRequest(endpoint) {
+
+  const day = new Date()
+    .toISOString().slice(0, 10);
+
+  if (v18BharatDay !== day) {
+    v18BharatDay = day;
+    v18BharatCount = 0;
+  }
+
+  const cached = v18BharatCache.get(endpoint);
+
+  if (cached &&
+      Date.now() - cached.time < 21600000) {
+    return cached.data;
+  }
+
+  if (v18BharatPending.has(endpoint)) {
+    return v18BharatPending.get(endpoint);
+  }
+
+  if (!V18_BHARAT_CONFIG.API_KEY) {
+    throw new Error('BHARAT API KEY MISSING');
+  }
+
+  if (v18BharatCount >= 55) {
+    throw new Error('DAILY SAFE LIMIT REACHED');
+  }
+
+  v18BharatCount++;
+
+  const task = (async () => {
+
+    const response = await fetch(
+      V18_BHARAT_CONFIG.BASE_URL + endpoint,
+      {
+        headers: {
+          'X-API-Key': V18_BHARAT_CONFIG.API_KEY,
+          'Accept': 'application/json'
+        },
+        signal: AbortSignal.timeout(15000)
+      }
+    );
+
+    if (response.status === 429) {
+      v18BharatCount = 55;
+      throw new Error('BHARAT DAILY LIMIT');
+    }
+
+    if (!response.ok) {
+      throw new Error(
+        'BHARAT HTTP ' + response.status
+      );
+    }
+
+    const data = await response.json();
+
+    v18BharatCache.set(endpoint, {
+      data,
+      time: Date.now()
+    });
+
+    console.log(
+      '[V18 BHARAT USAGE]',
+      v18BharatCount + '/55'
+    );
+
+    return data;
+
+  })();
+
+  v18BharatPending.set(endpoint, task);
+
+  try {
+    return await task;
+  } finally {
+    v18BharatPending.delete(endpoint);
+  }
+}
+
+console.log('[V18 BHARAT CACHE READY]');
+console.log('[V18 BHARAT LIMIT PROTECTION READY]');
+
+// END PART 11E
