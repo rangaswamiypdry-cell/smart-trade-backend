@@ -20,4 +20,83 @@ $('cards').innerHTML=symbols.map(s=>{const p=find(d.rows,s),f=find(d.futures,s),
 $('features').innerHTML=Object.entries(d.features??{}).map(([k,v])=>metric(k,typeof v==='object'?JSON.stringify(v):v)).join('')+group([['WebSocket fresh instruments',d.websocketLive?.freshCount],['Option live validation',d.liveValidation?.optionStrike],['REST validation',d.liveValidation?.upstoxAPI]]);$('validation').textContent=JSON.stringify({live:d.liveValidation,history:d.historicalValidation,options:d.optionValidation,direction:d.directionValidation,websocket:d.websocketLive,candleQuality:d.candleQuality},null,2);}
 let last={};async function refresh(){if(busy)return;busy=true;try{const r=await fetch('/api/status',{cache:'no-store',headers:apiKey?{'x-api-key':apiKey}:{},signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error(r.status===401?'Unauthorized: enter SCANNER_API_KEY':'Backend HTTP '+r.status);last=await r.json();render(last);$('error').textContent=[...(Array.isArray(last.errors)?last.errors:[]),last.futuresError].filter(Boolean).join('\n');}catch(e){render(last,true);$('error').textContent=e.message;}finally{busy=false;}}
 $('auth').addEventListener('submit',e=>{e.preventDefault();apiKey=$('key').value.trim();refresh();});render({});refresh();setInterval(refresh,5000);
-</script></body></html>
+</script> 
+<section id="v18PremarketPanel" style="
+  padding:15px;
+  margin:12px;
+  background:#111827;
+  color:white;
+  border-radius:12px;
+  overflow-wrap:anywhere;
+">
+
+  <h2>PRE-MARKET INTELLIGENCE</h2>
+
+  <p>Watch Time: 09:10 AM</p>
+  <p>Confirmation: 09:20 AM</p>
+
+  <div id="v18PremarketStatus">
+    DATA PENDING
+  </div>
+
+  <div id="v18PremarketRows"></div>
+
+</section>
+
+<script>
+function v18RenderPremarket(data) {
+
+  const pm = data?.premarket;
+
+  if (!pm) return;
+
+  document.getElementById(
+    'v18PremarketStatus'
+  ).textContent =
+    pm.status + ' | ' +
+    (pm.verified ? 'VERIFIED' : 'UNVERIFIED');
+
+  const panel = document.getElementById(
+    'v18PremarketRows'
+  );
+
+  panel.replaceChildren();
+
+  for (const row of pm.rows || []) {
+
+    const card = document.createElement('div');
+
+    card.style.cssText =
+      'background:#1f2937;padding:12px;' +
+      'margin:8px 0;border-radius:8px;' +
+      'white-space:pre-line;';
+
+    card.textContent = [
+      row.symbol,
+      'Previous Close: ' +
+        (row.previousClose ?? '—'),
+      'Quote Price: ' +
+        (row.quotePrice ?? '—'),
+      'Gap: ' +
+        (row.estimatedGapDirection ?? 'WAIT'),
+      'Gap %: ' +
+        (row.estimatedGapPct?.toFixed(2) ?? '—'),
+      'Pressure: ' +
+        (row.pressure ?? 'DATA PENDING'),
+      'Signal: ' +
+        (row.signal ?? 'WAIT')
+    ].join('\n');
+
+    card.style.color =
+      row.signal === 'BULLISH WATCH'
+      ? '#22c55e'
+      : row.signal === 'BEARISH WATCH'
+      ? '#ef4444'
+      : '#facc15';
+
+    panel.appendChild(card);
+  }
+}
+</script>
+  
+</body></html>
