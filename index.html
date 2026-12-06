@@ -18,7 +18,47 @@ $('status').textContent=`${failed?'DISCONNECTED':d.connection??'PENDING'} | ${d.
 $('updated').textContent='Last REST response: '+(d.updatedAt?new Date(d.updatedAt).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}):'—')+' IST';
 $('cards').innerHTML=symbols.map(s=>{const p=find(d.rows,s),f=find(d.futures,s),c=find(d.indexSignals,s),m=find(d.marketDirection,s),o=find(d.optionSignals,s),h=find(d.historicalAnalysis?.instruments,s),e=find(d.nearestExpiry,s),a=f.advanced??{};const direction=active&&m.dataFresh&&fresh(m.updatedAt)&&fresh(f.updatedAt)&&!d.futuresError?m.finalSignal??'WAIT':'WAIT';const optionOK=active&&direction!=='WAIT'&&fresh(o.updatedAt)&&o.strikePrice>0&&((direction.includes('UP')&&o.signal==='BUY CE WATCH')||(direction.includes('DOWN')&&o.signal==='BUY PE WATCH'));const opt=optionOK?o.signal:'WAIT';return `<article><div class="top"><h2>${s}</h2><b class="${tone(direction)}">${esc(direction)}</b></div><div class="price">${fmt(p.ltp)}</div><p>Index LTP • Change ${fmt(p.change)}% • ${rest?'REST response fresh':'STALE / PENDING'}</p>${group([['Futures LTP',fmt(f.ltp)],['Futures OI',fmt(f.oi,0)],['OI change (previous poll)',fmt(f.oiChange)+'%'],['Futures volume',fmt(f.volume,0)],['OI buildup',f.buildup],['Futures expiry',e.expiry],['EMA 9',fmt(a.ema9??p.ema9)],['EMA 15',fmt(a.ema15??p.ema15)],['ADX',fmt(a.adx??p.adx)],['Relative volume',fmt(a.volumeRatio??c.volumeRatio)+'×'],['Opening gap',p.gapDirection],['Gap %',fmt(p.gapPct)],['Gap direction',m.gap?.direction],['Morning momentum',m.morning?.continuation],['Combined BUY / SELL',`${c.buy??'—'} / ${c.sell??'—'}`],['Advanced BUY / SELL',`${a.buyScore??'—'} / ${a.sellScore??'—'}`],['Direction BUY / SELL',`${m.buyScore??'—'} / ${m.sellScore??'—'}`],['Protection',m.protection?.status]])}<h2 class="${tone(opt)}">Option: ${esc(opt)}</h2>${group([['Strike price',optionOK?fmt(o.strikePrice):'—'],['Option expiry',optionOK?o.expiry:'—'],['Trading symbol',optionOK?o.tradingSymbol:'—'],['Premium LTP',optionOK?fmt(o.ltp):'—'],['Entry',optionOK?fmt(o.entry):'—'],['Stop loss',optionOK?fmt(o.sl):'—'],['Target 1',optionOK?fmt(o.t1):'—'],['Target 2',optionOK?fmt(o.t2):'—'],['Lot size',optionOK?fmt(o.lotSize,0):'—'],['Risk per lot ₹',optionOK?fmt(o.riskPerLot):'—'],['Capital required ₹',optionOK?fmt(o.capitalRequired):'—'],['Delta',optionOK?fmt(o.delta):'—'],['Reward T1 ₹',optionOK?fmt(o.rewardT1):'—'],['Reward T2 ₹',optionOK?fmt(o.rewardT2):'—']])}<p>${esc(optionOK?'Watch only — verify live premium':o.reason??'Waiting for fresh confirmed option signal')}</p><h2>Historical candles</h2>${group([['Total',h.history?.totalCandles],['Current session',h.history?.currentCandles],['Previous sessions',h.history?.previousCandles],['Previous close',fmt(h.history?.previousClose)]])}${detail('Gap / ORB / VWAP / Momentum / protection',m)}${detail('Advanced indicators / Fibonacci / ATR',a)}${detail('Historical analysis / Backtest',h)}${detail('Combined scanner',c)}</article>`}).join('');
 $('features').innerHTML=Object.entries(d.features??{}).map(([k,v])=>metric(k,typeof v==='object'?JSON.stringify(v):v)).join('')+group([['WebSocket fresh instruments',d.websocketLive?.freshCount],['Option live validation',d.liveValidation?.optionStrike],['REST validation',d.liveValidation?.upstoxAPI]]);$('validation').textContent=JSON.stringify({live:d.liveValidation,history:d.historicalValidation,options:d.optionValidation,direction:d.directionValidation,websocket:d.websocketLive,candleQuality:d.candleQuality},null,2);}
-let last={};async function refresh(){if(busy)return;busy=true;try{const r=await fetch('/api/status',{cache:'no-store',headers:apiKey?{'x-api-key':apiKey}:{},signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error(r.status===401?'Unauthorized: enter SCANNER_API_KEY':'Backend HTTP '+r.status);last=await r.json();render(last);$('error').textContent=[...(Array.isArray(last.errors)?last.errors:[]),last.futuresError].filter(Boolean).join('\n');}catch(e){render(last,true);$('error').textContent=e.message;}finally{busy=false;}}
+
+let last={};
+async function refresh(){
+  if(busy)return;
+  busy=true;
+
+  try{
+    const r=await fetch('/api/status',{
+      cache:'no-store',
+      headers:apiKey?{'x-api-key':apiKey}:{},
+      signal:AbortSignal.timeout(20000)
+    });
+
+    if(!r.ok)throw Error(
+      r.status===401
+      ?'Unauthorized: enter SCANNER_API_KEY'
+      :'Backend HTTP '+r.status
+    );
+
+    last=await r.json();
+
+    render(last);
+    v18RenderPremarket(last);
+
+    $('error').textContent=[
+      ...(Array.isArray(last.errors)
+        ?last.errors:[]),
+      last.futuresError
+    ].filter(Boolean).join('\n');
+
+  }catch(e){
+
+    render(last,true);
+    v18RenderPremarket({});
+    $('error').textContent=e.message;
+
+  }finally{
+    busy=false;
+  }
+                                                                                                                            }
+      
 $('auth').addEventListener('submit',e=>{e.preventDefault();apiKey=$('key').value.trim();refresh();});render({});refresh();setInterval(refresh,5000);
 </script> 
 <section id="v18PremarketPanel" style="
@@ -98,5 +138,81 @@ function v18RenderPremarket(data) {
   }
 }
 </script>
+  
+function v18RenderPremarket(data){
+
+  const pm=data?.premarket;
+
+  const status=document.getElementById(
+    'v18PremarketStatus'
+  );
+
+  const panel=document.getElementById(
+    'v18PremarketRows'
+  );
+
+  if(!status||!panel)return;
+
+  panel.replaceChildren();
+
+  if(!pm){
+    status.textContent='DATA PENDING';
+    return;
+  }
+
+  status.textContent=
+    (pm.status||'DATA PENDING')+' | '+
+    (pm.verified?'VERIFIED':'UNVERIFIED');
+
+  const names=[
+    'NIFTY',
+    'BANKNIFTY',
+    'SENSEX',
+    'FINNIFTY'
+  ];
+
+  for(const name of names){
+
+    const row=(pm.rows||[]).find(r=>
+      norm(r.symbol)===name
+    )||{};
+
+    const signal=pm.verified
+      ?row.signal||'WAIT'
+      :'WAIT';
+
+    const card=document.createElement('div');
+
+    card.style.cssText=
+      'background:#1f2937;padding:12px;'+
+      'margin:8px 0;border-radius:8px;'+
+      'white-space:pre-line;';
+
+    card.textContent=[
+      name,
+      'Previous Close: '+fmt(row.previousClose),
+      'Quote Price: '+fmt(row.quotePrice),
+      'Estimated Gap: '+
+        (row.estimatedGapDirection||'PENDING'),
+      'Gap %: '+fmt(row.estimatedGapPct),
+      'Buy Pressure: '+fmt(row.buyPressure)+'%',
+      'Sell Pressure: '+fmt(row.sellPressure)+'%',
+      'Constituent Strength: '+
+        (row.constituentStrength?.strength||'PENDING'),
+      'GIFT NIFTY: '+
+        (pm.globalMarket?.giftNiftyDirection||'PENDING'),
+      'Score: '+(row.score??0)+'/4',
+      'Signal: '+signal
+    ].join('\n');
+
+    card.style.color=
+      signal==='BULLISH WATCH'?'#22c55e':
+      signal==='BEARISH WATCH'?'#ef4444':
+      '#facc15';
+
+    panel.appendChild(card);
+  }
+}
+  
   
 </body></html>
