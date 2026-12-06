@@ -2664,6 +2664,7 @@ v18UpdateExpiryStatus();
   return {
 
     ...state,
+    bharatStock: state.bharatStock ?? null,
 websocketLive: v18WSDashboardData(),
     candleQuality: v18CheckAllCandleQuality(),
   historicalAnalysis:
@@ -6465,3 +6466,112 @@ console.log('[V18 BHARAT CACHE READY]');
 console.log('[V18 BHARAT LIMIT PROTECTION READY]');
 
 // END PART 11E
+// ======================================
+// PART 11F - AUTO DATA LOADING
+// ======================================
+
+const V18_BHARAT_SYMBOLS = [
+  'RELIANCE',
+  'HDFCBANK',
+  'ICICIBANK',
+  'INFY',
+  'TCS'
+];
+
+let v18BharatLoading = false;
+
+async function v18LoadBharatData() {
+
+  if (v18BharatLoading) return;
+  if (!V18_BHARAT_CONFIG.API_KEY) return;
+
+  v18BharatLoading = true;
+
+  const fundamentals = [];
+  const results = [];
+  const errors = [];
+
+  try {
+
+    for (const symbol of V18_BHARAT_SYMBOLS) {
+
+      try {
+
+        fundamentals.push(
+          await v18BharatFundamentals(symbol)
+        );
+
+        results.push({
+          symbol,
+          data: await v18BharatResults(symbol)
+        });
+
+      } catch (error) {
+
+        errors.push({
+          symbol,
+          error: error.message
+        });
+
+      }
+    }
+
+    let deals = null;
+
+    try {
+      deals = await v18BharatDeals();
+    } catch (error) {
+      errors.push({
+        source: 'DEALS',
+        error: error.message
+      });
+    }
+
+    state.bharatStock = {
+      source: 'BHARATSTOCK',
+      fundamentals,
+      results,
+      deals,
+      errors,
+      requestsUsed: v18BharatCount,
+      dailyLimit: 60,
+      updatedAt: new Date().toISOString()
+    };
+
+    console.log(
+      '[V18 BHARAT FUNDAMENTALS]',
+      fundamentals.length
+    );
+
+    console.log(
+      '[V18 BHARAT RESULTS]',
+      results.length
+    );
+
+    console.log(
+      '[V18 BHARAT DEALS]',
+      deals ? 'RECEIVED' : 'PENDING'
+    );
+
+    console.log(
+      '[V18 BHARAT ERRORS]',
+      errors.length
+    );
+
+  } finally {
+
+    v18BharatLoading = false;
+
+  }
+}
+
+setTimeout(v18LoadBharatData, 30000);
+
+setInterval(
+  v18LoadBharatData,
+  6 * 60 * 60 * 1000
+);
+
+console.log('[V18 PART 11F READY]');
+
+// END PART 11F
