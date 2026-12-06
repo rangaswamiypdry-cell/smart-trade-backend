@@ -5754,6 +5754,166 @@ v18ValidatePremarket();
 
 // END PART 9J
 
+// PART 9K - DATA VERIFICATION
 
-      
-                             
+function v18PMVerify() {
+  const pm = state.premarket;
+
+  pm.verified = false;
+
+  pm.verificationStatus =
+    'AUCTION_FEED_REQUIRED';
+
+  return false;
+}
+
+console.log('[V18 9K VERIFICATION READY]');
+   // PART 9L - DATA FRESHNESS
+
+function v18PMFresh() {
+  const pm = state.premarket;
+  const time = Date.parse(pm.updatedAt);
+  const age = Date.now() - time;
+
+  return Number.isFinite(time) &&
+    age >= 0 &&
+    age <= 180000;
+}
+
+console.log('[V18 9L FRESHNESS READY]');
+
+   // PART 9M - GAP PRESSURE
+
+function v18PMGapPressure(row) {
+  if (!row.gapVerified ||
+      !row.pressureVerified) {
+    return 'WAIT';
+  }
+
+  if (
+    row.estimatedGapDirection === 'GAP UP' &&
+    row.pressure === 'BUYING_PRESSURE'
+  ) return 'BULLISH WATCH';
+
+  if (
+    row.estimatedGapDirection === 'GAP DOWN' &&
+    row.pressure === 'SELLING_PRESSURE'
+  ) return 'BEARISH WATCH';
+
+  return 'WAIT';
+}
+
+console.log('[V18 9M GAP PRESSURE READY]');                          
+// PART 9N - GLOBAL VALIDATION
+
+function v18PMGlobalCheck() {
+  v18GlobalMarketAnalysis();
+
+  return state.premarket.globalMarket
+    ?.verified === true;
+}
+
+console.log('[V18 9N GLOBAL CHECK READY]');
+// PART 9O - DIRECTION WATCH
+
+function v18PMDirection() {
+  const pm = state.premarket;
+
+  pm.directionWatch = (pm.rows || [])
+    .map(row => ({
+      symbol: row.symbol,
+      gap: row.estimatedGapDirection,
+      pressure: row.pressure,
+      signal: pm.verified && v18PMFresh()
+        ? v18PMGapPressure(row)
+        : 'WAIT',
+      tradeAllowed: false
+    }));
+}
+
+console.log('[V18 9O WATCH READY]');
+// PART 9P - MOMENTUM CONFIRMATION
+
+function v18PMConfirmation() {
+  if (!signalTime()) return;
+
+  state.premarket.confirmation =
+    (state.futures || []).map(row => {
+
+      const age = Date.now() -
+        Date.parse(row.updatedAt);
+
+      const fresh = age >= 0 &&
+        age <= 30000 &&
+        !state.futuresError;
+
+      return {
+        symbol: row.symbol,
+        signal: fresh
+          ? row.advanced?.signal || 'WAIT'
+          : 'WAIT',
+        source: 'UPSTOX_FUTURES',
+        manualTradeOnly: true,
+        autoOrder: false
+      };
+    });
+}
+
+console.log('[V18 9P CONFIRMATION READY]');
+// PART 9Q - STATUS INTEGRATION
+
+function v18PMStatusUpdate() {
+  const pm = state.premarket;
+
+  pm.extendedStatus = {
+    fresh: v18PMFresh(),
+    verified: pm.verified === true,
+    globalVerified:
+      pm.globalMarket?.verified === true,
+    watchTime: '09:10',
+    confirmationTime: '09:20',
+    manualTradeOnly: true,
+    autoOrder: false
+  };
+}
+
+console.log('[V18 9Q STATUS READY]');
+// PART 9R - FINAL INTEGRATION
+
+function v18PMFinalEngine() {
+  try {
+    const p = istParts();
+    const hm = `${p.hour}:${p.minute}`;
+
+    if (['Sat', 'Sun'].includes(p.weekday))
+      return;
+
+    if (v18PremarketBusy) return;
+
+    if (hm >= '09:00' && hm < '09:15') {
+      v18PMVerify();
+      v18PMGlobalCheck();
+
+      if (hm >= '09:10')
+        v18PMDirection();
+    }
+
+    if (hm >= '09:20' && hm < '15:30')
+      v18PMConfirmation();
+
+    v18PMStatusUpdate();
+
+  } catch (error) {
+    console.error(
+      '[V18 PM ERROR]', error.message
+    );
+  }
+}
+
+setInterval(v18PMFinalEngine, 30000);
+
+console.log('[V18 PART 9K-9R LOADED]');
+console.log('[V18 LIVE VERIFICATION PENDING]');
+console.log('[V18 MANUAL TRADING ONLY]');
+
+// END PART 9R
