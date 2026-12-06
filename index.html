@@ -1072,6 +1072,411 @@ console.log('[V18 HISTORY DISPLAY READY]');
 
  </script>
  
+<!-- V18 MARKET DIRECTION DASHBOARD -->
+
+<style>
+#v18Direction {
+  background: #080f1c;
+  color: #ffffff;
+  padding: 12px;
+  border-radius: 12px;
+  margin: 12px 0;
+  font-family: Arial, sans-serif;
+}
+
+.v18-grid {
+  display: grid;
+  grid-template-columns:
+    repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.v18-card {
+  background: #111c2e;
+  border: 1px solid #304057;
+  border-radius: 12px;
+  padding: 14px;
+}
+
+.v18-title {
+  font-size: 20px;
+  font-weight: bold;
+  margin-bottom: 12px;
+}
+
+.v18-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 0;
+  border-bottom: 1px solid #263448;
+  font-size: 13px;
+}
+
+.v18-green { color: #22c55e; }
+.v18-red { color: #ef4444; }
+.v18-yellow { color: #facc15; }
+
+.v18-signal {
+  padding: 12px;
+  text-align: center;
+  background: #080f1c;
+  border-radius: 8px;
+  margin-top: 12px;
+  font-weight: bold;
+}
+
+.v18-bar {
+  height: 7px;
+  background: #263448;
+  border-radius: 5px;
+  overflow: hidden;
+  margin: 5px 0 10px;
+}
+
+.v18-fill {
+  height: 100%;
+  transition: width .3s;
+}
+
+#v18DirectionStatus {
+  font-size: 12px;
+  margin: 10px 0;
+  color: #94a3b8;
+}
+
+#v18Direction input {
+  padding: 8px;
+  max-width: 160px;
+}
+
+#v18Direction button {
+  padding: 8px;
+  cursor: pointer;
+}
+</style>
+
+<section id="v18Direction">
+
+  <h2>MARKET DIRECTION ENGINE</h2>
+
+  <div>
+    <input id="v18DirectionKey"
+      type="password"
+      placeholder="Scanner API Key">
+
+    <button id="v18DirectionConnect">
+      CONNECT
+    </button>
+  </div>
+
+  <div id="v18DirectionStatus">
+    WAITING FOR DATA
+  </div>
+
+  <div id="v18DirectionGrid"
+       class="v18-grid">
+  </div>
+
+</section>
+
+<script>
+(() => {
+
+  const symbols = [
+    'NIFTY',
+    'BANKNIFTY',
+    'SENSEX',
+    'FINNIFTY'
+  ];
+
+  const grid = document.getElementById(
+    'v18DirectionGrid'
+  );
+
+  const status = document.getElementById(
+    'v18DirectionStatus'
+  );
+
+  let apiKey = '';
+  let busy = false;
+
+  function color(value) {
+
+    const s = String(value || '');
+
+    if (/BULLISH|UP WATCH|ORB_UP|STRONG_UP/.test(s))
+      return 'v18-green';
+
+    if (/BEARISH|DOWN WATCH|ORB_DOWN|STRONG_DOWN/.test(s))
+      return 'v18-red';
+
+    return 'v18-yellow';
+  }
+
+  function number(value) {
+
+    return typeof value === 'number' &&
+      Number.isFinite(value)
+      ? value.toFixed(2)
+      : '—';
+  }
+
+  function line(label, value, cls = '') {
+
+    const row = document.createElement('div');
+
+    row.className = 'v18-line';
+
+    const a = document.createElement('span');
+    const b = document.createElement('strong');
+
+    a.textContent = label;
+    b.textContent = value ?? 'WAIT';
+    b.className = cls;
+
+    row.append(a, b);
+
+    return row;
+  }
+
+  function scoreBar(score, barColor) {
+
+    const bar = document.createElement('div');
+    const fill = document.createElement('div');
+
+    bar.className = 'v18-bar';
+    fill.className = 'v18-fill';
+
+    const points =
+      Number(String(score || '0/6').split('/')[0]);
+
+    fill.style.width =
+      Math.max(0, Math.min(100,
+        (points || 0) / 6 * 100
+      )) + '%';
+
+    fill.style.background = barColor;
+
+    bar.append(fill);
+
+    return bar;
+  }
+
+  function render(rows) {
+
+    const fragment =
+      document.createDocumentFragment();
+
+    for (const symbol of symbols) {
+
+      const r = rows.find(
+        x => x.symbol === symbol
+      ) || {};
+
+      const gap = r.gap || {};
+      const orb = r.orb || {};
+      const vwap = r.vwap || {};
+      const momentum = r.momentum || {};
+      const morning = r.morning || {};
+      const protection = r.protection || {};
+
+      const fresh =
+        r.dataFresh === true &&
+        Date.now() - Date.parse(r.updatedAt)
+          <= 30000;
+
+      const card = document.createElement('div');
+      card.className = 'v18-card';
+
+      const title = document.createElement('div');
+      title.className = 'v18-title';
+      title.textContent = symbol;
+
+      card.append(title);
+
+      card.append(
+
+        line('Data Status',
+          fresh ? 'FRESH' : 'PENDING / STALE',
+          fresh ? 'v18-green' : 'v18-yellow'),
+
+        line('Previous Close',
+          number(gap.previousClose)),
+
+        line('Market Open',
+          number(gap.sessionOpen)),
+
+        line('Gap %',
+          number(gap.gapPct)),
+
+        line('Movement %',
+          number(gap.movePct)),
+
+        line('Gap Pattern',
+          gap.pattern || 'DATA_PENDING'),
+
+        line('Market Direction',
+          fresh ? gap.direction : 'WAIT',
+          color(fresh ? gap.direction : 'WAIT')),
+
+        line('Opening High',
+          number(orb.openingHigh)),
+
+        line('Opening Low',
+          number(orb.openingLow)),
+
+        line('Opening Range',
+          orb.signal, color(orb.signal)),
+
+        line('VWAP',
+          number(vwap.vwap)),
+
+        line('VWAP Retest',
+          vwap.signal),
+
+        line('EMA Gap %',
+          number(vwap.emaGap)),
+
+        line('ADX',
+          number(momentum.adx)),
+
+        line('Volume Ratio',
+          number(momentum.volumeRatio)),
+
+        line('Momentum',
+          momentum.signal,
+          color(momentum.signal)),
+
+        line('09:20 Confirmation',
+          morning.firstConfirmation),
+
+        line('09:25 Confirmation',
+          morning.continuation),
+
+        line('Sideways Market',
+          protection.status !== 'READY'
+            ? 'PENDING'
+            : protection.sideways ? 'YES' : 'NO'),
+
+        line('Spike Protection',
+          protection.status !== 'READY'
+            ? 'PENDING'
+            : protection.spike ? 'BLOCKED' : 'CLEAR'),
+
+        line('BUY SCORE',
+          fresh ? r.buyScore || '0/6' : '—',
+          'v18-green'),
+
+        scoreBar(
+          fresh ? r.buyScore : '0/6',
+          '#22c55e'
+        ),
+
+        line('SELL SCORE',
+          fresh ? r.sellScore || '0/6' : '—',
+          'v18-red'),
+
+        scoreBar(
+          fresh ? r.sellScore : '0/6',
+          '#ef4444'
+        )
+      );
+
+      const signal = fresh
+        ? r.finalSignal || 'WAIT'
+        : 'WAIT';
+
+      const signalBox =
+        document.createElement('div');
+
+      signalBox.className =
+        'v18-signal ' + color(signal);
+
+      signalBox.textContent = signal;
+
+      card.append(signalBox);
+
+      fragment.append(card);
+    }
+
+    grid.replaceChildren(fragment);
+  }
+
+  async function refresh() {
+
+    if (busy) return;
+
+    busy = true;
+
+    try {
+
+      const response = await fetch(
+        '/api/status',
+        {
+          cache: 'no-store',
+          headers: {
+            'x-api-key': apiKey
+          },
+          signal: AbortSignal.timeout(10000)
+        }
+      );
+
+      if (!response.ok)
+        throw new Error(
+          'HTTP ' + response.status
+        );
+
+      const data = await response.json();
+
+      const rows = Array.isArray(
+        data.marketDirection
+      ) ? data.marketDirection : [];
+
+      render(rows);
+
+      status.textContent = rows.length
+        ? 'API CONNECTED | ' +
+          new Date().toLocaleTimeString('en-IN', {
+            timeZone: 'Asia/Kolkata'
+          }) + ' IST'
+        : 'MARKET DIRECTION DATA PENDING';
+
+    } catch (error) {
+
+      render([]);
+
+      status.textContent =
+        'CONNECTION ERROR: ' + error.message;
+
+    } finally {
+
+      busy = false;
+    }
+  }
+
+  document.getElementById(
+    'v18DirectionConnect'
+  ).addEventListener('click', () => {
+
+    apiKey = document.getElementById(
+      'v18DirectionKey'
+    ).value.trim();
+
+    refresh();
+  });
+
+  render([]);
+  refresh();
+
+  setInterval(refresh, 1000);
+
+})();
+</script>
+
+<!-- END V18 MARKET DIRECTION DASHBOARD -->
+ 
+ 
  
 </body>
   </html>
