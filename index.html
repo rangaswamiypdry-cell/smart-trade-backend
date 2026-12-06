@@ -1426,7 +1426,7 @@ console.log('[V18 HISTORY DISPLAY READY]');
           headers: {
             'x-api-key': apiKey
           },
-          signal: AbortSignal.timeout(10000)
+          signal: AbortSignal.timeout(90000)
         }
       );
 
@@ -1477,7 +1477,7 @@ console.log('[V18 HISTORY DISPLAY READY]');
   render([]);
   refresh();
 
-  setInterval(refresh, 1000);
+  setInterval(refresh, 5000);
 
 })();
 </script>
