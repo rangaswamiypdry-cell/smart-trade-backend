@@ -4980,3 +4980,43 @@ setInterval(() => {
 console.log('[V18 OPTION MONITOR READY]');
 
 // END PART 8C-9
+
+function v18LiveValidation() {
+  const ws = v18WSDashboardData();
+
+  const restOK =
+    state.connection === 'CONNECTED_REST_POLLING' &&
+    (state.rows || []).length > 0 &&
+    Date.now() - Date.parse(state.updatedAt) <= 30000;
+
+  const wsOK =
+    ws.connected && ws.freshCount > 0;
+
+  const optionOK =
+    signalTime() &&
+    (state.optionSignals || []).some(r =>
+      r.strikePrice > 0 &&
+      r.entry > 0 &&
+      r.sl > 0 &&
+      r.t1 > r.entry &&
+      r.t2 > r.t1 &&
+      Date.now() - Date.parse(r.updatedAt) <= 30000
+    );
+
+  state.liveValidation = {
+    upstoxAPI: restOK ? 'PASS' : 'PENDING',
+    websocket: wsOK ? 'PASS' : 'PENDING',
+    optionStrike: optionOK ? 'PASS' : 'PENDING',
+    dashboard: 'CLIENT TEST REQUIRED',
+    marketOpen: marketSession(),
+    checkedAt: new Date().toISOString()
+  };
+
+  console.log(
+    '[V18 LIVE VALIDATION]',
+    JSON.stringify(state.liveValidation)
+  );
+}
+
+setInterval(v18LiveValidation, 15000);
+
