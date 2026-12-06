@@ -4451,3 +4451,532 @@ setInterval(() => {
 console.log('[V18 DIRECTION MONITOR READY]');
 
 // END PART 8B-9
+// ======================================
+// V18 LITE - PART 8C-1
+// LIVE OPTION CHAIN API
+// ======================================
+
+async function v18FetchOptionChain(key, expiry) {
+
+  if (!CONFIG.TOKEN)
+    throw new Error('UPSTOX TOKEN MISSING');
+
+  if (!key || !expiry)
+    throw new Error('OPTION INPUT MISSING');
+
+  const url =
+    'https://api.upstox.com/v2/option/chain?' +
+    new URLSearchParams({
+      instrument_key: key,
+      expiry_date: expiry
+    });
+
+  const response = await fetch(url, {
+    headers: {
+      Authorization: `Bearer ${CONFIG.TOKEN}`,
+      Accept: 'application/json'
+    },
+    signal: AbortSignal.timeout(12000)
+  });
+
+  if (!response.ok)
+    throw new Error(
+      'OPTION CHAIN HTTP ' + response.status
+    );
+
+  const result = await response.json();
+
+  if (result.status !== 'success' ||
+      !Array.isArray(result.data) ||
+      !result.data.length) {
+
+    throw new Error('OPTION CHAIN DATA MISSING');
+  }
+
+  return result.data;
+}
+
+console.log('[V18 OPTION CHAIN FUNCTION READY]');
+
+// END PART 8C-1
+// PART 8C-2
+
+const V18_OPTION_KEYS = {
+  NIFTY: 'NSE_INDEX|Nifty 50',
+  BANKNIFTY: 'NSE_INDEX|Nifty Bank',
+  SENSEX: 'BSE_INDEX|SENSEX',
+  FINNIFTY: 'NSE_INDEX|Nifty Fin Service'
+};
+
+const v18OptionCache = new Map();
+
+async function v18OptionContracts(symbol) {
+
+  const key = V18_OPTION_KEYS[symbol];
+
+  if (!key || !CONFIG.TOKEN)
+    throw new Error('OPTION CONFIG MISSING');
+
+  const p = istParts();
+  const today = `${p.year}-${p.month}-${p.day}`;
+
+  const cached = v18OptionCache.get(symbol);
+
+  if (cached?.date === today)
+    return cached;
+
+  const url =
+    'https://api.upstox.com/v2/option/contract?' +
+    new URLSearchParams({ instrument_key: key });
+
+  const res = await fetch(url, {
+    headers: {
+      Authorization: `Bearer ${CONFIG.TOKEN}`,
+      Accept: 'application/json'
+    },
+    signal: AbortSignal.timeout(12000)
+  });
+
+  if (!res.ok)
+    throw new Error('OPTION CONTRACT HTTP ' + res.status);
+
+  const json = await res.json();
+
+  if (!Array.isArray(json.data))
+    throw new Error('CONTRACT DATA MISSING');
+
+  const contracts = json.data.filter(
+    x => x.expiry >= today &&
+    ['CE', 'PE'].includes(x.instrument_type)
+  );
+
+  const expiry = contracts.map(x => x.expiry)
+    .sort()[0];
+
+  if (!expiry)
+    throw new Error('EXPIRY NOT FOUND');
+
+  const result = {
+    date: today,
+    expiry,
+    contracts: contracts.filter(
+      x => x.expiry === expiry
+    )
+  };
+
+  v18OptionCache.set(symbol, result);
+
+  return result;
+}
+
+console.log('[V18 OPTION EXPIRY READY]');
+
+// END PART 8C-2
+// PART 8C-3
+
+function v18OptionSide(signal) {
+
+  if (signal === 'VERY STRONG UP WATCH')
+    return 'CE';
+
+  if (signal === 'VERY STRONG DOWN WATCH')
+    return 'PE';
+
+  return null;
+}
+
+console.log('[V18 CE PE SELECTION READY]');
+
+// END PART 8C-3// PART 8C-4
+
+function v18FilterOptionDelta(chain, side) {
+
+  if (!['CE', 'PE'].includes(side))
+    return [];
+
+  return chain.map(row => {
+
+    const option = side === 'CE'
+      ? row.call_options
+      : row.put_options;
+
+    const spot = Number(row.underlying_spot_price);
+    const strike = Number(row.strike_price);
+
+    const delta = Number(
+      option?.option_greeks?.delta
+    );
+
+    const otm = side === 'CE'
+      ? strike > spot
+      : strike < spot;
+
+    if (!option || !(spot > 0) ||
+        !(strike > 0) || !otm ||
+        !Number.isFinite(delta))
+      return null;
+
+    if (side === 'CE' && delta <= 0)
+      return null;
+
+    if (side === 'PE' && delta >= 0)
+      return null;
+
+    if (Math.abs(delta) < 0.30 ||
+        Math.abs(delta) > 0.40)
+      return null;
+
+    return {
+      strike,
+      spot,
+      side,
+      delta,
+      expiry: row.expiry,
+      option
+    };
+
+  }).filter(Boolean);
+}
+
+console.log('[V18 OTM DELTA FILTER READY]');
+
+// END PART 8C-4
+// PART 8C-5
+
+function v18OptionLiquidity(candidates) {
+
+  return candidates.map(row => {
+
+    const m = row.option.market_data || {};
+
+    const ltp = Number(m.ltp);
+    const bid = Number(m.bid_price);
+    const ask = Number(m.ask_price);
+    const oi = Number(m.oi);
+    const volume = Number(m.volume);
+
+    if (![ltp, bid, ask, oi, volume]
+        .every(Number.isFinite))
+      return null;
+
+    if (ltp < 5 || ltp > 1000 ||
+        bid <= 0 || ask < bid ||
+        oi <= 0 || volume <= 0)
+      return null;
+
+    const spread =
+      (ask - bid) / ((ask + bid) / 2) * 100;
+
+    if (spread > 2)
+      return null;
+
+    return {
+      ...row,
+      ltp,
+      bid,
+      ask,
+      oi,
+      volume,
+      spread,
+      iv: row.option.option_greeks?.iv ?? null,
+      instrumentKey: row.option.instrument_key
+    };
+
+  }).filter(Boolean).sort((a, b) =>
+    a.spread - b.spread ||
+    b.volume - a.volume
+  );
+}
+
+console.log('[V18 OPTION LIQUIDITY READY]');
+
+// END PART 8C-5
+// PART 8C-6
+
+function v18OptionLevels(row, tickSize) {
+
+  const tick = Number(tickSize) / 100;
+
+  if (!(tick > 0) || !(row.ask > 0))
+    return null;
+
+  const round = n =>
+    Number((Math.round(n / tick) * tick)
+      .toFixed(2));
+
+  const entry = round(row.ask);
+
+  const sl = round(
+    entry * (1 - CONFIG.SL_PERCENT / 100)
+  );
+
+  const t1 = round(
+    entry * (1 + CONFIG.TARGET1_PERCENT / 100)
+  );
+
+  const t2 = round(
+    entry * (1 + CONFIG.TARGET2_PERCENT / 100)
+  );
+
+  if (!(sl > 0 && sl < entry &&
+        t1 > entry && t2 > t1))
+    return null;
+
+  return {
+    entry,
+    sl,
+    t1,
+    t2,
+    riskPoints: Number((entry - sl).toFixed(2))
+  };
+}
+
+console.log('[V18 OPTION LEVELS READY]');
+
+// END PART 8C-6// PART 8C-7
+
+function v18OptionRisk(levels, lotSize) {
+
+  const lot = Number(lotSize);
+
+  if (!levels || !Number.isInteger(lot) ||
+      lot <= 0)
+    return null;
+
+  return {
+    lotSize: lot,
+
+    capitalRequired: Number(
+      (levels.entry * lot).toFixed(2)
+    ),
+
+    riskPerLot: Number(
+      ((levels.entry - levels.sl) * lot)
+      .toFixed(2)
+    ),
+
+    rewardT1: Number(
+      ((levels.t1 - levels.entry) * lot)
+      .toFixed(2)
+    ),
+
+    rewardT2: Number(
+      ((levels.t2 - levels.entry) * lot)
+      .toFixed(2)
+    ),
+
+    chargesIncluded: false
+  };
+}
+
+console.log('[V18 OPTION RISK READY]');
+
+// END PART 8C-7
+// PART 8C-8
+
+state.optionSignals = [];
+
+let v18OptionBusy = false;
+
+async function v18ScanOptions() {
+
+  if (v18OptionBusy) return;
+
+  if (!signalTime()) {
+    state.optionSignals = [];
+    return;
+  }
+
+  v18OptionBusy = true;
+
+  const results = [];
+
+  try {
+
+    for (const row of state.marketDirection || []) {
+
+      const symbol = row.symbol;
+
+      const side = v18OptionSide(row.finalSignal);
+
+      if (!side || !row.dataFresh ||
+          Math.abs(Date.now() -
+            Date.parse(row.updatedAt)) > 30000 ||
+          !Number.isFinite(Date.parse(row.updatedAt))) {
+
+        results.push({
+          symbol,
+          signal: 'WAIT'
+        });
+
+        continue;
+      }
+
+      try {
+
+        const info =
+          await v18OptionContracts(symbol);
+
+        const chain =
+          await v18FetchOptionChain(
+            V18_OPTION_KEYS[symbol],
+            info.expiry
+          );
+
+        const candidates = v18OptionLiquidity(
+          v18FilterOptionDelta(chain, side)
+        );
+
+        const best = candidates[0];
+
+        if (!best)
+          throw new Error('NO VALID STRIKE');
+
+        const contract = info.contracts.find(
+          x => x.instrument_key === best.instrumentKey
+        );
+
+        if (!contract)
+          throw new Error('CONTRACT NOT FOUND');
+
+        const levels = v18OptionLevels(
+          best, contract.tick_size
+        );
+
+        const risk = v18OptionRisk(
+          levels, contract.lot_size
+        );
+
+        if (!levels || !risk)
+          throw new Error('INVALID OPTION RISK');
+
+        const latest = state.marketDirection.find(
+          x => x.symbol === symbol
+        );
+
+        if (!signalTime() ||
+            !latest?.dataFresh ||
+            latest.finalSignal !== row.finalSignal ||
+            !(Math.abs(Date.now() -
+              Date.parse(latest.updatedAt)) <= 30000))
+          throw new Error('SIGNAL CHANGED');
+
+        results.push({
+          symbol,
+          signal: 'BUY ' + side + ' WATCH',
+          strikePrice: best.strike,
+          tradingSymbol: contract.trading_symbol,
+          instrumentKey: best.instrumentKey,
+          expiry: info.expiry,
+          ltp: best.ltp,
+          delta: best.delta,
+          oi: best.oi,
+          volume: best.volume,
+          spread: best.spread,
+          iv: best.iv,
+          ...levels,
+          ...risk,
+          updatedAt: new Date().toISOString(),
+          manualTradeOnly: true,
+          autoOrder: false
+        });
+
+      } catch (error) {
+
+        results.push({
+          symbol,
+          signal: 'WAIT',
+          reason: error.message
+        });
+      }
+    }
+
+    state.optionSignals = results;
+
+  } finally {
+
+    v18OptionBusy = false;
+  }
+}
+
+setInterval(v18ScanOptions, 15000);
+
+console.log('[V18 OPTION SCANNER READY]');
+
+// END PART 8C-8
+// PART 8C-9
+
+function v18ValidateOptions() {
+
+  const checks = {
+
+    optionChain:
+      typeof v18FetchOptionChain === 'function',
+
+    nearestExpiry:
+      typeof v18OptionContracts === 'function',
+
+    sideSelection:
+      typeof v18OptionSide === 'function',
+
+    deltaFilter:
+      typeof v18FilterOptionDelta === 'function',
+
+    liquidity:
+      typeof v18OptionLiquidity === 'function',
+
+    levels:
+      typeof v18OptionLevels === 'function',
+
+    risk:
+      typeof v18OptionRisk === 'function',
+
+    scanner:
+      typeof v18ScanOptions === 'function',
+
+    manualOnly:
+      CONFIG.MANUAL_TRADE_ONLY === true,
+
+    autoOrderDisabled:
+      CONFIG.AUTO_ORDER === false
+  };
+
+  return {
+    checks,
+    passed: Object.values(checks)
+      .filter(Boolean).length,
+    total: Object.keys(checks).length,
+    liveDataVerified: false
+  };
+}
+
+state.optionValidation = v18ValidateOptions();
+
+console.log(
+  '[V18 OPTION VALIDATION]',
+  JSON.stringify(state.optionValidation)
+);
+
+setInterval(() => {
+
+  if (!signalTime()) return;
+
+  for (const row of state.optionSignals || []) {
+
+    if (row.signal === 'WAIT') continue;
+
+    if (!(Math.abs(Date.now() -
+        Date.parse(row.updatedAt)) <= 30000))
+      continue;
+
+    console.log(
+      '[V18 OPTION SIGNAL]',
+      JSON.stringify(row)
+    );
+  }
+
+}, 15000);
+
+console.log('[V18 OPTION MONITOR READY]');
+
+// END PART 8C-9
