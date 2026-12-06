@@ -5917,3 +5917,328 @@ console.log('[V18 LIVE VERIFICATION PENDING]');
 console.log('[V18 MANUAL TRADING ONLY]');
 
 // END PART 9R
+// PART 10A - NEWS DATA ENGINE
+
+const V18_INFO_CONFIG = {
+  news: process.env.NEWS_API_URL || '',
+  fundamentals:
+    process.env.FUNDAMENTALS_API_URL || '',
+  quarterlyResults:
+    process.env.RESULTS_API_URL || '',
+  bulkBlockDeals:
+    process.env.DEALS_API_URL || ''
+};
+
+state.marketIntelligence = {};
+
+async function v18InfoFetch(type) {
+
+  const url = V18_INFO_CONFIG[type];
+
+  if (!url) {
+    state.features[type] = 'SOURCE_PENDING';
+    return null;
+  }
+
+  try {
+    if (new URL(url).protocol !== 'https:')
+      throw new Error('HTTPS REQUIRED');
+
+    const headers = {
+      Accept: 'application/json'
+    };
+
+    const token = process.env[
+      'INFO_' + type.toUpperCase() + '_TOKEN'
+    ];
+
+    if (token)
+      headers.Authorization = `Bearer ${token}`;
+
+    const response = await fetch(url, {
+      headers,
+      signal: AbortSignal.timeout(15000)
+    });
+
+    if (!response.ok)
+      throw new Error('HTTP ' + response.status);
+
+    const result = await response.json();
+
+    const rows = Array.isArray(result)
+      ? result : result.data;
+
+    if (!Array.isArray(rows))
+      throw new Error('INVALID DATA FORMAT');
+
+    return rows.slice(0, 200);
+
+  } catch (error) {
+    state.features[type] = 'DATA_ERROR';
+
+    console.error(
+      '[V18 INFO ERROR]', type, error.message
+    );
+
+    return null;
+  }
+}
+
+function v18InfoSave(type, rows) {
+
+  state.marketIntelligence[type] = {
+    rows,
+    count: rows.length,
+    fetchedAt: new Date().toISOString(),
+    sourceVerified: false
+  };
+
+  state.features[type] = rows.length
+    ? 'DATA_RECEIVED_UNVERIFIED'
+    : 'NO_DATA';
+}
+
+async function v18NewsEngine() {
+
+  const rows = await v18InfoFetch('news');
+
+  if (!rows) return;
+
+  const news = rows.filter(x =>
+    x && typeof x.title === 'string' &&
+    Number.isFinite(Date.parse(x.publishedAt))
+  ).map(x => ({
+    title: x.title.slice(0, 300),
+    symbol: x.symbol || null,
+    source: x.source || null,
+    publishedAt: x.publishedAt,
+    sentiment: 'UNVERIFIED'
+  }));
+
+  v18InfoSave('news', news);
+}
+
+console.log('[V18 10A NEWS ENGINE READY]');
+// PART 10B - FUNDAMENTALS
+
+function v18InfoNumber(value) {
+  if (value == null || value === '')
+    return null;
+
+  const n = Number(value);
+
+  return Number.isFinite(n) ? n : null;
+}
+
+async function v18FundamentalEngine() {
+
+  const rows = await v18InfoFetch(
+    'fundamentals'
+  );
+
+  if (!rows) return;
+
+  const data = rows.filter(x =>
+    x && x.symbol
+  ).map(x => ({
+    symbol: x.symbol,
+    revenue: v18InfoNumber(x.revenue),
+    profit: v18InfoNumber(x.profit),
+    debt: v18InfoNumber(x.debt),
+    equity: v18InfoNumber(x.equity),
+    promoterHolding:
+      v18InfoNumber(x.promoterHolding),
+    pe: v18InfoNumber(x.pe),
+    roe: v18InfoNumber(x.roe),
+    period: x.period || null,
+    source: x.source || null,
+    strength: 'UNVERIFIED'
+  }));
+
+  v18InfoSave('fundamentals', data);
+}
+
+console.log('[V18 10B FUNDAMENTALS READY]');
+// PART 10C - QUARTERLY RESULTS
+
+async function v18QuarterlyEngine() {
+
+  const rows = await v18InfoFetch(
+    'quarterlyResults'
+  );
+
+  if (!rows) return;
+
+  const results = rows.filter(x =>
+    x && x.symbol
+  ).map(x => {
+
+    const profit = v18InfoNumber(x.profit);
+
+    const previous = v18InfoNumber(
+      x.previousYearProfit
+    );
+
+    const growth =
+      profit !== null && previous > 0
+      ? (profit - previous) /
+        previous * 100
+      : null;
+
+    return {
+      symbol: x.symbol,
+      quarter: x.quarter || null,
+      revenue: v18InfoNumber(x.revenue),
+      profit,
+      previousYearProfit: previous,
+      profitGrowthPct: growth,
+      announcedAt: x.announcedAt || null,
+      source: x.source || null,
+      result: 'UNVERIFIED'
+    };
+  });
+
+  v18InfoSave('quarterlyResults', results);
+}
+
+console.log('[V18 10C RESULTS READY]');
+// PART 10D - BULK BLOCK DEALS
+
+async function v18DealsEngine() {
+
+  const rows = await v18InfoFetch(
+    'bulkBlockDeals'
+  );
+
+  if (!rows) return;
+
+  const deals = rows.filter(x =>
+    x && x.symbol
+  ).map(x => {
+
+    const quantity = v18InfoNumber(
+      x.quantity
+    );
+
+    const price = v18InfoNumber(x.price);
+
+    return {
+      symbol: x.symbol,
+      dealType: x.dealType || null,
+      client: x.client || null,
+      side: x.side || null,
+      quantity,
+      price,
+      dealValue:
+        quantity > 0 && price > 0
+          ? quantity * price : null,
+      date: x.date || null,
+      source: x.source || null,
+      verified: false
+    };
+  });
+
+  v18InfoSave('bulkBlockDeals', deals);
+}
+
+console.log('[V18 10D DEALS READY]');
+// PART 10E - AUTO REFRESH
+
+let v18InfoBusy = false;
+
+const v18InfoLastRun = {};
+
+async function v18InfoRefresh() {
+
+  if (v18InfoBusy) return;
+
+  v18InfoBusy = true;
+
+  const tasks = [
+    ['news', v18NewsEngine, 300000],
+    ['fundamentals',
+      v18FundamentalEngine, 3600000],
+    ['quarterlyResults',
+      v18QuarterlyEngine, 900000],
+    ['bulkBlockDeals',
+      v18DealsEngine, 900000]
+  ];
+
+  try {
+
+    for (const [name, run, interval] of tasks) {
+
+      if (Date.now() -
+          (v18InfoLastRun[name] || 0)
+          < interval) continue;
+
+      v18InfoLastRun[name] = Date.now();
+
+      await run();
+    }
+
+  } catch (error) {
+
+    console.error(
+      '[V18 INFO REFRESH ERROR]',
+      error.message
+    );
+
+  } finally {
+    v18InfoBusy = false;
+  }
+}
+
+setTimeout(v18InfoRefresh, 10000);
+
+setInterval(v18InfoRefresh, 60000);
+
+console.log('[V18 10E AUTO REFRESH READY]');
+// PART 10F - FINAL VALIDATION
+
+function v18InfoValidation() {
+
+  const checks = {
+    news:
+      typeof v18NewsEngine === 'function',
+    fundamentals:
+      typeof v18FundamentalEngine === 'function',
+    quarterlyResults:
+      typeof v18QuarterlyEngine === 'function',
+    bulkBlockDeals:
+      typeof v18DealsEngine === 'function',
+    autoRefresh:
+      typeof v18InfoRefresh === 'function'
+  };
+
+  const passed = Object.values(checks)
+    .filter(Boolean).length;
+
+  state.intelligenceValidation = {
+    checks,
+    passed,
+    total: Object.keys(checks).length,
+    configuredSources:
+      Object.entries(V18_INFO_CONFIG)
+        .filter(([key, url]) => Boolean(url))
+        .map(([key]) => key),
+    liveDataVerified: false,
+    manualTradeOnly: true,
+    autoOrder: false
+  };
+
+  console.log(
+    '[V18 INTELLIGENCE VALIDATION]',
+    JSON.stringify(
+      state.intelligenceValidation
+    )
+  );
+}
+
+v18InfoValidation();
+
+console.log('[V18 PART 10A-10F LOADED]');
+console.log('[V18 NEWS SOURCE CHECK READY]');
+console.log('[V18 MANUAL TRADING ONLY]');
+
+// END PART 10F
