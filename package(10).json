@@ -1,0 +1,10 @@
+{
+  "name": "smart-trade-india-v19",
+  "version": "19.0.0",
+  "private": true,
+  "description": "Read-only Upstox market scanner and dashboard",
+  "main": "server.js",
+  "scripts": { "start": "node server.js", "test": "node test.js" },
+  "engines": { "node": ">=22" },
+  "optionalDependencies": { "ws": "^8.18.0", "protobufjs": "^7.4.0" }
+}
