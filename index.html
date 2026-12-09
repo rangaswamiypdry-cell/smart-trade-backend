@@ -6,7 +6,7 @@
 <meta name="viewport"
 content="width=device-width, initial-scale=1">
 
-<title>SMART TRADE INDIA V22.2</title>
+<title>SMART TRADE INDIA V22.3</title>
 
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
 
@@ -219,49 +219,64 @@ tr.atm td {
     font-size: 16px;
   }
 }
+  
 </style>
 </head>
 
 <body>
 
 <header>
-<h1>SMART TRADE INDIA V22.2</h1>
-<small>
-UPSTOX • BIG CHART • OPTION CHAIN • MANUAL ONLY
-</small>
+  <h1>SMART TRADE INDIA V22.3</h1>
+  <small>
+    UPSTOX • LIVE MARKET DATA •
+    BIG CHART • OPTION CHAIN •
+    MANUAL TRADING ONLY
+  </small>
 </header>
 
 <main>
 
+<!-- INDEX SELECTION -->
+
 <section class="panel">
   <div class="tabs" id="tabs">
+
     <button class="active" data-symbol="NIFTY">
       NIFTY
     </button>
+
     <button data-symbol="BANKNIFTY">
       BANKNIFTY
     </button>
+
     <button data-symbol="SENSEX">
       SENSEX
     </button>
+
     <button data-symbol="FINNIFTY">
       FINNIFTY
     </button>
+
   </div>
 
   <p id="status">Connecting to Upstox...</p>
   <div id="error"></div>
 </section>
 
+<!-- LIVE INDEX PRICE -->
+
 <section class="panel">
+  <h3>LIVE INDEX PRICE</h3>
+
   <div class="stats">
+
     <div class="stat">
-      <span>INDEX PRICE</span>
+      <span>INDEX LTP</span>
       <strong id="ltp">—</strong>
     </div>
 
     <div class="stat">
-      <span>CHANGE ₹ / POINTS</span>
+      <span>CHANGE POINTS</span>
       <strong id="change">—</strong>
     </div>
 
@@ -274,13 +289,22 @@ UPSTOX • BIG CHART • OPTION CHAIN • MANUAL ONLY
       <span>DATA STATUS</span>
       <strong id="dataStatus">WAIT</strong>
     </div>
+
   </div>
 </section>
 
+<!-- BIG INDEX CANDLE CHART -->
+
 <section class="panel">
+
   <div class="row">
-    <h3 id="chartTitle">NIFTY • 5 MINUTES</h3>
-    <button id="refresh">Refresh Chart</button>
+    <h3 id="chartTitle">
+      NIFTY • 5 MINUTE CANDLE CHART
+    </h3>
+
+    <button id="refresh">
+      Refresh Chart
+    </button>
   </div>
 
   <div id="chart"></div>
@@ -290,22 +314,26 @@ UPSTOX • BIG CHART • OPTION CHAIN • MANUAL ONLY
     <small>
       EMA 9 — Cyan |
       EMA 15 — Orange |
-      BUY/SELL Signal Candle — Blue
+      BUY/SELL Entry Candle — Blue
     </small>
   </p>
+
 </section>
+
+<!-- SIGNAL PANEL -->
 
 <section class="panel">
   <h3>BUY / SELL SIGNAL</h3>
 
   <div class="stats">
+
     <div class="stat">
       <span>SIGNAL</span>
       <strong id="signal">WAIT</strong>
     </div>
 
     <div class="stat">
-      <span>ENTRY</span>
+      <span>ENTRY PRICE</span>
       <strong id="entry">—</strong>
     </div>
 
@@ -318,46 +346,65 @@ UPSTOX • BIG CHART • OPTION CHAIN • MANUAL ONLY
       <span>SIGNAL TIME</span>
       <strong id="signalTime">—</strong>
     </div>
+
   </div>
 
-  <p id="reason">Waiting for signal data.</p>
+  <p id="reason">
+    Waiting for EMA + Futures OI + Volume confirmation.
+  </p>
 </section>
+
+<!-- SUPPLY AND DEMAND -->
 
 <section class="panel">
   <h3>SUPPLY / DEMAND ZONES</h3>
-  <div id="zones">Waiting for zones...</div>
+
+  <div id="zones">
+    Waiting for Supply / Demand Zones...
+  </div>
 
   <small>
-    Red = Supply, Green = Demand.
-    These are recent-range zones, not Wave Tatva TPO.
+    Supply Zone = RED |
+    Demand Zone = GREEN
   </small>
 </section>
 
+<!-- BIG OPTION CHAIN -->
+
 <section class="panel chain-panel">
+
   <h3>LIVE CALL / PUT OPTION CHAIN</h3>
 
   <div class="row">
-    <label for="expiry">Expiry</label>
+
+    <label for="expiry">
+      SELECT EXPIRY
+    </label>
+
     <select id="expiry">
-      <option value="">Loading...</option>
+      <option value="">Loading Expiry...</option>
     </select>
 
     <button id="loadOptions">
       Refresh Option Chain
     </button>
+
   </div>
 
-  <p id="optionStatus">Waiting for option data...</p>
+  <p id="optionStatus">
+    Waiting for Option Chain...
+  </p>
 
   <div class="scroll">
+
     <table>
       <thead>
         <tr>
           <th>CALL OI</th>
           <th>CALL VOL</th>
-          <th>CALL LTP / Δ</th>
+          <th>CALL LTP / CHANGE</th>
           <th>STRIKE</th>
-          <th>PUT LTP / Δ</th>
+          <th>PUT LTP / CHANGE</th>
           <th>PUT VOL</th>
           <th>PUT OI</th>
         </tr>
@@ -365,26 +412,120 @@ UPSTOX • BIG CHART • OPTION CHAIN • MANUAL ONLY
 
       <tbody id="optionRows">
         <tr>
-          <td colspan="7">No data</td>
+          <td colspan="7">
+            No Option Data
+          </td>
         </tr>
       </tbody>
+
     </table>
+
   </div>
+
+  <p>
+    <small>
+      Select CALL or PUT price to open its
+      5-minute Strike Candle Chart.
+    </small>
+  </p>
+
 </section>
 
+<!-- SELECTED CE / PE STRIKE CHART -->
+
 <section class="panel">
-  <h3>DATA VERIFICATION</h3>
-  <p id="verification">Checking...</p>
+
+  <h3>LIVE CE / PE STRIKE CANDLE CHART</h3>
+
+  <div class="row">
+
+    <label for="ocSymbol">
+      INDEX
+    </label>
+
+    <select id="ocSymbol">
+      <option value="NIFTY">NIFTY</option>
+      <option value="BANKNIFTY">BANKNIFTY</option>
+      <option value="SENSEX">SENSEX</option>
+      <option value="FINNIFTY">FINNIFTY</option>
+    </select>
+
+    <label for="ocExpiry">
+      EXPIRY
+    </label>
+
+    <input
+      type="date"
+      id="ocExpiry"
+    >
+
+    <label for="ocStrike">
+      STRIKE
+    </label>
+
+    <input
+      type="number"
+      id="ocStrike"
+      placeholder="Strike Price"
+    >
+
+    <label for="ocType">
+      OPTION TYPE
+    </label>
+
+    <select id="ocType">
+      <option value="CE">CALL CE</option>
+      <option value="PE">PUT PE</option>
+    </select>
+
+    <button id="loadOptionChart">
+      LOAD STRIKE CHART
+    </button>
+
+  </div>
+
+  <p id="ocStatus">
+    Select expiry, strike and CE/PE.
+  </p>
+
+  <div
+    id="optionCandleChart"
+    style="
+      width:100%;
+      height:650px;
+      margin-top:12px;
+    ">
+  </div>
+
+  <small>
+    Selected Option • 5-Minute Candles •
+    REST Refresh Every 15 Seconds
+  </small>
+
+</section>
+
+<!-- VERIFICATION -->
+
+<section class="panel">
+  <h3>LIVE DATA VERIFICATION</h3>
+
+  <p id="verification">
+    Checking Upstox connection...
+  </p>
+
   <small>
     REST polling is not tick-by-tick WebSocket data.
-    No automatic trading orders.
+    Manual trading only. No automatic orders.
   </small>
+
 </section>
 
 </main>
-
+      
 <script>
 'use strict';
+
+// V22.3 DASHBOARD JAVASCRIPT
 
 const $ = id => document.getElementById(id);
 
@@ -393,45 +534,60 @@ const API = {
   quotes: '/api/quotes',
   candles: '/api/candles',
   expiries: '/api/expiries',
-  options: '/api/options'
+  options: '/api/options',
+  liveSignal: '/api/live-signal',
+  optionCandles: '/api/option-candles'
 };
 
 let selected = 'NIFTY';
+
 let chart = null;
-let volumeChart = null;
 let candles = null;
-let ema9 = null;
-let ema15 = null;
+let ema9Series = null;
+let ema15Series = null;
 let volumeSeries = null;
 
+let optionChart = null;
+let optionSeries = null;
+
 let zoneLines = [];
-let lastOptionPrices = new Map();
 let lastQuote = null;
+let lastOptionPrices = new Map();
+
 let chartRequestId = 0;
 let expiryRequestId = 0;
 let optionRequestId = 0;
+let optionCandleRequestId = 0;
 
-function fmt(v, digits = 2) {
+let currentCandles = [];
+let currentSignals = [];
+let activeOption = null;
+
+// FORMAT NUMBER
+
+function fmt(value, digits = 2) {
   if (
-    v === null ||
-    v === undefined ||
-    v === '' ||
-    !Number.isFinite(Number(v))
+    value === null ||
+    value === undefined ||
+    value === '' ||
+    !Number.isFinite(Number(value))
   ) {
     return '—';
   }
 
-  return Number(v).toLocaleString('en-IN', {
+  return Number(value).toLocaleString('en-IN', {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits
   });
 }
 
-function colour(v) {
-  if (v > 0) return 'up';
-  if (v < 0) return 'down';
+function colour(value) {
+  if (value > 0) return 'up';
+  if (value < 0) return 'down';
   return 'neutral';
 }
+
+// FETCH API
 
 async function api(url) {
   const response = await fetch(url, {
@@ -447,47 +603,47 @@ async function api(url) {
   return data;
 }
 
+// INITIALISE INDEX CHART
+
 function initChart() {
   if (!window.LightweightCharts) {
     $('error').textContent =
-      'Chart library unavailable';
+      'Lightweight Charts library unavailable';
     return;
   }
 
-  const options = {
-    layout: {
-      background: {
-        color: '#112039'
-      },
-      textColor: '#b8cce5'
-    },
-
-    grid: {
-      vertLines: {
-        color: '#20334a'
-      },
-      horzLines: {
-        color: '#20334a'
-      }
-    },
-
-    timeScale: {
-      timeVisible: true,
-      secondsVisible: false,
-      borderColor: '#38536f'
-    },
-
-    rightPriceScale: {
-      borderColor: '#38536f'
-    }
-  };
+  const element = $('chart');
 
   chart = LightweightCharts.createChart(
-    $('chart'),
+    element,
     {
-      ...options,
-      width: $('chart').clientWidth,
-      height: $('chart').clientHeight
+      width: element.clientWidth,
+      height: element.clientHeight || 600,
+
+      layout: {
+        background: {
+          color: '#112039'
+        },
+        textColor: '#b8cce5'
+      },
+
+      grid: {
+        vertLines: {
+          color: '#20334a'
+        },
+        horzLines: {
+          color: '#20334a'
+        }
+      },
+
+      timeScale: {
+        timeVisible: true,
+        secondsVisible: false
+      },
+
+      rightPriceScale: {
+        borderColor: '#38536f'
+      }
     }
   );
 
@@ -499,34 +655,19 @@ function initChart() {
     borderVisible: false
   });
 
-  ema9 = chart.addLineSeries({
+  ema9Series = chart.addLineSeries({
     color: '#30d1ff',
     lineWidth: 2,
     priceLineVisible: false
   });
 
-  ema15 = chart.addLineSeries({
+  ema15Series = chart.addLineSeries({
     color: '#ffae42',
     lineWidth: 2,
     priceLineVisible: false
   });
 
-  volumeChart = LightweightCharts.createChart(
-    $('volume'),
-    {
-      ...options,
-      width: $('volume').clientWidth,
-      height: $('volume').clientHeight,
-      rightPriceScale: {
-        visible: false
-      },
-      timeScale: {
-        visible: false
-      }
-    }
-  );
-
-  volumeSeries = volumeChart.addHistogramSeries({
+  volumeSeries = chart.addHistogramSeries({
     priceFormat: {
       type: 'volume'
     },
@@ -535,28 +676,33 @@ function initChart() {
 
   volumeSeries.priceScale().applyOptions({
     scaleMargins: {
-      top: 0.1,
+      top: 0.82,
       bottom: 0
     }
   });
 
   window.addEventListener('resize', () => {
     chart.applyOptions({
-      width: $('chart').clientWidth
+      width: element.clientWidth,
+      height: element.clientHeight
     });
 
-    volumeChart.applyOptions({
-      width: $('volume').clientWidth
-    });
+    if (optionChart) {
+      optionChart.applyOptions({
+        width: $('optionCandleChart').clientWidth
+      });
+    }
   });
 }
+
+// SUPPLY / DEMAND ZONES
 
 function clearZones() {
   if (!candles) return;
 
-  zoneLines.forEach(line => {
+  for (const line of zoneLines) {
     candles.removePriceLine(line);
-  });
+  }
 
   zoneLines = [];
 }
@@ -573,15 +719,15 @@ function renderZones(items) {
   }
 
   for (const z of items) {
-    const supply = z.type === 'SUPPLY';
+    const isSupply = z.type === 'SUPPLY';
 
-    const color = supply
+    const color = isSupply
       ? '#ff4055'
       : '#00d287';
 
     const div = document.createElement('div');
 
-    div.className = supply
+    div.className = isSupply
       ? 'zone supply'
       : 'zone demand';
 
@@ -598,22 +744,55 @@ function renderZones(items) {
         continue;
       }
 
-      const line = candles.createPriceLine({
-        price: Number(price),
-        color,
-        lineWidth: 2,
-        lineStyle: 2,
-        axisLabelVisible: true,
-        title: z.type
-      });
-
-      zoneLines.push(line);
+      zoneLines.push(
+        candles.createPriceLine({
+          price: Number(price),
+          color,
+          lineWidth: 2,
+          lineStyle: 2,
+          axisLabelVisible: true,
+          title: z.type
+        })
+      );
     }
   }
 }
 
-function renderSignals(signals) {
-  const markers = (signals || []).map(s => ({
+// BLUE ENTRY CANDLE + SIGNAL DISPLAY
+
+function drawIndexCandles() {
+  if (!candles) return;
+
+  const signalTimes = new Set(
+    currentSignals.map(s => Number(s.time))
+  );
+
+  const rows = currentCandles.map(c => {
+    const blue = signalTimes.has(Number(c.time));
+
+    const green = c.close >= c.open;
+
+    const candleColor = blue
+      ? '#277bff'
+      : green
+        ? '#00d995'
+        : '#ff526c';
+
+    return {
+      time: c.time,
+      open: c.open,
+      high: c.high,
+      low: c.low,
+      close: c.close,
+      color: candleColor,
+      wickColor: candleColor,
+      borderColor: candleColor
+    };
+  });
+
+  candles.setData(rows);
+
+  const markers = currentSignals.map(s => ({
     time: s.time,
     position: s.side === 'BUY'
       ? 'belowBar'
@@ -625,14 +804,21 @@ function renderSignals(signals) {
     text: s.side + ' ' + fmt(s.entry)
   }));
 
-  if (candles) {
-    candles.setMarkers(markers);
-  }
+  candles.setMarkers(markers);
+}
 
-  const last = (signals || []).at(-1);
+function renderSignals(signals) {
+  currentSignals = signals || [];
 
-  $('signal').textContent = last?.side || 'WAIT';
-  $('signal').className = last ? 'blue' : 'neutral';
+  drawIndexCandles();
+
+  const last = currentSignals.at(-1);
+
+  $('signal').textContent =
+    last?.side || 'WAIT';
+
+  $('signal').className =
+    last ? 'blue' : 'neutral';
 
   $('entry').textContent =
     last ? fmt(last.entry) : '—';
@@ -640,25 +826,25 @@ function renderSignals(signals) {
   $('sl').textContent =
     last ? fmt(last.sl) : '—';
 
-  $('signalTime').textContent = last
-    ? new Date(last.time * 1000)
-        .toLocaleString('en-IN', {
-          timeZone: 'Asia/Kolkata'
-        })
-    : '—';
+  $('signalTime').textContent =
+    last
+      ? new Date(last.time * 1000)
+          .toLocaleString('en-IN', {
+            timeZone: 'Asia/Kolkata'
+          })
+      : '—';
 
-  $('reason').textContent = last
-    ? (last.reason || 'Historical signal') +
-      ' • Not a live trade confirmation'
-    : 'No signal in available candles.';
+  $('reason').textContent =
+    last
+      ? (last.reason || 'Confirmed signal')
+      : 'Waiting for EMA + Futures OI + Volume.';
 }
+
+// INDEX CANDLES
 
 async function loadCandles() {
   const symbol = selected;
-  const id = ++chartRequestId;
-
-  $('chartTitle').textContent =
-    symbol + ' • 5 MINUTES';
+  const requestId = ++chartRequestId;
 
   try {
     const data = await api(
@@ -667,87 +853,93 @@ async function loadCandles() {
       encodeURIComponent(symbol)
     );
 
-    if (symbol !== selected || id !== chartRequestId) {
-      return;
-    }
+    if (
+      symbol !== selected ||
+      requestId !== chartRequestId
+    ) return;
 
-    const signalTimes = new Set(
-      (data.signals || []).map(s => Number(s.time))
-    );
+    currentCandles = data.candles || [];
 
-    const chartData = (data.candles || []).map(c => {
-      const isSignal = signalTimes.has(Number(c.time));
-
-      return {
-        time: c.time,
-        open: c.open,
-        high: c.high,
-        low: c.low,
-        close: c.close,
-
-        color: isSignal
-          ? '#277bff'
-          : c.close >= c.open
-            ? '#00d995'
-            : '#ff526c',
-
-        wickColor: isSignal
-          ? '#277bff'
-          : c.close >= c.open
-            ? '#00d995'
-            : '#ff526c',
-
-        borderColor: isSignal
-          ? '#277bff'
-          : undefined
-      };
-    });
-
-    if (!chartData.length) {
-      throw Error('No candle data');
+    if (!currentCandles.length) {
+      throw Error('No index candles available');
     }
 
     if (candles) {
-      candles.setData(chartData);
-      ema9.setData(data.ema9 || []);
-      ema15.setData(data.ema15 || []);
+      ema9Series.setData(data.ema9 || []);
+      ema15Series.setData(data.ema15 || []);
 
       volumeSeries.setData(
-        (data.candles || []).map(c => ({
+        currentCandles.map(c => ({
           time: c.time,
           value: c.volume || 0,
           color: c.close >= c.open
-            ? '#00d99588'
-            : '#ff526c88'
+            ? '#00d99577'
+            : '#ff526c77'
         }))
       );
-
-      chart.timeScale().fitContent();
-      volumeChart.timeScale().fitContent();
     }
 
-    renderSignals(data.signals || []);
     renderZones(data.zones || []);
+    drawIndexCandles();
 
-    $('dataStatus').textContent = 'CANDLES LOADED';
+    if (chart) {
+      chart.timeScale().fitContent();
+    }
+
+    $('dataStatus').textContent =
+      'CANDLES LOADED';
+
     $('dataStatus').className = 'up';
 
     $('verification').textContent =
-      'Historical candle response received: ' +
-      (data.fetchedAt || 'timestamp unavailable');
+      'Index candles updated: ' +
+      (data.lastCandleIST ||
+       data.fetchedAt ||
+       'timestamp unavailable');
 
-    $('error').textContent = '';
+  } catch (error) {
+    if (symbol !== selected) return;
 
-  } catch (e) {
-    if (symbol !== selected || id !== chartRequestId) {
-      return;
-    }
+    $('dataStatus').textContent =
+      'CANDLES UNAVAILABLE';
 
-    $('dataStatus').textContent = 'DATA UNAVAILABLE';
     $('dataStatus').className = 'down';
-    $('error').textContent = e.message;
+
+    $('error').textContent = error.message;
   }
 }
+
+// LIVE FUTURES SIGNAL
+
+async function loadLiveSignal() {
+  const symbol = selected;
+
+  try {
+    const data = await api(
+      API.liveSignal +
+      '?symbol=' +
+      encodeURIComponent(symbol)
+    );
+
+    if (symbol !== selected) return;
+
+    renderSignals(data.signals || []);
+
+    if (data.reason) {
+      $('reason').textContent = data.reason;
+    }
+
+  } catch (error) {
+    if (symbol !== selected) return;
+
+    renderSignals([]);
+
+    $('reason').textContent =
+      'Signal unavailable: ' + error.message;
+  }
+}
+
+// LIVE INDEX QUOTES
 
 async function loadQuotes() {
   const symbol = selected;
@@ -760,7 +952,7 @@ async function loadQuotes() {
     const q = data.indices?.[symbol];
 
     if (!q || q.ltp == null) {
-      throw Error('Quote unavailable');
+      throw Error('Index quote unavailable');
     }
 
     lastQuote = q;
@@ -779,39 +971,35 @@ async function loadQuotes() {
         : (q.changePct > 0 ? '+' : '') +
           fmt(q.changePct) + '%';
 
-    const c = colour(q.change);
+    const cls = colour(q.change);
 
-    $('ltp').className = c;
-    $('change').className = c;
-    $('changePct').className = c;
+    $('ltp').className = cls;
+    $('change').className = cls;
+    $('changePct').className = cls;
 
     $('status').textContent =
-      'UPSTOX REST • Fetched: ' +
+      'UPSTOX REST • ' +
       new Date(data.fetchedAt)
         .toLocaleTimeString('en-IN', {
           timeZone: 'Asia/Kolkata'
         }) +
       (q.warning ? ' • ' + q.warning : '');
 
-  } catch (e) {
+  } catch (error) {
     if (symbol !== selected) return;
 
     $('status').textContent =
-      'QUOTE UNAVAILABLE: ' + e.message;
-
-    $('ltp').textContent = '—';
-    $('change').textContent = '—';
-    $('changePct').textContent = '—';
+      'QUOTE ERROR: ' + error.message;
   }
 }
 
+// EXPIRY DATES
+
 async function loadExpiries() {
   const symbol = selected;
-  const id = ++expiryRequestId;
+  const requestId = ++expiryRequestId;
 
   $('expiry').replaceChildren();
-  $('optionStatus').textContent =
-    'Loading available expiries...';
 
   try {
     const data = await api(
@@ -820,40 +1008,37 @@ async function loadExpiries() {
       encodeURIComponent(symbol)
     );
 
-    if (symbol !== selected || id !== expiryRequestId) {
-      return;
-    }
+    if (
+      symbol !== selected ||
+      requestId !== expiryRequestId
+    ) return;
 
     for (const date of data.expiries || []) {
       const option = document.createElement('option');
+
       option.value = date;
       option.textContent = date;
+
       $('expiry').appendChild(option);
     }
 
-    if ((data.expiries || []).length) {
+    if ($('expiry').value) {
+      $('ocExpiry').value = $('expiry').value;
       loadOptions();
     } else {
       $('optionStatus').textContent =
         'No active expiry available';
     }
 
-  } catch (e) {
-    if (symbol !== selected || id !== expiryRequestId) {
-      return;
-    }
+  } catch (error) {
+    if (symbol !== selected) return;
 
     $('optionStatus').textContent =
-      'Expiry unavailable: ' + e.message;
+      'Expiry error: ' + error.message;
   }
 }
 
-function addCell(tr, value, cls = '') {
-  const td = document.createElement('td');
-  td.textContent = value;
-  td.className = cls;
-  tr.appendChild(td);
-}
+// OPTION CHAIN PRICE
 
 function optionPrice(contract, key) {
   const price = contract?.ltp == null
@@ -864,12 +1049,12 @@ function optionPrice(contract, key) {
     ? null
     : Number(contract.prevClose);
 
-  const old = lastOptionPrices.get(key);
+  const previousPoll = lastOptionPrices.get(key);
 
   const baseline =
     Number.isFinite(close) && close > 0
       ? close
-      : old;
+      : previousPoll;
 
   const delta =
     Number.isFinite(price) &&
@@ -882,31 +1067,35 @@ function optionPrice(contract, key) {
   }
 
   return {
-    text:
-      fmt(price) +
+    text: fmt(price) +
       (delta === null
         ? ''
         : ' (' +
           (delta > 0 ? '+' : '') +
           fmt(delta) + ')'),
-
     cls: colour(delta)
   };
 }
 
+function addCell(tr, text, cls = '') {
+  const td = document.createElement('td');
+
+  td.textContent = text;
+  td.className = cls;
+
+  tr.appendChild(td);
+
+  return td;
+}
+
+// OPTION CHAIN
+
 async function loadOptions() {
   const symbol = selected;
   const expiry = $('expiry').value;
-  const id = ++optionRequestId;
+  const requestId = ++optionRequestId;
 
-  if (!expiry) {
-    $('optionStatus').textContent =
-      'Select a valid expiry';
-    return;
-  }
-
-  $('optionStatus').textContent =
-    'Loading option chain...';
+  if (!expiry) return;
 
   try {
     const data = await api(
@@ -920,23 +1109,25 @@ async function loadOptions() {
     if (
       symbol !== selected ||
       expiry !== $('expiry').value ||
-      id !== optionRequestId
+      requestId !== optionRequestId
     ) return;
 
-    const rows = data.rows || [];
     const tbody = $('optionRows');
     tbody.replaceChildren();
 
+    const rows = data.rows || [];
+
     const spot = Number(lastQuote?.ltp);
 
-    const atm = Number.isFinite(spot) && rows.length
-      ? rows.reduce((best, r) =>
-          Math.abs(r.strike - spot) <
-          Math.abs(best.strike - spot)
-            ? r
-            : best
-        ).strike
-      : null;
+    const atm =
+      Number.isFinite(spot) && rows.length
+        ? rows.reduce((best, r) =>
+            Math.abs(r.strike - spot) <
+            Math.abs(best.strike - spot)
+              ? r
+              : best
+          ).strike
+        : null;
 
     for (const r of rows) {
       const tr = document.createElement('tr');
@@ -957,32 +1148,211 @@ async function loadOptions() {
 
       addCell(tr, fmt(r.call?.oi, 0));
       addCell(tr, fmt(r.call?.volume, 0));
-      addCell(tr, call.text, call.cls);
+
+      const callCell = addCell(
+        tr,
+        call.text,
+        call.cls
+      );
+
       addCell(tr, fmt(r.strike));
-      addCell(tr, put.text, put.cls);
+
+      const putCell = addCell(
+        tr,
+        put.text,
+        put.cls
+      );
+
       addCell(tr, fmt(r.put?.volume, 0));
       addCell(tr, fmt(r.put?.oi, 0));
+
+      callCell.style.cursor = 'pointer';
+      putCell.style.cursor = 'pointer';
+
+      callCell.title = 'Open CALL candle chart';
+      putCell.title = 'Open PUT candle chart';
+
+      callCell.addEventListener('click', () => {
+        selectOptionStrike(
+          symbol,
+          expiry,
+          r.strike,
+          'CE'
+        );
+      });
+
+      putCell.addEventListener('click', () => {
+        selectOptionStrike(
+          symbol,
+          expiry,
+          r.strike,
+          'PE'
+        );
+      });
 
       tbody.appendChild(tr);
     }
 
     $('optionStatus').textContent =
-      rows.length + ' strikes • ' +
+      rows.length +
+      ' strikes • ' +
       symbol + ' • ' + expiry +
-      ' • Refreshed ' +
+      ' • Updated ' +
       new Date().toLocaleTimeString('en-IN', {
         timeZone: 'Asia/Kolkata'
       });
 
-  } catch (e) {
-    if (symbol !== selected || id !== optionRequestId) {
+  } catch (error) {
+    if (symbol !== selected) return;
+
+    $('optionStatus').textContent =
+      'Option Chain error: ' + error.message;
+  }
+}
+
+// SELECT CE / PE STRIKE
+
+function selectOptionStrike(
+  symbol,
+  expiry,
+  strike,
+  type
+) {
+  $('ocSymbol').value = symbol;
+  $('ocExpiry').value = expiry;
+  $('ocStrike').value = strike;
+  $('ocType').value = type;
+
+  loadOptionChart();
+
+  $('optionCandleChart').scrollIntoView({
+    behavior: 'smooth',
+    block: 'center'
+  });
+}
+
+// OPTION CHART INITIALISATION
+
+function initOptionChart() {
+  if (optionChart) return;
+
+  const element = $('optionCandleChart');
+
+  optionChart = LightweightCharts.createChart(
+    element,
+    {
+      width: element.clientWidth,
+      height: 650,
+
+      layout: {
+        background: {
+          color: '#10213a'
+        },
+        textColor: '#ffffff'
+      },
+
+      grid: {
+        vertLines: {
+          color: '#20344e'
+        },
+        horzLines: {
+          color: '#20344e'
+        }
+      },
+
+      timeScale: {
+        timeVisible: true,
+        secondsVisible: false
+      }
+    }
+  );
+
+  optionSeries = optionChart.addCandlestickSeries({
+    upColor: '#00c896',
+    downColor: '#ff5364',
+    borderVisible: false,
+    wickUpColor: '#00c896',
+    wickDownColor: '#ff5364'
+  });
+}
+
+// SELECTED OPTION CANDLES
+
+async function loadOptionChart() {
+  const symbol = $('ocSymbol').value;
+  const expiry = $('ocExpiry').value;
+  const strike = $('ocStrike').value;
+  const type = $('ocType').value;
+
+  const requestId = ++optionCandleRequestId;
+
+  if (!expiry || !strike) {
+    $('ocStatus').textContent =
+      'Select expiry and strike price';
+    return;
+  }
+
+  activeOption = {
+    symbol,
+    expiry,
+    strike,
+    type
+  };
+
+  $('ocStatus').textContent =
+    'Loading ' + symbol + ' ' +
+    strike + ' ' + type + '...';
+
+  try {
+    const params = new URLSearchParams({
+      symbol,
+      expiry,
+      strike,
+      type
+    });
+
+    const data = await api(
+      API.optionCandles + '?' + params
+    );
+
+    if (requestId !== optionCandleRequestId) {
       return;
     }
 
-    $('optionStatus').textContent =
-      'OPTION DATA UNAVAILABLE: ' + e.message;
+    if (!data.candles?.length) {
+      throw Error('No option candles returned');
+    }
+
+    initOptionChart();
+
+    const rows = data.candles.map(c => ({
+      time: c.time,
+      open: c.open,
+      high: c.high,
+      low: c.low,
+      close: c.close
+    }));
+
+    optionSeries.setData(rows);
+    optionChart.timeScale().fitContent();
+
+    $('ocStatus').textContent =
+      symbol + ' ' + strike + ' ' + type +
+      ' • ' + expiry +
+      ' • Last Candle: ' +
+      (data.lastCandleIST || 'Unknown');
+
+  } catch (error) {
+    if (requestId !== optionCandleRequestId) {
+      return;
+    }
+
+    $('ocStatus').textContent =
+      'OPTION CHART ERROR: ' + error.message;
   }
 }
+
+// SELECT INDEX
 
 function selectSymbol(symbol) {
   selected = symbol;
@@ -990,9 +1360,14 @@ function selectSymbol(symbol) {
   chartRequestId++;
   expiryRequestId++;
   optionRequestId++;
+  optionCandleRequestId++;
 
   lastQuote = null;
   lastOptionPrices.clear();
+
+  currentCandles = [];
+  currentSignals = [];
+  activeOption = null;
 
   document.querySelectorAll('[data-symbol]')
     .forEach(button => {
@@ -1002,9 +1377,14 @@ function selectSymbol(symbol) {
       );
     });
 
+  $('ocSymbol').value = symbol;
+  $('ocExpiry').value = '';
+  $('ocStrike').value = '';
+
   $('ltp').textContent = '—';
   $('change').textContent = '—';
   $('changePct').textContent = '—';
+
   $('signal').textContent = 'WAIT';
   $('entry').textContent = '—';
   $('sl').textContent = '—';
@@ -1015,16 +1395,26 @@ function selectSymbol(symbol) {
   if (candles) {
     candles.setData([]);
     candles.setMarkers([]);
-    ema9.setData([]);
-    ema15.setData([]);
+    ema9Series.setData([]);
+    ema15Series.setData([]);
     volumeSeries.setData([]);
     clearZones();
   }
 
+  if (optionSeries) {
+    optionSeries.setData([]);
+  }
+
+  $('chartTitle').textContent =
+    symbol + ' • 5 MINUTE CANDLE CHART';
+
   loadQuotes();
   loadCandles();
+  loadLiveSignal();
   loadExpiries();
 }
+
+// BUTTON EVENTS
 
 document.querySelectorAll('[data-symbol]')
   .forEach(button => {
@@ -1036,6 +1426,7 @@ document.querySelectorAll('[data-symbol]')
 $('refresh').addEventListener('click', () => {
   loadQuotes();
   loadCandles();
+  loadLiveSignal();
 });
 
 $('loadOptions').addEventListener(
@@ -1044,10 +1435,17 @@ $('loadOptions').addEventListener(
 );
 
 $('expiry').addEventListener('change', () => {
-  optionRequestId++;
   lastOptionPrices.clear();
+  $('ocExpiry').value = $('expiry').value;
   loadOptions();
 });
+
+$('loadOptionChart').addEventListener(
+  'click',
+  loadOptionChart
+);
+
+// START DASHBOARD
 
 async function start() {
   initChart();
@@ -1059,34 +1457,53 @@ async function start() {
       $('error').textContent =
         'UPSTOX_ACCESS_TOKEN not configured';
     }
-  } catch (e) {
+  } catch (error) {
     $('error').textContent =
-      'Backend unavailable: ' + e.message;
+      'Backend unavailable: ' + error.message;
   }
 
   selectSymbol('NIFTY');
 
+  // INDEX PRICE EVERY 15 SECONDS
   setInterval(() => {
     if (!document.hidden) {
       loadQuotes();
     }
   }, 15000);
 
+  // INDEX CANDLES EVERY 30 SECONDS
   setInterval(() => {
     if (!document.hidden) {
       loadCandles();
     }
   }, 30000);
 
+  // FUTURES SIGNAL EVERY 30 SECONDS
+  setInterval(() => {
+    if (!document.hidden) {
+      loadLiveSignal();
+    }
+  }, 30000);
+
+  // OPTION CHAIN EVERY 15 SECONDS
   setInterval(() => {
     if (!document.hidden && $('expiry').value) {
       loadOptions();
     }
   }, 15000);
+
+  // SELECTED STRIKE CANDLES EVERY 15 SECONDS
+  setInterval(() => {
+    if (!document.hidden && activeOption) {
+      loadOptionChart();
+    }
+  }, 15000);
 }
 
 start();
+
 </script>
 
 </body>
-</html>
+  </html>
+  
