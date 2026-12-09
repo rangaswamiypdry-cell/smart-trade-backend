@@ -170,47 +170,116 @@ const signals = cs => {
   return out.slice(-30);
 };
 
-// PART E — HISTORICAL CANDLES
+
+// PART E — HISTORICAL + TODAY INTRADAY CANDLES
 
 async function getCandles(symbol) {
-  const k = symbol + ':candles';
-  const old = cache.get(k);
+  const cacheKey = symbol + ':candles';
+  const old = cache.get(cacheKey);
 
-  if (old && Date.now() - old.at < 30000) {
+  if (old && Date.now() - old.at < 15000) {
     return old.value;
   }
 
-  const now = new Date();
+  const key = encodeURIComponent(keyFor(symbol));
 
-  const to = now.toISOString().slice(0, 10);
+  const now = new Date();
+  const to = now.toLocaleDateString('en-CA', {
+    timeZone: 'Asia/Kolkata'
+  });
 
   const from = new Date(
     now.getTime() - 12 * 86400000
-  ).toISOString().slice(0, 10);
+  ).toLocaleDateString('en-CA', {
+    timeZone: 'Asia/Kolkata'
+  });
 
-  const key = encodeURIComponent(keyFor(symbol));
-
-  const url =
+  const historicalURL =
     `https://api.upstox.com/v3/historical-candle/${key}/minutes/5/${to}/${from}`;
 
-  const data = candlesFrom(await get(url));
+  const intradayURL =
+    `https://api.upstox.com/v3/historical-candle/intraday/${key}/minutes/5`;
 
-  if (!data.length) {
-    throw Error('No candles returned');
+  const results = await Promise.allSettled([
+    get(historicalURL),
+    get(intradayURL)
+  ]);
+
+  const historical =
+    results[0].status === 'fulfilled'
+      ? candlesFrom(results[0].value)
+      : [];
+
+  const intraday =
+    results[1].status === 'fulfilled'
+      ? candlesFrom(results[1].value)
+      : [];
+
+  if (!historical.length && !intraday.length) {
+    throw Error(
+      'Historical and intraday candle requests failed: ' +
+      results.map(r =>
+        r.status === 'rejected'
+          ? r.reason.message
+          : 'EMPTY'
+      ).join(' | ')
+    );
   }
+
+  const merged = new Map();
+
+  for (const c of historical) {
+    merged.set(c.time, c);
+  }
+
+  // Today's intraday candles take priority.
+  for (const c of intraday) {
+    merged.set(c.time, c);
+  }
+
+  const data = [...merged.values()]
+    .sort((a, b) => a.time - b.time)
+    .slice(-350);
+
+  const last = data.at(-1);
+
+  const lastCandleIST = last
+    ? new Date(last.time * 1000)
+        .toLocaleString('en-IN', {
+          timeZone: 'Asia/Kolkata'
+        })
+    : null;
+
+  const ageMinutes = last
+    ? Math.round(
+        (Date.now() - last.time * 1000) / 60000
+      )
+    : null;
 
   const result = {
     symbol,
     source: 'UPSTOX',
     fetchedAt: new Date().toISOString(),
-    candles: data.slice(-350),
-    ema9: ema(data, 9).slice(-350),
-    ema15: ema(data, 15).slice(-350),
+    historicalCount: historical.length,
+    intradayCount: intraday.length,
+    lastCandleIST,
+    ageMinutes,
+    candles: data,
+    ema9: ema(data, 9),
+    ema15: ema(data, 15),
     zones: zones(data),
     signals: signals(data)
   };
 
-  cache.set(k, {
+  console.log('[V22 CANDLE CHECK]', {
+    symbol,
+    historicalCount: historical.length,
+    intradayCount: intraday.length,
+    lastCandleIST,
+    ageMinutes
+  });
+
+  cache.set(cacheKey, {
     at: Date.now(),
     value: result
   });
