@@ -27,7 +27,7 @@ const json = (res, status, data) => {
   res.end(JSON.stringify(data));
 };
 
-const get = async (url) => {
+const get = async url => {
   if (!TOKEN) {
     throw Error('UPSTOX_ACCESS_TOKEN not configured');
   }
@@ -55,9 +55,13 @@ const get = async (url) => {
 const keyFor = s => INDEX[s];
 
 const num = x =>
-  Number.isFinite(Number(x)) ? Number(x) : null;
+  x === null || x === undefined || x === ''
+    ? null
+    : Number.isFinite(Number(x))
+      ? Number(x)
+      : null;
 
-// PART 1A — CANDLE ENGINE
+// PART A — 5-MINUTE CANDLES
 
 const candlesFrom = raw => {
   const arr = raw?.data?.candles || [];
@@ -78,7 +82,7 @@ const candlesFrom = raw => {
   .sort((a, b) => a.time - b.time);
 };
 
-// PART 1B — EMA 9 / EMA 15
+// PART B — EMA ENGINE
 
 const ema = (data, n) => {
   let v = null;
@@ -96,7 +100,7 @@ const ema = (data, n) => {
   });
 };
 
-// PART 1C — SUPPLY / DEMAND ZONES
+// PART C — SUPPLY / DEMAND
 
 const zones = cs => {
   if (cs.length < 10) return [];
@@ -125,7 +129,7 @@ const zones = cs => {
   ];
 };
 
-// PART 1D — BLUE ENTRY SIGNAL ENGINE
+// PART D — BLUE ENTRY SIGNALS
 
 const signals = cs => {
   if (cs.length < 25) return [];
@@ -138,9 +142,8 @@ const signals = cs => {
     const prev = a[i - 1].value - b[i - 1].value;
     const now = a[i].value - b[i].value;
 
-    const recent =
-      cs.slice(i - 20, i)
-        .reduce((s, c) => s + c.volume, 0) / 20;
+    const recent = cs.slice(i - 20, i)
+      .reduce((s, c) => s + c.volume, 0) / 20;
 
     const volumeOK =
       recent > 0 &&
@@ -167,7 +170,7 @@ const signals = cs => {
   return out.slice(-30);
 };
 
-// PART 1E — HISTORICAL CANDLE DATA
+// PART E — HISTORICAL CANDLES
 
 async function getCandles(symbol) {
   const k = symbol + ':candles';
@@ -178,6 +181,7 @@ async function getCandles(symbol) {
   }
 
   const now = new Date();
+
   const to = now.toISOString().slice(0, 10);
 
   const from = new Date(
@@ -214,7 +218,14 @@ async function getCandles(symbol) {
   return result;
 }
 
-// PART 1F — FOUR INDEX LIVE QUOTES
+// PART F — EXACT LIVE INSTRUMENT MATCHING
+
+const normalKey = x =>
+  String(x || '')
+    .replace(/:/g, '|')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
 
 async function getQuotes() {
   const keys = Object.values(INDEX).join(',');
@@ -228,41 +239,96 @@ async function getQuotes() {
 
   return Object.fromEntries(
     Object.entries(INDEX).map(([name, key]) => {
-      const e = entries.find(([k, v]) =>
-        k === key ||
-        v?.instrument_token === key ||
-        v?.instrument_key === key ||
-        k.toUpperCase().includes(name)
+      const found = entries.find(([k, v]) =>
+        [
+          k,
+          v?.instrument_token,
+          v?.instrument_key
+        ].some(x =>
+          normalKey(x) === normalKey(key)
+        )
       );
 
-      const q = e?.[1];
+      const q = found?.[1];
       const last = num(q?.last_price);
-      const prev = num(q?.ohlc?.close);
+      const previousClose = num(q?.ohlc?.close);
+
+      const change =
+        last !== null && previousClose !== null
+          ? +(last - previousClose).toFixed(2)
+          : null;
 
       return [
         name,
         {
           ltp: last,
-          change:
-            last !== null && prev !== null
-              ? +(last - prev).toFixed(2)
-              : null,
+          previousClose,
+          change,
           changePct:
-            last !== null && prev
-              ? +((last - prev) / prev * 100).toFixed(2)
+            change !== null && previousClose > 0
+              ? +(100 * change / previousClose)
+                  .toFixed(2)
               : null,
-          asOf: q?.last_trade_time || null
+          asOf: q?.last_trade_time || null,
+          matched: !!found,
+          warning: !found
+            ? 'EXACT_INSTRUMENT_NOT_FOUND'
+            : change === 0
+              ? 'ZERO_CHANGE_VERIFY_PREVIOUS_CLOSE'
+              : null
         }
       ];
     })
   );
 }
 
-// PART 1G — CALL / PUT OPTION CHAIN
+// PART G — ACTIVE EXPIRY
+
+async function getExpiries(symbol) {
+  const key = encodeURIComponent(keyFor(symbol));
+
+  const raw = await get(
+    'https://api.upstox.com/v2/option/contract?instrument_key=' +
+    key
+  );
+
+  const today = new Date().toLocaleDateString(
+    'en-CA',
+    { timeZone: 'Asia/Kolkata' }
+  );
+
+  const dates = [
+    ...new Set(
+      (raw?.data || [])
+        .map(x => x.expiry || x.expiry_date)
+        .filter(x =>
+          typeof x === 'string' &&
+          /^\d{4}-\d{2}-\d{2}$/.test(x) &&
+          x >= today
+        )
+    )
+  ].sort();
+
+  return dates;
+}
+
+// PART H — CALL / PUT OPTION CHAIN
 
 async function optionChain(symbol, expiry) {
-  if (!expiry) {
-    throw Error('expiry is required');
+  if (
+    !expiry ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(expiry)
+  ) {
+    throw Error('Valid expiry required');
+  }
+
+  const today = new Date().toLocaleDateString(
+    'en-CA',
+    { timeZone: 'Asia/Kolkata' }
+  );
+
+  if (expiry < today) {
+    throw Error('Expired option chain blocked');
   }
 
   const key = encodeURIComponent(keyFor(symbol));
@@ -279,19 +345,27 @@ async function optionChain(symbol, expiry) {
       ltp: r.call_options?.market_data?.ltp ?? null,
       oi: r.call_options?.market_data?.oi ?? null,
       volume: r.call_options?.market_data?.volume ?? null,
-      greeks: r.call_options?.option_greeks || null
+      greeks: r.call_options?.option_greeks || null,
+      prevClose: num(
+        r.call_options?.market_data?.prev_close_price ??
+        r.call_options?.market_data?.close_price
+      )
     },
 
     put: {
       ltp: r.put_options?.market_data?.ltp ?? null,
       oi: r.put_options?.market_data?.oi ?? null,
       volume: r.put_options?.market_data?.volume ?? null,
-      greeks: r.put_options?.option_greeks || null
+      greeks: r.put_options?.option_greeks || null,
+      prevClose: num(
+        r.put_options?.market_data?.prev_close_price ??
+        r.put_options?.market_data?.close_price
+      )
     }
   }));
 }
 
-// PART 1H — HTTP SERVER + DASHBOARD API
+// PART I — HTTP SERVER
 
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://localhost');
@@ -315,7 +389,7 @@ const server = http.createServer(async (req, res) => {
 
   if (u.pathname === '/api/status') {
     return json(res, 200, {
-      version: 'V22',
+      version: 'V22.1',
       configured: !!TOKEN,
       manualOnly: true,
       indices: Object.keys(INDEX),
@@ -342,7 +416,8 @@ const server = http.createServer(async (req, res) => {
   try {
     if (u.pathname === '/api/candles') {
       return json(
-        res, 200,
+        res,
+        200,
         await getCandles(symbol)
       );
     }
@@ -355,14 +430,20 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
-    if (u.pathname === '/api/options') {
+    if (u.pathname === '/api/expiries') {
       return json(res, 200, {
         symbol,
-        expiry: u.searchParams.get('expiry'),
-        rows: await optionChain(
-          symbol,
-          u.searchParams.get('expiry')
-        )
+        expiries: await getExpiries(symbol)
+      });
+    }
+
+    if (u.pathname === '/api/options') {
+      const expiry = u.searchParams.get('expiry');
+
+      return json(res, 200, {
+        symbol,
+        expiry,
+        rows: await optionChain(symbol, expiry)
       });
     }
 
@@ -371,7 +452,7 @@ const server = http.createServer(async (req, res) => {
     });
 
   } catch (e) {
-    console.error('[V22]', e.message);
+    console.error('[V22.1]', e.message);
 
     return json(res, 503, {
       error: e.message,
@@ -380,13 +461,12 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-// PART 1I — START SERVER
+// PART J — START
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log(
-    '[V22] SERVER STARTED',
+    '[V22.1] SERVER STARTED',
     PORT,
     'MANUAL ONLY'
   );
 });
-     
