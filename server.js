@@ -249,26 +249,32 @@ async function getQuotes() {
         )
       );
 
-      const q = found?.[1];
-      const last = num(q?.last_price);
-      const previousClose = num(q?.ohlc?.close);
+      
+const q = found?.[1];
+const last = num(q?.last_price);
 
-      const change =
-        last !== null && previousClose !== null
-          ? +(last - previousClose).toFixed(2)
-          : null;
+const netChange = num(q?.net_change);
+
+const previousClose =
+  last !== null && netChange !== null
+    ? +(last - netChange).toFixed(2)
+    : null;
+
+const change = netChange;
+
+const changePct =
+  previousClose > 0 && change !== null
+    ? +((change / previousClose) * 100).toFixed(2)
+    : null;
 
       return [
         name,
         {
           ltp: last,
           previousClose,
-          change,
-          changePct:
-            change !== null && previousClose > 0
-              ? +(100 * change / previousClose)
-                  .toFixed(2)
-              : null,
+          change,     
+changePct,
+          
           asOf: q?.last_trade_time || null,
           matched: !!found,
           warning: !found
