@@ -130,7 +130,11 @@ const zones = cs => {
 };
 
 
- // PART D — FUTURES OI + VOLUME CONFIRMATION
+ 
+// PART D — V22.4 AUTO FUTURES + OI + VOLUME
+// MANUAL TRADING ONLY — NO AUTO ORDERS
+
+const zlib = require('node:zlib');
 
 const FUTURES = {
   NIFTY: process.env.NIFTY_FUT_KEY || '',
@@ -139,26 +143,296 @@ const FUTURES = {
   FINNIFTY: process.env.FINNIFTY_FUT_KEY || ''
 };
 
-// Configure current, non-expired futures instrument keys
-// in Render Environment. Do not use spot index keys here.
+const FUTURE_NAMES = {
+  NIFTY: ['NIFTY', 'NIFTY 50'],
+  BANKNIFTY: ['BANKNIFTY', 'NIFTY BANK'],
+  SENSEX: ['SENSEX'],
+  FINNIFTY: ['FINNIFTY', 'NIFTY FIN SERVICE']
+};
 
 const futureState = new Map();
+const futureKeyCache = new Map();
 
-async function getFuturesConfirmation(symbol) {
-  const instrumentKey = FUTURES[symbol];
+const AUTO_FUTURES =
+  process.env.FUTURES_AUTO_DISCOVERY === 'true';
 
-  if (!instrumentKey) {
+const normFutureName = value =>
+  String(value || '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
+
+function istDate() {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).formatToParts(new Date());
+
+  const obj = Object.fromEntries(
+    parts.map(p => [p.type, p.value])
+  );
+
+  return `${obj.year}-${obj.month}-${obj.day}`;
+}
+
+function parseExpiry(value) {
+  if (!value) return '';
+
+  if (typeof value === 'number') {
+    const ms = value < 1e11
+      ? value * 1000
+      : value;
+
+    return new Date(ms).toISOString().slice(0, 10);
+  }
+
+  const s = String(value);
+
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) {
+    return s.slice(0, 10);
+  }
+
+  const d = new Date(s);
+
+  return Number.isNaN(d.getTime())
+    ? ''
+    : d.toISOString().slice(0, 10);
+}
+
+// Download Upstox instrument master.
+// Cache only selected futures, not entire master.
+
+async function downloadFutureMaster(exchange) {
+  const url =
+    'https://assets.upstox.com/market-quote/' +
+    'instruments/exchange/' +
+    exchange + '.json.gz';
+
+  const response = await fetch(url, {
+    signal: AbortSignal.timeout(30000)
+  });
+
+  if (!response.ok) {
+    throw new Error(
+      'INSTRUMENT_MASTER_HTTP_' + response.status
+    );
+  }
+
+  const buffer = Buffer.from(
+    await response.arrayBuffer()
+  );
+
+  const data =
+    buffer[0] === 0x1f && buffer[1] === 0x8b
+      ? zlib.gunzipSync(buffer)
+      : buffer;
+
+  const parsed = JSON.parse(data.toString('utf8'));
+
+  if (!Array.isArray(parsed)) {
+    throw new Error('INVALID_INSTRUMENT_MASTER');
+  }
+
+  return parsed;
+}
+
+async function discoverFutures(exchange) {
+  const rows = await downloadFutureMaster(exchange);
+  const today = istDate();
+
+  const results = {};
+
+  for (const symbol of Object.keys(FUTURE_NAMES)) {
+    const expectedExchange =
+      symbol === 'SENSEX' ? 'BSE' : 'NSE';
+
+    if (exchange !== expectedExchange) continue;
+
+    const aliases = FUTURE_NAMES[symbol].map(
+      normFutureName
+    );
+
+    const matches = rows.filter(item => {
+      const instrumentType =
+        String(item.instrument_type || '')
+          .toUpperCase();
+
+      const segment =
+        String(item.segment || '').toUpperCase();
+
+      const expiry = parseExpiry(item.expiry);
+
+      const underlying = normFutureName(
+        item.underlying_symbol ||
+        item.underlying_name ||
+        item.name ||
+        item.asset_symbol
+      );
+
+      const trading = normFutureName(
+        item.trading_symbol
+      );
+
+      const nameMatches = aliases.some(alias =>
+        underlying === alias ||
+        (
+          !underlying &&
+          trading.startsWith(alias) &&
+          trading.includes('FUT')
+        )
+      );
+
+      return (
+        instrumentType === 'FUT' &&
+        segment.includes('_FO') &&
+        expiry >= today &&
+        nameMatches &&
+        !!item.instrument_key
+      );
+    });
+
+    matches.sort((a, b) =>
+      parseExpiry(a.expiry).localeCompare(
+        parseExpiry(b.expiry)
+      )
+    );
+
+    if (matches.length) {
+      results[symbol] = {
+        key: matches[0].instrument_key,
+        expiry: parseExpiry(matches[0].expiry)
+      };
+    }
+  }
+
+  return results;
+}
+
+// Discover once per IST day.
+// Explicit environment keys remain supported.
+
+let discoveryPromise = null;
+let discoveryDate = '';
+
+async function refreshFutureKeys() {
+  const today = istDate();
+
+  if (discoveryDate === today) return;
+
+  if (discoveryPromise) {
+    return discoveryPromise;
+  }
+
+  discoveryPromise = (async () => {
+    const exchanges = ['NSE', 'BSE'];
+
+    const results = await Promise.allSettled(
+      exchanges.map(discoverFutures)
+    );
+
+    let found = 0;
+
+    for (const result of results) {
+      if (result.status !== 'fulfilled') {
+        console.error(
+          '[FUTURES DISCOVERY ERROR]',
+          result.reason?.message
+        );
+        continue;
+      }
+
+      for (const [symbol, contract] of
+        Object.entries(result.value)) {
+
+        futureKeyCache.set(symbol, contract);
+        found++;
+      }
+    }
+
+    if (found > 0) {
+      discoveryDate = today;
+    }
+
+    console.log(
+      '[V22 FUTURES DISCOVERY]',
+      found,
+      'contracts found'
+    );
+  })();
+
+  try {
+    await discoveryPromise;
+  } finally {
+    discoveryPromise = null;
+  }
+}
+
+async function resolveFutureKey(symbol) {
+  const manualKey = FUTURES[symbol];
+
+  if (manualKey) {
     return {
-      confirmed: false,
-      reason: 'FUTURES_KEY_NOT_CONFIGURED'
+      key: manualKey,
+      source: 'ENVIRONMENT'
     };
   }
 
-  const url =
-    'https://api.upstox.com/v2/market-quote/quotes?instrument_key=' +
-    encodeURIComponent(instrumentKey);
+  if (!AUTO_FUTURES) {
+    return null;
+  }
 
-  const raw = await get(url);
+  await refreshFutureKeys();
+
+  const contract = futureKeyCache.get(symbol);
+
+  if (!contract) return null;
+
+  return {
+    ...contract,
+    source: 'AUTO_DISCOVERY'
+  };
+}
+
+// FUTURES OI + VOLUME CONFIRMATION
+
+async function getFuturesConfirmation(symbol) {
+  symbol = String(symbol || '').toUpperCase();
+
+  let contract;
+
+  try {
+    contract = await resolveFutureKey(symbol);
+  } catch (error) {
+    return {
+      confirmed: false,
+      reason: 'FUTURES_DISCOVERY_FAILED',
+      detail: error.message
+    };
+  }
+
+  if (!contract?.key) {
+    return {
+      confirmed: false,
+      reason: 'FUTURES_KEY_NOT_FOUND'
+    };
+  }
+
+  let raw;
+
+  try {
+    raw = await get(
+      'https://api.upstox.com/v2/market-quote/quotes' +
+      '?instrument_key=' +
+      encodeURIComponent(contract.key)
+    );
+  } catch (error) {
+    return {
+      confirmed: false,
+      reason: 'FUTURES_QUOTE_ERROR',
+      detail: error.message
+    };
+  }
 
   const q = Object.values(raw?.data || {})[0];
 
@@ -173,34 +447,51 @@ async function getFuturesConfirmation(symbol) {
   const oi = num(q.oi);
   const volume = num(q.volume);
 
-  if (price === null || oi === null || volume === null) {
+  if (
+    price == null ||
+    oi == null ||
+    volume == null
+  ) {
     return {
       confirmed: false,
       reason: 'FUTURES_FIELDS_MISSING'
     };
   }
 
+  const now = Date.now();
   const previous = futureState.get(symbol);
 
   futureState.set(symbol, {
+    key: contract.key,
     price,
     oi,
     volume,
-    at: Date.now()
+    at: now
   });
 
-  if (!previous) {
+  if (
+    !previous ||
+    previous.key !== contract.key
+  ) {
     return {
       confirmed: false,
-      reason: 'FUTURES_BASELINE_WARMING_UP'
+      reason: 'FUTURES_BASELINE_WARMING_UP',
+      instrumentKey: contract.key,
+      expiry: contract.expiry || null
+    };
+  }
+
+  const elapsed = now - previous.at;
+
+  if (elapsed > 5 * 60 * 1000) {
+    return {
+      confirmed: false,
+      reason: 'FUTURES_BASELINE_TOO_OLD'
     };
   }
 
   const priceChange = price - previous.price;
   const oiChange = oi - previous.oi;
-
-  // Exchange volume is normally cumulative.
-  // Compare increments between samples.
   const volumeDelta = volume - previous.volume;
 
   if (volumeDelta < 0) {
@@ -221,8 +512,22 @@ async function getFuturesConfirmation(symbol) {
       ? 'LONG_UNWINDING'
       : 'NEUTRAL';
 
+  const confirmed =
+    oiChange > 0 &&
+    volumeDelta > 0 &&
+    (
+      buildup === 'LONG_BUILDUP' ||
+      buildup === 'SHORT_BUILDUP'
+    );
+
   return {
-    confirmed: true,
+    confirmed,
+    reason: confirmed
+      ? 'FUTURES_OI_VOLUME_PASS'
+      : 'FUTURES_CONFIRMATION_WAIT',
+    instrumentKey: contract.key,
+    expiry: contract.expiry || null,
+    source: contract.source,
     price,
     oi,
     volume,
@@ -230,12 +535,16 @@ async function getFuturesConfirmation(symbol) {
     oiChange,
     volumeDelta,
     buildup,
-    sampledAt: new Date().toISOString()
+    sampledAt: new Date(now).toISOString()
   };
 }
 
+// EMA 9/15 + FUTURES CONFIRMATION
+
 const signals = (cs, futures) => {
-  if (cs.length < 25) return [];
+  if (!Array.isArray(cs) || cs.length < 25) {
+    return [];
+  }
 
   if (!futures?.confirmed) return [];
 
@@ -243,47 +552,53 @@ const signals = (cs, futures) => {
   const e15 = ema(cs, 15);
 
   const i = cs.length - 1;
-  const candle = cs[i];
 
-  // Confirmed candles only.
-  const prev = e9[i - 1].value - e15[i - 1].value;
-  const current = e9[i].value - e15[i].value;
+  if (
+    !Number.isFinite(e9[i]?.value) ||
+    !Number.isFinite(e15[i]?.value) ||
+    !Number.isFinite(e9[i - 1]?.value) ||
+    !Number.isFinite(e15[i - 1]?.value)
+  ) {
+    return [];
+  }
 
-  const buyCross = prev <= 0 && current > 0;
-  const sellCross = prev >= 0 && current < 0;
+  const previousDiff =
+    e9[i - 1].value - e15[i - 1].value;
 
-  const volumeOK = futures.volumeDelta > 0;
-  const oiOK = futures.oiChange > 0;
+  const currentDiff =
+    e9[i].value - e15[i].value;
+
+  const buyCross =
+    previousDiff <= 0 && currentDiff > 0;
+
+  const sellCross =
+    previousDiff >= 0 && currentDiff < 0;
 
   const buyOK =
     buyCross &&
-    futures.buildup === 'LONG_BUILDUP' &&
-    volumeOK &&
-    oiOK;
+    futures.buildup === 'LONG_BUILDUP';
 
   const sellOK =
     sellCross &&
-    futures.buildup === 'SHORT_BUILDUP' &&
-    volumeOK &&
-    oiOK;
+    futures.buildup === 'SHORT_BUILDUP';
 
   if (!buyOK && !sellOK) return [];
 
+  const candle = cs[i];
   const side = buyOK ? 'BUY' : 'SELL';
 
   return [{
     time: candle.time,
     side,
-    optionType: side === 'BUY' ? 'CE' : 'PE',
+    optionType: buyOK ? 'CE' : 'PE',
     entry: candle.close,
-    sl: side === 'BUY'
-      ? candle.low
-      : candle.high,
+    sl: buyOK ? candle.low : candle.high,
     candleColor: '#277BFF',
     futuresBuildup: futures.buildup,
     oiChange: futures.oiChange,
     volumeDelta: futures.volumeDelta,
-    reason: 'EMA CROSS + FUTURES OI + VOLUME'
+    reason:
+      'EMA9/15 CROSS + FUTURES OI/VOLUME SNAPSHOT'
   }];
 };
 
