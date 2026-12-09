@@ -129,46 +129,164 @@ const zones = cs => {
   ];
 };
 
-// PART D — BLUE ENTRY SIGNALS
 
-const signals = cs => {
-  if (cs.length < 25) return [];
+ // PART D — FUTURES OI + VOLUME CONFIRMATION
 
-  const a = ema(cs, 9);
-  const b = ema(cs, 15);
-  const out = [];
+const FUTURES = {
+  NIFTY: process.env.NIFTY_FUT_KEY || '',
+  BANKNIFTY: process.env.BANKNIFTY_FUT_KEY || '',
+  SENSEX: process.env.SENSEX_FUT_KEY || '',
+  FINNIFTY: process.env.FINNIFTY_FUT_KEY || ''
+};
 
-  for (let i = 20; i < cs.length; i++) {
-    const prev = a[i - 1].value - b[i - 1].value;
-    const now = a[i].value - b[i].value;
+// Configure current, non-expired futures instrument keys
+// in Render Environment. Do not use spot index keys here.
 
-    const recent = cs.slice(i - 20, i)
-      .reduce((s, c) => s + c.volume, 0) / 20;
+const futureState = new Map();
 
-    const volumeOK =
-      recent > 0 &&
-      cs[i].volume >= recent * 1.5;
+async function getFuturesConfirmation(symbol) {
+  const instrumentKey = FUTURES[symbol];
 
-    const side =
-      prev <= 0 && now > 0 ? 'BUY' :
-      prev >= 0 && now < 0 ? 'SELL' :
-      null;
-
-    if (side && volumeOK) {
-      out.push({
-        time: cs[i].time,
-        side,
-        entry: cs[i].close,
-        sl: side === 'BUY'
-          ? cs[i].low
-          : cs[i].high,
-        reason: 'EMA 9/15 CROSS + VOLUME'
-      });
-    }
+  if (!instrumentKey) {
+    return {
+      confirmed: false,
+      reason: 'FUTURES_KEY_NOT_CONFIGURED'
+    };
   }
 
-  return out.slice(-30);
+  const url =
+    'https://api.upstox.com/v2/market-quote/quotes?instrument_key=' +
+    encodeURIComponent(instrumentKey);
+
+  const raw = await get(url);
+
+  const q = Object.values(raw?.data || {})[0];
+
+  if (!q) {
+    return {
+      confirmed: false,
+      reason: 'FUTURES_QUOTE_MISSING'
+    };
+  }
+
+  const price = num(q.last_price);
+  const oi = num(q.oi);
+  const volume = num(q.volume);
+
+  if (price === null || oi === null || volume === null) {
+    return {
+      confirmed: false,
+      reason: 'FUTURES_FIELDS_MISSING'
+    };
+  }
+
+  const previous = futureState.get(symbol);
+
+  futureState.set(symbol, {
+    price,
+    oi,
+    volume,
+    at: Date.now()
+  });
+
+  if (!previous) {
+    return {
+      confirmed: false,
+      reason: 'FUTURES_BASELINE_WARMING_UP'
+    };
+  }
+
+  const priceChange = price - previous.price;
+  const oiChange = oi - previous.oi;
+
+  // Exchange volume is normally cumulative.
+  // Compare increments between samples.
+  const volumeDelta = volume - previous.volume;
+
+  if (volumeDelta < 0) {
+    return {
+      confirmed: false,
+      reason: 'VOLUME_COUNTER_RESET'
+    };
+  }
+
+  const buildup =
+    priceChange > 0 && oiChange > 0
+      ? 'LONG_BUILDUP'
+      : priceChange < 0 && oiChange > 0
+      ? 'SHORT_BUILDUP'
+      : priceChange > 0 && oiChange < 0
+      ? 'SHORT_COVERING'
+      : priceChange < 0 && oiChange < 0
+      ? 'LONG_UNWINDING'
+      : 'NEUTRAL';
+
+  return {
+    confirmed: true,
+    price,
+    oi,
+    volume,
+    priceChange,
+    oiChange,
+    volumeDelta,
+    buildup,
+    sampledAt: new Date().toISOString()
+  };
+}
+
+const signals = (cs, futures) => {
+  if (cs.length < 25) return [];
+
+  if (!futures?.confirmed) return [];
+
+  const e9 = ema(cs, 9);
+  const e15 = ema(cs, 15);
+
+  const i = cs.length - 1;
+  const candle = cs[i];
+
+  // Confirmed candles only.
+  const prev = e9[i - 1].value - e15[i - 1].value;
+  const current = e9[i].value - e15[i].value;
+
+  const buyCross = prev <= 0 && current > 0;
+  const sellCross = prev >= 0 && current < 0;
+
+  const volumeOK = futures.volumeDelta > 0;
+  const oiOK = futures.oiChange > 0;
+
+  const buyOK =
+    buyCross &&
+    futures.buildup === 'LONG_BUILDUP' &&
+    volumeOK &&
+    oiOK;
+
+  const sellOK =
+    sellCross &&
+    futures.buildup === 'SHORT_BUILDUP' &&
+    volumeOK &&
+    oiOK;
+
+  if (!buyOK && !sellOK) return [];
+
+  const side = buyOK ? 'BUY' : 'SELL';
+
+  return [{
+    time: candle.time,
+    side,
+    optionType: side === 'BUY' ? 'CE' : 'PE',
+    entry: candle.close,
+    sl: side === 'BUY'
+      ? candle.low
+      : candle.high,
+    candleColor: '#277BFF',
+    futuresBuildup: futures.buildup,
+    oiChange: futures.oiChange,
+    volumeDelta: futures.volumeDelta,
+    reason: 'EMA CROSS + FUTURES OI + VOLUME'
+  }];
 };
+
 
 
 // PART E — HISTORICAL + TODAY INTRADAY CANDLES
@@ -268,7 +386,7 @@ async function getCandles(symbol) {
     ema9: ema(data, 9),
     ema15: ema(data, 15),
     zones: zones(data),
-    signals: signals(data)
+    signals: []
   };
 
   console.log('[V22 CANDLE CHECK]', {
@@ -440,6 +558,68 @@ async function optionChain(symbol, expiry) {
   }));
 }
 
+ // PART H2 — OPTION CANDLES + CONFIRMED SIGNAL
+
+const { makeOptionHandlers } =
+  require('./option-chart-addon');
+
+const optionHandlers = makeOptionHandlers({
+  get,
+  keyFor
+});
+
+async function getLiveSignal(symbol) {
+  const candleData = await getCandles(symbol);
+
+  const futures =
+    await getFuturesConfirmation(symbol);
+
+  // Never use a stale or unfinished candle for a
+  // live signal.
+  const nowSeconds = Math.floor(Date.now() / 1000);
+
+  const completed = candleData.candles.filter(c =>
+    c.time + 300 <= nowSeconds
+  );
+
+  const last = completed.at(-1);
+
+  const lastAge = last
+    ? nowSeconds - (last.time + 300)
+    : Infinity;
+
+  // Allow up to 10 minutes after candle completion.
+  if (lastAge > 600) {
+    return {
+      symbol,
+      signal: 'WAIT',
+      reason: 'CANDLES_STALE',
+      futures,
+      signals: []
+    };
+  }
+
+  if (!futures.confirmed) {
+    return {
+      symbol,
+      signal: 'WAIT',
+      reason: futures.reason,
+      futures,
+      signals: []
+    };
+  }
+
+  const rows = signals(completed, futures);
+
+  return {
+    symbol,
+    signal: rows.at(-1)?.side || 'WAIT',
+    futures,
+    signals: rows,
+    candleColor: '#277BFF'
+  };
+}
+
 // PART I — HTTP SERVER
 
 const server = http.createServer(async (req, res) => {
@@ -489,6 +669,34 @@ const server = http.createServer(async (req, res) => {
   }
 
   try {
+    
+if (u.pathname === '/api/live-signal') {
+  return json(
+    res,
+    200,
+    await getLiveSignal(symbol)
+  );
+}
+
+if (u.pathname === '/api/option-candles') {
+  const expiry = u.searchParams.get('expiry');
+  const strike = u.searchParams.get('strike');
+  const type = (
+    u.searchParams.get('type') || ''
+  ).toUpperCase();
+
+  return json(
+    res,
+    200,
+    await optionHandlers.optionCandles(
+      symbol,
+      expiry,
+      strike,
+      type
+    )
+  );
+}
+    
     if (u.pathname === '/api/candles') {
       return json(
         res,
