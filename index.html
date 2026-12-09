@@ -3,159 +3,221 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SMART TRADE INDIA V22</title>
+<meta name="viewport"
+content="width=device-width, initial-scale=1">
+
+<title>SMART TRADE INDIA V22.2</title>
 
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
 
 <style>
-* { box-sizing: border-box; }
+* {
+  box-sizing: border-box;
+}
 
 body {
   margin: 0;
   background: #07111f;
-  color: #eaf2ff;
+  color: #edf4ff;
   font-family: Arial, sans-serif;
 }
 
 header {
+  background: #102039;
   padding: 16px;
-  background: #101e34;
-  border-bottom: 1px solid #28415e;
+  border-bottom: 1px solid #34516b;
 }
 
 h1 {
+  margin: 0 0 7px;
   font-size: 21px;
-  margin: 0 0 6px;
-  color: #47caff;
+  color: #42caff;
 }
 
-small { color: #9db2cc; }
+small {
+  color: #a3b6d0;
+}
 
 main {
-  max-width: 1450px;
+  max-width: 1600px;
   margin: auto;
-  padding: 12px;
+  padding: 10px;
 }
 
 .panel {
-  background: #101e34;
-  border: 1px solid #28415e;
+  background: #112039;
+  border: 1px solid #2c4663;
   border-radius: 12px;
   padding: 13px;
-  margin-bottom: 12px;
+  margin-bottom: 13px;
 }
 
 .tabs {
   display: flex;
-  flex-wrap: wrap;
   gap: 8px;
+  flex-wrap: wrap;
 }
 
-button, input {
-  border: 1px solid #385575;
-  border-radius: 7px;
-  background: #192d48;
+button, select {
+  background: #203956;
   color: white;
-  padding: 10px;
-  font-size: 14px;
+  border: 1px solid #45627f;
+  border-radius: 7px;
+  padding: 11px;
+  cursor: pointer;
 }
-
-button { cursor: pointer; }
 
 button.active {
-  background: #116dba;
-  border-color: #53caff;
-}
-
-button:disabled { opacity: .5; }
-
-.stats {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 9px;
-}
-
-.stat {
-  padding: 11px;
-  background: #172a44;
-  border-radius: 8px;
-}
-
-.stat span {
-  display: block;
-  font-size: 12px;
-  color: #9db2cc;
-  margin-bottom: 6px;
-}
-
-.stat strong {
-  font-size: 17px;
-  overflow-wrap: anywhere;
-}
-
-.up { color: #28db9a; }
-.down { color: #ff647a; }
-.blue { color: #4d9cff; }
-
-#chart {
-  width: 100%;
-  height: 390px;
-}
-
-#volume {
-  width: 100%;
-  height: 95px;
+  background: #086ec3;
+  border-color: #50bfff;
 }
 
 .row {
   display: flex;
+  align-items: center;
+  justify-content: space-between;
   flex-wrap: wrap;
   gap: 10px;
-  align-items: center;
-  margin-bottom: 12px;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 9px;
+}
+
+.stat {
+  background: #1a2e49;
+  border-radius: 8px;
+  padding: 12px;
+  min-width: 0;
+}
+
+.stat span {
+  display: block;
+  color: #a8bad2;
+  font-size: 12px;
+  margin-bottom: 7px;
+}
+
+.stat strong {
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+
+.up {
+  color: #00db91 !important;
+}
+
+.down {
+  color: #ff526c !important;
+}
+
+.neutral {
+  color: #b7c7dd !important;
+}
+
+.blue {
+  color: #348dff !important;
+}
+
+#chart {
+  width: 100%;
+  height: 600px;
+}
+
+#volume {
+  width: 100%;
+  height: 150px;
 }
 
 .zone {
-  border-left: 4px solid;
-  padding: 9px;
-  background: #172a44;
-  margin: 7px 0;
-  border-radius: 5px;
+  border-radius: 8px;
+  padding: 14px;
+  margin: 9px 0;
+  font-weight: bold;
+}
+
+.supply {
+  background: rgba(255, 64, 85, .20);
+  border: 2px solid #ff4055;
+  color: #ffc3cc;
+}
+
+.demand {
+  background: rgba(0, 210, 135, .20);
+  border: 2px solid #00d287;
+  color: #a6ffe1;
+}
+
+.chain-panel {
+  min-height: 700px;
+}
+
+.scroll {
+  overflow: auto;
+  max-height: 650px;
+  border: 1px solid #29445e;
+  border-radius: 8px;
 }
 
 table {
   border-collapse: collapse;
   width: 100%;
-  min-width: 700px;
+  min-width: 850px;
+  font-size: 14px;
 }
 
 th, td {
-  padding: 9px;
-  text-align: center;
-  border-bottom: 1px solid #29415c;
-  font-size: 13px;
+  padding: 12px 9px;
+  border-bottom: 1px solid #2d4560;
+  text-align: right;
+  white-space: nowrap;
 }
 
 th {
-  background: #1b3553;
-  color: #bce6ff;
+  position: sticky;
+  top: 0;
+  background: #23405e;
+  color: #c9eaff;
+  z-index: 2;
 }
 
-.scroll { overflow-x: auto; }
+th:nth-child(4),
+td:nth-child(4) {
+  text-align: center;
+  background: #253750;
+  font-weight: bold;
+}
+
+tr.atm td {
+  border-top: 2px solid #55aaff;
+  border-bottom: 2px solid #55aaff;
+}
 
 #error {
-  color: #ff9aa7;
+  color: #ff8798;
   white-space: pre-wrap;
 }
 
-@media (max-width: 650px) {
+@media (min-width: 800px) {
   .stats {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(4, 1fr);
   }
 
-  #chart { height: 320px; }
-  h1 { font-size: 18px; }
+  #chart {
+    height: 750px;
+  }
+}
+
+@media (max-width: 600px) {
+  h1 {
+    font-size: 18px;
+  }
+
+  .stat strong {
+    font-size: 16px;
+  }
 }
 </style>
 </head>
@@ -163,22 +225,31 @@ th {
 <body>
 
 <header>
-  <h1>SMART TRADE INDIA V22</h1>
-  <small>
-    UPSTOX • 5-MINUTE CHART • MANUAL TRADING ONLY
-  </small>
+<h1>SMART TRADE INDIA V22.2</h1>
+<small>
+UPSTOX • BIG CHART • OPTION CHAIN • MANUAL ONLY
+</small>
 </header>
 
 <main>
 
 <section class="panel">
   <div class="tabs" id="tabs">
-    <button data-symbol="NIFTY" class="active">NIFTY</button>
-    <button data-symbol="BANKNIFTY">BANKNIFTY</button>
-    <button data-symbol="SENSEX">SENSEX</button>
-    <button data-symbol="FINNIFTY">FINNIFTY</button>
+    <button class="active" data-symbol="NIFTY">
+      NIFTY
+    </button>
+    <button data-symbol="BANKNIFTY">
+      BANKNIFTY
+    </button>
+    <button data-symbol="SENSEX">
+      SENSEX
+    </button>
+    <button data-symbol="FINNIFTY">
+      FINNIFTY
+    </button>
   </div>
-  <p id="status">Connecting...</p>
+
+  <p id="status">Connecting to Upstox...</p>
   <div id="error"></div>
 </section>
 
@@ -188,14 +259,17 @@ th {
       <span>INDEX PRICE</span>
       <strong id="ltp">—</strong>
     </div>
+
     <div class="stat">
-      <span>CHANGE</span>
+      <span>CHANGE ₹ / POINTS</span>
       <strong id="change">—</strong>
     </div>
+
     <div class="stat">
       <span>CHANGE %</span>
       <strong id="changePct">—</strong>
     </div>
+
     <div class="stat">
       <span>DATA STATUS</span>
       <strong id="dataStatus">WAIT</strong>
@@ -205,60 +279,75 @@ th {
 
 <section class="panel">
   <div class="row">
-    <strong id="chartTitle">NIFTY • 5 MINUTES</strong>
-    <button id="refresh">Refresh</button>
+    <h3 id="chartTitle">NIFTY • 5 MINUTES</h3>
+    <button id="refresh">Refresh Chart</button>
   </div>
+
   <div id="chart"></div>
   <div id="volume"></div>
-  <small>EMA 9: Cyan • EMA 15: Orange • BUY/SELL: Blue Marker</small>
+
+  <p>
+    <small>
+      EMA 9 — Cyan |
+      EMA 15 — Orange |
+      BUY/SELL Signal Candle — Blue
+    </small>
+  </p>
 </section>
 
 <section class="panel">
-  <h3>Market Signal</h3>
+  <h3>BUY / SELL SIGNAL</h3>
+
   <div class="stats">
     <div class="stat">
       <span>SIGNAL</span>
       <strong id="signal">WAIT</strong>
     </div>
+
     <div class="stat">
       <span>ENTRY</span>
       <strong id="entry">—</strong>
     </div>
+
     <div class="stat">
       <span>STOP LOSS</span>
       <strong id="sl">—</strong>
     </div>
+
     <div class="stat">
       <span>SIGNAL TIME</span>
       <strong id="signalTime">—</strong>
     </div>
   </div>
-  <p id="reason">Waiting for valid data.</p>
-  <small>
-    Historical EMA crossover signals are informational.
-    They are not verified trade recommendations.
-  </small>
+
+  <p id="reason">Waiting for signal data.</p>
 </section>
 
 <section class="panel">
-  <h3>Supply / Demand Zones</h3>
-  <div id="zones">Waiting for candles...</div>
+  <h3>SUPPLY / DEMAND ZONES</h3>
+  <div id="zones">Waiting for zones...</div>
+
   <small>
-    Simple recent-range zones, not Wave Tatva TPO.
+    Red = Supply, Green = Demand.
+    These are recent-range zones, not Wave Tatva TPO.
   </small>
 </section>
 
-<section class="panel">
-  <h3>CALL / PUT OPTION CHAIN</h3>
+<section class="panel chain-panel">
+  <h3>LIVE CALL / PUT OPTION CHAIN</h3>
+
   <div class="row">
-    <label for="expiry">Expiry:</label>
-    <input type="date" id="expiry">
-    <button id="loadOptions">Load Option Chain</button>
+    <label for="expiry">Expiry</label>
+    <select id="expiry">
+      <option value="">Loading...</option>
+    </select>
+
+    <button id="loadOptions">
+      Refresh Option Chain
+    </button>
   </div>
 
-  <p id="optionStatus">
-    Select an expiry and press Load Option Chain.
-  </p>
+  <p id="optionStatus">Waiting for option data...</p>
 
   <div class="scroll">
     <table>
@@ -266,13 +355,14 @@ th {
         <tr>
           <th>CALL OI</th>
           <th>CALL VOL</th>
-          <th>CALL LTP</th>
+          <th>CALL LTP / Δ</th>
           <th>STRIKE</th>
-          <th>PUT LTP</th>
+          <th>PUT LTP / Δ</th>
           <th>PUT VOL</th>
           <th>PUT OI</th>
         </tr>
       </thead>
+
       <tbody id="optionRows">
         <tr>
           <td colspan="7">No data</td>
@@ -282,27 +372,52 @@ th {
   </div>
 </section>
 
+<section class="panel">
+  <h3>DATA VERIFICATION</h3>
+  <p id="verification">Checking...</p>
+  <small>
+    REST polling is not tick-by-tick WebSocket data.
+    No automatic trading orders.
+  </small>
+</section>
+
 </main>
 
 <script>
 'use strict';
 
-let selected = 'NIFTY';
-let chart;
-let candleSeries;
-let ema9Series;
-let ema15Series;
-let supplyLine;
-let demandLine;
-let volumeChart;
-let volumeSeries;
-let loadId = 0;
-
 const $ = id => document.getElementById(id);
 
+const API = {
+  status: '/api/status',
+  quotes: '/api/quotes',
+  candles: '/api/candles',
+  expiries: '/api/expiries',
+  options: '/api/options'
+};
+
+let selected = 'NIFTY';
+let chart = null;
+let volumeChart = null;
+let candles = null;
+let ema9 = null;
+let ema15 = null;
+let volumeSeries = null;
+
+let zoneLines = [];
+let lastOptionPrices = new Map();
+let lastQuote = null;
+let chartRequestId = 0;
+let expiryRequestId = 0;
+let optionRequestId = 0;
+
 function fmt(v, digits = 2) {
-  if (v === null || v === undefined ||
-      !Number.isFinite(Number(v))) {
+  if (
+    v === null ||
+    v === undefined ||
+    v === '' ||
+    !Number.isFinite(Number(v))
+  ) {
     return '—';
   }
 
@@ -312,12 +427,10 @@ function fmt(v, digits = 2) {
   });
 }
 
-function clearError() {
-  $('error').textContent = '';
-}
-
-function showError(message) {
-  $('error').textContent = message;
+function colour(v) {
+  if (v > 0) return 'up';
+  if (v < 0) return 'down';
+  return 'neutral';
 }
 
 async function api(url) {
@@ -328,62 +441,72 @@ async function api(url) {
   const data = await response.json();
 
   if (!response.ok) {
-    throw Error(data.error || 'API failed');
+    throw Error(data.error || 'API error');
   }
 
   return data;
 }
 
-function initCharts() {
+function initChart() {
   if (!window.LightweightCharts) {
-    showError('Chart library failed to load.');
-    return false;
+    $('error').textContent =
+      'Chart library unavailable';
+    return;
   }
 
-  const opts = {
+  const options = {
     layout: {
-      background: { color: '#101e34' },
-      textColor: '#b7cce4'
+      background: {
+        color: '#112039'
+      },
+      textColor: '#b8cce5'
     },
+
     grid: {
-      vertLines: { color: '#1b2d43' },
-      horzLines: { color: '#1b2d43' }
+      vertLines: {
+        color: '#20334a'
+      },
+      horzLines: {
+        color: '#20334a'
+      }
     },
+
     timeScale: {
       timeVisible: true,
       secondsVisible: false,
-      borderColor: '#36516b'
+      borderColor: '#38536f'
     },
+
     rightPriceScale: {
-      borderColor: '#36516b'
+      borderColor: '#38536f'
     }
   };
 
   chart = LightweightCharts.createChart(
     $('chart'),
     {
-      ...opts,
+      ...options,
       width: $('chart').clientWidth,
       height: $('chart').clientHeight
     }
   );
 
-  candleSeries = chart.addCandlestickSeries({
-    upColor: '#19c98b',
-    downColor: '#f05270',
-    wickUpColor: '#19c98b',
-    wickDownColor: '#f05270',
+  candles = chart.addCandlestickSeries({
+    upColor: '#00d995',
+    downColor: '#ff526c',
+    wickUpColor: '#00d995',
+    wickDownColor: '#ff526c',
     borderVisible: false
   });
 
-  ema9Series = chart.addLineSeries({
-    color: '#30cfff',
+  ema9 = chart.addLineSeries({
+    color: '#30d1ff',
     lineWidth: 2,
     priceLineVisible: false
   });
 
-  ema15Series = chart.addLineSeries({
-    color: '#ffb347',
+  ema15 = chart.addLineSeries({
+    color: '#ffae42',
     lineWidth: 2,
     priceLineVisible: false
   });
@@ -391,17 +514,22 @@ function initCharts() {
   volumeChart = LightweightCharts.createChart(
     $('volume'),
     {
-      ...opts,
+      ...options,
       width: $('volume').clientWidth,
       height: $('volume').clientHeight,
-      leftPriceScale: { visible: false },
-      rightPriceScale: { visible: false },
-      timeScale: { visible: false }
+      rightPriceScale: {
+        visible: false
+      },
+      timeScale: {
+        visible: false
+      }
     }
   );
 
   volumeSeries = volumeChart.addHistogramSeries({
-    priceFormat: { type: 'volume' },
+    priceFormat: {
+      type: 'volume'
+    },
     priceScaleId: ''
   });
 
@@ -412,7 +540,7 @@ function initCharts() {
     }
   });
 
-  new ResizeObserver(() => {
+  window.addEventListener('resize', () => {
     chart.applyOptions({
       width: $('chart').clientWidth
     });
@@ -420,62 +548,72 @@ function initCharts() {
     volumeChart.applyOptions({
       width: $('volume').clientWidth
     });
-  }).observe($('chart'));
-
-  return true;
+  });
 }
 
-function removeZones() {
-  if (supplyLine) {
-    candleSeries.removePriceLine(supplyLine);
-    supplyLine = null;
-  }
+function clearZones() {
+  if (!candles) return;
 
-  if (demandLine) {
-    candleSeries.removePriceLine(demandLine);
-    demandLine = null;
-  }
+  zoneLines.forEach(line => {
+    candles.removePriceLine(line);
+  });
+
+  zoneLines = [];
 }
 
-function drawZones(zones) {
-  removeZones();
-  $('zones').replaceChildren();
+function renderZones(items) {
+  clearZones();
 
-  if (!zones.length) {
-    $('zones').textContent = 'No zones available.';
+  const container = $('zones');
+  container.replaceChildren();
+
+  if (!items || !items.length) {
+    container.textContent = 'No zones available';
     return;
   }
 
-  for (const z of zones) {
-    const isSupply = z.type === 'SUPPLY';
-    const colour = isSupply ? '#f05270' : '#19c98b';
+  for (const z of items) {
+    const supply = z.type === 'SUPPLY';
+
+    const color = supply
+      ? '#ff4055'
+      : '#00d287';
 
     const div = document.createElement('div');
-    div.className = 'zone';
-    div.style.borderColor = colour;
+
+    div.className = supply
+      ? 'zone supply'
+      : 'zone demand';
 
     div.textContent =
-      z.type + ': ' +
+      z.type + ' ZONE: ' +
       fmt(z.low) + ' – ' + fmt(z.high);
 
-    $('zones').appendChild(div);
+    container.appendChild(div);
 
-    const line = candleSeries.createPriceLine({
-      price: isSupply ? z.high : z.low,
-      color: colour,
-      lineWidth: 2,
-      lineStyle: 2,
-      axisLabelVisible: true,
-      title: z.type
-    });
+    if (!candles) continue;
 
-    if (isSupply) supplyLine = line;
-    else demandLine = line;
+    for (const price of [z.low, z.high]) {
+      if (!Number.isFinite(Number(price))) {
+        continue;
+      }
+
+      const line = candles.createPriceLine({
+        price: Number(price),
+        color,
+        lineWidth: 2,
+        lineStyle: 2,
+        axisLabelVisible: true,
+        title: z.type
+      });
+
+      zoneLines.push(line);
+    }
   }
 }
 
 function renderSignals(signals) {
-  const markers = signals.map(s => ({
+  const markers = (signals || []).map(s => ({
     time: s.time,
     position: s.side === 'BUY'
       ? 'belowBar'
@@ -487,201 +625,374 @@ function renderSignals(signals) {
     text: s.side + ' ' + fmt(s.entry)
   }));
 
-  candleSeries.setMarkers(markers);
+  if (candles) {
+    candles.setMarkers(markers);
+  }
 
-  const last = signals.at(-1);
+  const last = (signals || []).at(-1);
 
   $('signal').textContent = last?.side || 'WAIT';
-  $('entry').textContent = last ? fmt(last.entry) : '—';
-  $('sl').textContent = last ? fmt(last.sl) : '—';
+  $('signal').className = last ? 'blue' : 'neutral';
+
+  $('entry').textContent =
+    last ? fmt(last.entry) : '—';
+
+  $('sl').textContent =
+    last ? fmt(last.sl) : '—';
 
   $('signalTime').textContent = last
-    ? new Date(last.time * 1000).toLocaleString('en-IN', {
-        timeZone: 'Asia/Kolkata'
-      })
+    ? new Date(last.time * 1000)
+        .toLocaleString('en-IN', {
+          timeZone: 'Asia/Kolkata'
+        })
     : '—';
 
   $('reason').textContent = last
-    ? last.reason + ' (historical signal)'
-    : 'No confirmed crossover signal in available candles.';
+    ? (last.reason || 'Historical signal') +
+      ' • Not a live trade confirmation'
+    : 'No signal in available candles.';
 }
 
 async function loadCandles() {
-  const requestId = ++loadId;
   const symbol = selected;
+  const id = ++chartRequestId;
 
   $('chartTitle').textContent =
     symbol + ' • 5 MINUTES';
 
   try {
     const data = await api(
-      '/api/candles?symbol=' +
+      API.candles +
+      '?symbol=' +
       encodeURIComponent(symbol)
     );
 
-    if (requestId !== loadId) return;
-
-    const candles = data.candles || [];
-
-    if (!candles.length) {
-      throw Error('No candles returned');
+    if (symbol !== selected || id !== chartRequestId) {
+      return;
     }
 
-    candleSeries.setData(candles.map(c => ({
-      time: c.time,
-      open: c.open,
-      high: c.high,
-      low: c.low,
-      close: c.close
-    })));
+    const signalTimes = new Set(
+      (data.signals || []).map(s => Number(s.time))
+    );
 
-    ema9Series.setData(data.ema9 || []);
-    ema15Series.setData(data.ema15 || []);
+    const chartData = (data.candles || []).map(c => {
+      const isSignal = signalTimes.has(Number(c.time));
 
-    volumeSeries.setData(candles.map(c => ({
-      time: c.time,
-      value: c.volume || 0,
-      color: c.close >= c.open
-        ? '#19c98b88'
-        : '#f0527088'
-    })));
+      return {
+        time: c.time,
+        open: c.open,
+        high: c.high,
+        low: c.low,
+        close: c.close,
+
+        color: isSignal
+          ? '#277bff'
+          : c.close >= c.open
+            ? '#00d995'
+            : '#ff526c',
+
+        wickColor: isSignal
+          ? '#277bff'
+          : c.close >= c.open
+            ? '#00d995'
+            : '#ff526c',
+
+        borderColor: isSignal
+          ? '#277bff'
+          : undefined
+      };
+    });
+
+    if (!chartData.length) {
+      throw Error('No candle data');
+    }
+
+    if (candles) {
+      candles.setData(chartData);
+      ema9.setData(data.ema9 || []);
+      ema15.setData(data.ema15 || []);
+
+      volumeSeries.setData(
+        (data.candles || []).map(c => ({
+          time: c.time,
+          value: c.volume || 0,
+          color: c.close >= c.open
+            ? '#00d99588'
+            : '#ff526c88'
+        }))
+      );
+
+      chart.timeScale().fitContent();
+      volumeChart.timeScale().fitContent();
+    }
 
     renderSignals(data.signals || []);
-    drawZones(data.zones || []);
-
-    chart.timeScale().fitContent();
-    volumeChart.timeScale().fitContent();
+    renderZones(data.zones || []);
 
     $('dataStatus').textContent = 'CANDLES LOADED';
     $('dataStatus').className = 'up';
 
-    clearError();
+    $('verification').textContent =
+      'Historical candle response received: ' +
+      (data.fetchedAt || 'timestamp unavailable');
+
+    $('error').textContent = '';
 
   } catch (e) {
-    if (requestId !== loadId) return;
+    if (symbol !== selected || id !== chartRequestId) {
+      return;
+    }
 
     $('dataStatus').textContent = 'DATA UNAVAILABLE';
     $('dataStatus').className = 'down';
-
-    candleSeries.setData([]);
-    ema9Series.setData([]);
-    ema15Series.setData([]);
-    volumeSeries.setData([]);
-    candleSeries.setMarkers([]);
-    removeZones();
-
-    $('zones').textContent = 'No data';
-    $('signal').textContent = 'WAIT';
-    $('entry').textContent = '—';
-    $('sl').textContent = '—';
-    $('signalTime').textContent = '—';
-    $('reason').textContent = 'Waiting for valid data.';
-
-    showError('Candle API: ' + e.message);
+    $('error').textContent = e.message;
   }
 }
 
 async function loadQuotes() {
-  try {
-    const data = await api('/api/quotes');
-    const q = data.indices?.[selected];
-
-    if (!q || q.ltp === null) {
-      throw Error('Live quote unavailable');
-    }
-
-    $('ltp').textContent = fmt(q.ltp);
-    $('change').textContent = fmt(q.change);
-    $('changePct').textContent =
-      q.changePct === null
-        ? '—'
-        : fmt(q.changePct) + '%';
-
-    const colour = q.change >= 0 ? 'up' : 'down';
-    $('change').className = colour;
-    $('changePct').className = colour;
-
-    $('status').textContent =
-      'UPSTOX REST • Last fetched: ' +
-      new Date(data.fetchedAt).toLocaleTimeString('en-IN', {
-        timeZone: 'Asia/Kolkata'
-      });
-
-  } catch (e) {
-    $('ltp').textContent = '—';
-    $('change').textContent = '—';
-    $('changePct').textContent = '—';
-    $('status').textContent =
-      'QUOTE UNAVAILABLE: ' + e.message;
-  }
-}
-
-async function loadOptions() {
-  const expiry = $('expiry').value;
   const symbol = selected;
 
-  if (!expiry) {
-    $('optionStatus').textContent =
-      'Please select an expiry date.';
-    return;
-  }
-
-  $('loadOptions').disabled = true;
-  $('optionStatus').textContent = 'Loading option chain...';
-
   try {
-    const data = await api(
-      '/api/options?symbol=' +
-      encodeURIComponent(symbol) +
-      '&expiry=' + encodeURIComponent(expiry)
-    );
+    const data = await api(API.quotes);
 
     if (symbol !== selected) return;
 
+    const q = data.indices?.[symbol];
+
+    if (!q || q.ltp == null) {
+      throw Error('Quote unavailable');
+    }
+
+    lastQuote = q;
+
+    $('ltp').textContent = fmt(q.ltp);
+
+    $('change').textContent =
+      q.change == null
+        ? '—'
+        : (q.change > 0 ? '+' : '') +
+          fmt(q.change);
+
+    $('changePct').textContent =
+      q.changePct == null
+        ? '—'
+        : (q.changePct > 0 ? '+' : '') +
+          fmt(q.changePct) + '%';
+
+    const c = colour(q.change);
+
+    $('ltp').className = c;
+    $('change').className = c;
+    $('changePct').className = c;
+
+    $('status').textContent =
+      'UPSTOX REST • Fetched: ' +
+      new Date(data.fetchedAt)
+        .toLocaleTimeString('en-IN', {
+          timeZone: 'Asia/Kolkata'
+        }) +
+      (q.warning ? ' • ' + q.warning : '');
+
+  } catch (e) {
+    if (symbol !== selected) return;
+
+    $('status').textContent =
+      'QUOTE UNAVAILABLE: ' + e.message;
+
+    $('ltp').textContent = '—';
+    $('change').textContent = '—';
+    $('changePct').textContent = '—';
+  }
+}
+
+async function loadExpiries() {
+  const symbol = selected;
+  const id = ++expiryRequestId;
+
+  $('expiry').replaceChildren();
+  $('optionStatus').textContent =
+    'Loading available expiries...';
+
+  try {
+    const data = await api(
+      API.expiries +
+      '?symbol=' +
+      encodeURIComponent(symbol)
+    );
+
+    if (symbol !== selected || id !== expiryRequestId) {
+      return;
+    }
+
+    for (const date of data.expiries || []) {
+      const option = document.createElement('option');
+      option.value = date;
+      option.textContent = date;
+      $('expiry').appendChild(option);
+    }
+
+    if ((data.expiries || []).length) {
+      loadOptions();
+    } else {
+      $('optionStatus').textContent =
+        'No active expiry available';
+    }
+
+  } catch (e) {
+    if (symbol !== selected || id !== expiryRequestId) {
+      return;
+    }
+
+    $('optionStatus').textContent =
+      'Expiry unavailable: ' + e.message;
+  }
+}
+
+function addCell(tr, value, cls = '') {
+  const td = document.createElement('td');
+  td.textContent = value;
+  td.className = cls;
+  tr.appendChild(td);
+}
+
+function optionPrice(contract, key) {
+  const price = contract?.ltp == null
+    ? null
+    : Number(contract.ltp);
+
+  const close = contract?.prevClose == null
+    ? null
+    : Number(contract.prevClose);
+
+  const old = lastOptionPrices.get(key);
+
+  const baseline =
+    Number.isFinite(close) && close > 0
+      ? close
+      : old;
+
+  const delta =
+    Number.isFinite(price) &&
+    Number.isFinite(baseline)
+      ? price - baseline
+      : null;
+
+  if (Number.isFinite(price)) {
+    lastOptionPrices.set(key, price);
+  }
+
+  return {
+    text:
+      fmt(price) +
+      (delta === null
+        ? ''
+        : ' (' +
+          (delta > 0 ? '+' : '') +
+          fmt(delta) + ')'),
+
+    cls: colour(delta)
+  };
+}
+
+async function loadOptions() {
+  const symbol = selected;
+  const expiry = $('expiry').value;
+  const id = ++optionRequestId;
+
+  if (!expiry) {
+    $('optionStatus').textContent =
+      'Select a valid expiry';
+    return;
+  }
+
+  $('optionStatus').textContent =
+    'Loading option chain...';
+
+  try {
+    const data = await api(
+      API.options +
+      '?symbol=' +
+      encodeURIComponent(symbol) +
+      '&expiry=' +
+      encodeURIComponent(expiry)
+    );
+
+    if (
+      symbol !== selected ||
+      expiry !== $('expiry').value ||
+      id !== optionRequestId
+    ) return;
+
+    const rows = data.rows || [];
     const tbody = $('optionRows');
     tbody.replaceChildren();
 
-    if (!data.rows?.length) {
-      throw Error('No option contracts returned');
-    }
+    const spot = Number(lastQuote?.ltp);
 
-    for (const r of data.rows) {
+    const atm = Number.isFinite(spot) && rows.length
+      ? rows.reduce((best, r) =>
+          Math.abs(r.strike - spot) <
+          Math.abs(best.strike - spot)
+            ? r
+            : best
+        ).strike
+      : null;
+
+    for (const r of rows) {
       const tr = document.createElement('tr');
 
-      const values = [
-        fmt(r.call?.oi, 0),
-        fmt(r.call?.volume, 0),
-        fmt(r.call?.ltp),
-        fmt(r.strike),
-        fmt(r.put?.ltp),
-        fmt(r.put?.volume, 0),
-        fmt(r.put?.oi, 0)
-      ];
-
-      for (const value of values) {
-        const td = document.createElement('td');
-        td.textContent = value;
-        tr.appendChild(td);
+      if (r.strike === atm) {
+        tr.className = 'atm';
       }
+
+      const call = optionPrice(
+        r.call,
+        symbol + expiry + r.strike + 'CE'
+      );
+
+      const put = optionPrice(
+        r.put,
+        symbol + expiry + r.strike + 'PE'
+      );
+
+      addCell(tr, fmt(r.call?.oi, 0));
+      addCell(tr, fmt(r.call?.volume, 0));
+      addCell(tr, call.text, call.cls);
+      addCell(tr, fmt(r.strike));
+      addCell(tr, put.text, put.cls);
+      addCell(tr, fmt(r.put?.volume, 0));
+      addCell(tr, fmt(r.put?.oi, 0));
 
       tbody.appendChild(tr);
     }
 
     $('optionStatus').textContent =
-      data.rows.length + ' strikes loaded for ' +
-      symbol + ' • ' + expiry;
+      rows.length + ' strikes • ' +
+      symbol + ' • ' + expiry +
+      ' • Refreshed ' +
+      new Date().toLocaleTimeString('en-IN', {
+        timeZone: 'Asia/Kolkata'
+      });
 
   } catch (e) {
-    $('optionRows').replaceChildren();
+    if (symbol !== selected || id !== optionRequestId) {
+      return;
+    }
+
     $('optionStatus').textContent =
       'OPTION DATA UNAVAILABLE: ' + e.message;
-  } finally {
-    $('loadOptions').disabled = false;
   }
 }
 
 function selectSymbol(symbol) {
   selected = symbol;
+
+  chartRequestId++;
+  expiryRequestId++;
+  optionRequestId++;
+
+  lastQuote = null;
+  lastOptionPrices.clear();
 
   document.querySelectorAll('[data-symbol]')
     .forEach(button => {
@@ -691,12 +1002,28 @@ function selectSymbol(symbol) {
       );
     });
 
+  $('ltp').textContent = '—';
+  $('change').textContent = '—';
+  $('changePct').textContent = '—';
+  $('signal').textContent = 'WAIT';
+  $('entry').textContent = '—';
+  $('sl').textContent = '—';
+  $('signalTime').textContent = '—';
+
   $('optionRows').replaceChildren();
-  $('optionStatus').textContent =
-    'Select expiry and load ' + symbol + ' option chain.';
+
+  if (candles) {
+    candles.setData([]);
+    candles.setMarkers([]);
+    ema9.setData([]);
+    ema15.setData([]);
+    volumeSeries.setData([]);
+    clearZones();
+  }
 
   loadQuotes();
   loadCandles();
+  loadExpiries();
 }
 
 document.querySelectorAll('[data-symbol]')
@@ -711,28 +1038,51 @@ $('refresh').addEventListener('click', () => {
   loadCandles();
 });
 
-$('loadOptions').addEventListener('click', loadOptions);
+$('loadOptions').addEventListener(
+  'click',
+  loadOptions
+);
+
+$('expiry').addEventListener('change', () => {
+  optionRequestId++;
+  lastOptionPrices.clear();
+  loadOptions();
+});
 
 async function start() {
-  if (!initCharts()) return;
+  initChart();
 
   try {
-    const status = await api('/api/status');
+    const status = await api(API.status);
 
     if (!status.configured) {
-      showError(
-        'UPSTOX_ACCESS_TOKEN is not configured in Render.'
-      );
+      $('error').textContent =
+        'UPSTOX_ACCESS_TOKEN not configured';
     }
   } catch (e) {
-    showError('Backend unavailable: ' + e.message);
+    $('error').textContent =
+      'Backend unavailable: ' + e.message;
   }
 
-  await loadQuotes();
-  await loadCandles();
+  selectSymbol('NIFTY');
 
-  setInterval(loadQuotes, 15000);
-  setInterval(loadCandles, 30000);
+  setInterval(() => {
+    if (!document.hidden) {
+      loadQuotes();
+    }
+  }, 15000);
+
+  setInterval(() => {
+    if (!document.hidden) {
+      loadCandles();
+    }
+  }, 30000);
+
+  setInterval(() => {
+    if (!document.hidden && $('expiry').value) {
+      loadOptions();
+    }
+  }, 15000);
 }
 
 start();
@@ -740,4 +1090,3 @@ start();
 
 </body>
 </html>
-
