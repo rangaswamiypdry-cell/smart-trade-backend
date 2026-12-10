@@ -1,0 +1,1793 @@
+
+'use strict';
+
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+
+const PORT = Number(process.env.PORT || 10000);
+const TOKEN = process.env.UPSTOX_ACCESS_TOKEN || '';
+
+const INDEX = {
+  NIFTY: 'NSE_INDEX|Nifty 50',
+  BANKNIFTY: 'NSE_INDEX|Nifty Bank',
+  SENSEX: 'BSE_INDEX|SENSEX',
+  FINNIFTY: 'NSE_INDEX|Nifty Fin Service'
+};
+
+const cache = new Map();
+const valid = s => Object.hasOwn(INDEX, s);
+
+const json = (res, status, data) => {
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'Access-Control-Allow-Origin': '*'
+  });
+  res.end(JSON.stringify(data));
+};
+
+const get = async url => {
+  if (!TOKEN) {
+    throw Error('UPSTOX_ACCESS_TOKEN not configured');
+  }
+
+  const r = await fetch(url, {
+    headers: {
+      Authorization: 'Bearer ' + TOKEN,
+      Accept: 'application/json'
+    },
+    signal: AbortSignal.timeout(12000)
+  });
+
+  const data = await r.json().catch(() => ({}));
+
+  if (!r.ok) {
+    throw Error(
+      'Upstox HTTP ' + r.status + ' ' +
+      JSON.stringify(data).slice(0, 180)
+    );
+  }
+
+  return data;
+};
+
+const keyFor = s => INDEX[s];
+
+const num = x =>
+  x === null || x === undefined || x === ''
+    ? null
+    : Number.isFinite(Number(x))
+      ? Number(x)
+      : null;
+
+// PART A — 5-MINUTE CANDLES
+
+const candlesFrom = raw => {
+  const arr = raw?.data?.candles || [];
+
+  return arr.map(c => ({
+    time: Math.floor(new Date(c[0]).getTime() / 1000),
+    open: num(c[1]),
+    high: num(c[2]),
+    low: num(c[3]),
+    close: num(c[4]),
+    volume: num(c[5]) || 0
+  }))
+  .filter(c =>
+    Number.isFinite(c.time) &&
+    [c.open, c.high, c.low, c.close]
+      .every(Number.isFinite)
+  )
+  .sort((a, b) => a.time - b.time);
+};
+
+// PART B — EMA ENGINE
+
+const ema = (data, n) => {
+  let v = null;
+  const k = 2 / (n + 1);
+
+  return data.map(c => {
+    v = v === null
+      ? c.close
+      : c.close * k + v * (1 - k);
+
+    return {
+      time: c.time,
+      value: +v.toFixed(2)
+    };
+  });
+};
+
+// PART C — SUPPLY / DEMAND
+
+const zones = cs => {
+  if (cs.length < 10) return [];
+
+  const last = cs.slice(-50);
+  const highs = last.map(c => c.high);
+  const lows = last.map(c => c.low);
+
+  const top = Math.max(...highs);
+  const bottom = Math.min(...lows);
+  const range = top - bottom;
+
+  if (range <= 0) return [];
+
+  return [
+    {
+      type: 'SUPPLY',
+      low: +(top - range * 0.12).toFixed(2),
+      high: top
+    },
+    {
+      type: 'DEMAND',
+      low: bottom,
+      high: +(bottom + range * 0.12).toFixed(2)
+    }
+  ];
+};
+// PART 3 — AUTOMATIC FUTURES ENGINE
+// MANUAL TRADING ONLY
+
+const zlib = require('node:zlib');
+
+const FUTURES = {
+  NIFTY: process.env.NIFTY_FUT_KEY || '',
+  BANKNIFTY: process.env.BANKNIFTY_FUT_KEY || '',
+  SENSEX: process.env.SENSEX_FUT_KEY || '',
+  FINNIFTY: process.env.FINNIFTY_FUT_KEY || ''
+};
+
+const FUTURE_NAMES = {
+  NIFTY: ['NIFTY', 'NIFTY 50'],
+  BANKNIFTY: ['BANKNIFTY', 'NIFTY BANK'],
+  SENSEX: ['SENSEX'],
+  FINNIFTY: ['FINNIFTY', 'NIFTY FIN SERVICE']
+};
+
+const futureState = new Map();
+const futureResults = new Map();
+const signalHistory = new Map();
+
+function sessionOpen() {
+  const d = new Date(Date.now() + 19800000);
+  const m = d.getUTCHours()*60+d.getUTCMinutes();
+
+  return d.getUTCDay() > 0 &&
+    d.getUTCDay() < 6 &&
+    m >= 555 && m < 930;
+}
+
+let polling = false;
+
+async function pollFutures() {
+  if (polling || !TOKEN) return;
+
+  if (!sessionOpen()) {
+    futureState.clear();
+    futureResults.clear();
+    return;
+  }
+
+  polling = true;
+
+  try {
+    await Promise.all(
+      Object.keys(INDEX).map(async symbol => {
+        try {
+          const result =
+            await getFuturesConfirmation(symbol);
+
+          futureResults.set(symbol, {
+            ...result,
+            receivedAt: Date.now()
+          });
+
+          console.log(
+            '[V23 FUTURES]',
+            symbol,
+            result.reason,
+            result.oiChange,
+            result.volumeDelta
+          );
+
+        } catch (e) {
+          futureResults.delete(symbol);
+
+          console.error(
+            '[FUTURES]',
+            symbol,
+            e.message
+          );
+        }
+      })
+    );
+  } finally {
+    polling = false;
+  }
+}
+
+const futureKeyCache = new Map();
+
+const AUTO_FUTURES =
+  process.env.FUTURES_AUTO_DISCOVERY === 'true';
+
+const normFutureName = value =>
+  String(value || '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
+
+function istDate() {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).formatToParts(new Date());
+
+  const obj = Object.fromEntries(
+    parts.map(p => [p.type, p.value])
+  );
+
+  return `${obj.year}-${obj.month}-${obj.day}`;
+}
+
+function parseExpiry(value) {
+  if (!value) return '';
+
+  if (typeof value === 'number') {
+    const ms = value < 1e11
+      ? value * 1000
+      : value;
+
+    return new Date(ms)
+      .toISOString().slice(0, 10);
+  }
+
+  const s = String(value);
+
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) {
+    return s.slice(0, 10);
+  }
+
+  const d = new Date(s);
+
+  return Number.isNaN(d.getTime())
+    ? ''
+    : d.toISOString().slice(0, 10);
+}
+
+async function downloadFutureMaster(exchange) {
+  const url =
+    'https://assets.upstox.com/market-quote/' +
+    'instruments/exchange/' +
+    exchange + '.json.gz';
+
+  const response = await fetch(url, {
+    signal: AbortSignal.timeout(30000)
+  });
+
+  if (!response.ok) {
+    throw new Error(
+      'INSTRUMENT_MASTER_HTTP_' + response.status
+    );
+  }
+
+  const buffer = Buffer.from(
+    await response.arrayBuffer()
+  );
+
+  const data =
+    buffer[0] === 0x1f && buffer[1] === 0x8b
+      ? zlib.gunzipSync(buffer)
+      : buffer;
+
+  const parsed = JSON.parse(
+    data.toString('utf8')
+  );
+
+  if (!Array.isArray(parsed)) {
+    throw new Error('INVALID_INSTRUMENT_MASTER');
+  }
+
+  return parsed;
+}
+// PART 4 — FUTURES CONTRACT DISCOVERY
+
+async function discoverFutures(exchange) {
+  const rows = await downloadFutureMaster(exchange);
+  const today = istDate();
+
+  const results = {};
+
+  for (const symbol of Object.keys(FUTURE_NAMES)) {
+    const expectedExchange =
+      symbol === 'SENSEX' ? 'BSE' : 'NSE';
+
+    if (exchange !== expectedExchange) continue;
+
+    const aliases = FUTURE_NAMES[symbol].map(
+      normFutureName
+    );
+
+    const matches = rows.filter(item => {
+      const instrumentType =
+        String(item.instrument_type || '')
+          .toUpperCase();
+
+      const segment =
+        String(item.segment || '').toUpperCase();
+
+      const expiry = parseExpiry(item.expiry);
+
+      const underlying = normFutureName(
+        item.underlying_symbol ||
+        item.underlying_name ||
+        item.name ||
+        item.asset_symbol
+      );
+
+      const trading = normFutureName(
+        item.trading_symbol
+      );
+
+      const nameMatches = aliases.some(alias =>
+        underlying === alias ||
+        (
+          !underlying &&
+          trading.startsWith(alias) &&
+          trading.includes('FUT')
+        )
+      );
+
+      return (
+        instrumentType === 'FUT' &&
+        segment.includes('_FO') &&
+        expiry >= today &&
+        nameMatches &&
+        !!item.instrument_key
+      );
+    });
+
+    matches.sort((a, b) =>
+      parseExpiry(a.expiry).localeCompare(
+        parseExpiry(b.expiry)
+      )
+    );
+
+    if (matches.length) {
+      results[symbol] = {
+        key: matches[0].instrument_key,
+        expiry: parseExpiry(matches[0].expiry)
+      };
+    }
+  }
+
+  return results;
+}
+
+let discoveryPromise = null;
+let discoveryDate = '';
+
+async function refreshFutureKeys() {
+  const today = istDate();
+
+  if (discoveryDate === today) return;
+
+  if (discoveryPromise) {
+    return discoveryPromise;
+  }
+
+  discoveryPromise = (async () => {
+    const exchanges = ['NSE', 'BSE'];
+
+    const results = await Promise.allSettled(
+      exchanges.map(discoverFutures)
+    );
+
+    let found = 0;
+
+    for (const result of results) {
+      if (result.status !== 'fulfilled') {
+        console.error(
+          '[FUTURES DISCOVERY ERROR]',
+          result.reason?.message
+        );
+
+        continue;
+      }
+
+      for (const [symbol, contract] of
+        Object.entries(result.value)) {
+
+        futureKeyCache.set(symbol, contract);
+        found++;
+      }
+    }
+
+    if (found > 0) {
+      discoveryDate = today;
+    }
+
+    console.log(
+      '[V22 FUTURES DISCOVERY]',
+      found,
+      'contracts found'
+    );
+  })();
+
+  try {
+    await discoveryPromise;
+  } finally {
+    discoveryPromise = null;
+  }
+}
+
+async function resolveFutureKey(symbol) {
+  const manualKey = FUTURES[symbol];
+
+  if (manualKey) {
+    return {
+      key: manualKey,
+      source: 'ENVIRONMENT'
+    };
+  }
+
+  if (!AUTO_FUTURES) {
+    return null;
+  }
+
+  await refreshFutureKeys();
+
+  const contract = futureKeyCache.get(symbol);
+
+  if (!contract) return null;
+
+  return {
+    ...contract,
+    source: 'AUTO_DISCOVERY'
+  };
+}
+
+// PART 5 — FUTURES OI + VOLUME CONFIRMATION
+
+async function getFuturesConfirmation(symbol) {
+  symbol = String(symbol || '').toUpperCase();
+
+  let contract;
+
+  try {
+    contract = await resolveFutureKey(symbol);
+  } catch (error) {
+    return {
+      confirmed: false,
+      reason: 'FUTURES_DISCOVERY_FAILED',
+      detail: error.message
+    };
+  }
+
+  if (!contract?.key) {
+    return {
+      confirmed: false,
+      reason: 'FUTURES_KEY_NOT_FOUND'
+    };
+  }
+
+  let raw;
+
+  try {
+    raw = await get(
+      'https://api.upstox.com/v2/market-quote/quotes' +
+      '?instrument_key=' +
+      encodeURIComponent(contract.key)
+    );
+  } catch (error) {
+    return {
+      confirmed: false,
+      reason: 'FUTURES_QUOTE_ERROR',
+      detail: error.message
+    };
+  }
+
+  const q = Object.values(raw?.data || {})[0];
+
+  if (!q) {
+    return {
+      confirmed: false,
+      reason: 'FUTURES_QUOTE_MISSING'
+    };
+  }
+
+  const price = num(q.last_price);
+  const oi = num(q.oi);
+  const volume = num(q.volume);
+
+  if (
+    price == null ||
+    oi == null ||
+    volume == null
+  ) {
+    return {
+      confirmed: false,
+      reason: 'FUTURES_FIELDS_MISSING'
+    };
+  }
+
+  const now = Date.now();
+  const rawTime = q.last_trade_time;
+
+  const tradeTime =
+    rawTime == null
+      ? NaN
+      : /^\d+$/.test(String(rawTime))
+        ? Number(rawTime) *
+          (Number(rawTime) < 1e11 ? 1000 : 1)
+        : Date.parse(rawTime);
+
+  if (
+    !Number.isFinite(tradeTime) ||
+    now - tradeTime > 120000 ||
+    tradeTime > now + 5000
+  ) {
+    futureState.delete(symbol);
+
+    return {
+      confirmed: false,
+      reason: 'FUTURES_TRADE_STALE_OR_UNVERIFIED'
+    };
+  }
+
+  const previous = futureState.get(symbol);
+
+  if (!previous || previous.key !== contract.key || previous.day !== istDate() || now - previous.at >= 120000 || volume < previous.volume) futureState.set(symbol, {
+    key: contract.key,
+    price,
+    oi,
+    volume,
+    at: now,
+    day: istDate()
+  });
+
+  if (
+    !previous ||
+    previous.key !== contract.key ||
+    previous.day !== istDate()
+  ) {
+    return {
+      confirmed: false,
+      reason: 'FUTURES_BASELINE_WARMING_UP',
+      instrumentKey: contract.key,
+      expiry: contract.expiry || null
+    };
+  }
+
+  const elapsed = now - previous.at;
+
+  if (elapsed > 5 * 60 * 1000) {
+    return {
+      confirmed: false,
+      reason: 'FUTURES_BASELINE_TOO_OLD'
+    };
+  }
+
+  const priceChange = price - previous.price;
+  const oiChange = oi - previous.oi;
+  const volumeDelta = volume - previous.volume;
+
+  if (volumeDelta < 0) {
+    return {
+      confirmed: false,
+      reason: 'VOLUME_COUNTER_RESET'
+    };
+  }
+
+  const buildup =
+    priceChange > 0 && oiChange > 0
+      ? 'LONG_BUILDUP'
+      : priceChange < 0 && oiChange > 0
+      ? 'SHORT_BUILDUP'
+      : priceChange > 0 && oiChange < 0
+      ? 'SHORT_COVERING'
+      : priceChange < 0 && oiChange < 0
+      ? 'LONG_UNWINDING'
+      : 'NEUTRAL';
+
+  const confirmed =
+    oiChange > 0 &&
+    volumeDelta > 0 &&
+    (
+      buildup === 'LONG_BUILDUP' ||
+      buildup === 'SHORT_BUILDUP'
+    );
+
+  return {
+    confirmed,
+    reason: confirmed
+      ? 'FUTURES_OI_VOLUME_PASS'
+      : 'FUTURES_CONFIRMATION_WAIT',
+    instrumentKey: contract.key,
+    expiry: contract.expiry || null,
+    source: contract.source,
+    price,
+    oi,
+    volume,
+    priceChange,
+    oiChange,
+    volumeDelta,
+    buildup,
+    sampledAt: new Date(now).toISOString()
+  };
+           }
+    
+// PART 6 — EMA 9/15 + FUTURES CONFIRMATION
+
+const signals = (cs, futures) => {
+  if (!Array.isArray(cs) || cs.length < 25) {
+    return [];
+  }
+
+  if (!futures?.confirmed) return [];
+
+  const e9 = ema(cs, 9);
+  const e15 = ema(cs, 15);
+
+  const i = cs.length - 1;
+
+  if (
+    !Number.isFinite(e9[i]?.value) ||
+    !Number.isFinite(e15[i]?.value) ||
+    !Number.isFinite(e9[i - 1]?.value) ||
+    !Number.isFinite(e15[i - 1]?.value)
+  ) {
+    return [];
+  }
+
+  const previousDiff =
+    e9[i - 1].value - e15[i - 1].value;
+
+  const currentDiff =
+    e9[i].value - e15[i].value;
+
+  const buyCross = currentDiff > 0 && e9.slice(-4,-1).some((v,j) => v.value <= e15[i-3+j].value);
+
+  const sellCross = currentDiff < 0 && e9.slice(-4,-1).some((v,j) => v.value >= e15[i-3+j].value);
+
+  const buyOK =
+    (buyCross || (currentDiff > 0 && cs[i].close > e9[i].value && e9[i].value > e9[i-1].value && cs[i].close > cs[i-1].high)) &&
+    futures.buildup === 'LONG_BUILDUP';
+
+  const sellOK =
+    (sellCross || (currentDiff < 0 && cs[i].close < e9[i].value && e9[i].value < e9[i-1].value && cs[i].close < cs[i-1].low)) &&
+    futures.buildup === 'SHORT_BUILDUP';
+
+  if (!buyOK && !sellOK) return [];
+
+  const candle = cs[i];
+  const side = buyOK ? 'BUY' : 'SELL';
+
+  return [{
+    time: candle.time,
+    side,
+    optionType: buyOK ? 'CE' : 'PE',
+
+    entry: candle.close,
+
+    sl: buyOK
+      ? candle.low
+      : candle.high,
+
+    target: +(
+      candle.close +
+      (buyOK ? 1 : -1) *
+      2 * Math.abs(
+        candle.close -
+        (buyOK ? candle.low : candle.high)
+      )
+    ).toFixed(2),
+
+    candleColor: '#277BFF',
+
+    futuresBuildup: futures.buildup,
+    oiChange: futures.oiChange,
+    volumeDelta: futures.volumeDelta,
+
+    reason:
+      'EMA9/15 RECENT CROSS OR CONTINUATION + FUTURES OI/VOLUME SNAPSHOT'
+  }];
+};
+
+// PART 7 — HISTORICAL + INTRADAY CANDLES
+
+async function getCandles(symbol) {
+  const cacheKey = symbol + ':candles';
+  const old = cache.get(cacheKey);
+
+  if (old && Date.now() - old.at < 15000) {
+    return old.value;
+  }
+
+  const key = encodeURIComponent(keyFor(symbol));
+
+  const now = new Date();
+
+  const to = istDate();
+
+  const from = new Date(
+    now.getTime() - 12 * 86400000
+  ).toLocaleDateString('en-CA', {
+    timeZone: 'Asia/Kolkata'
+  });
+
+  const historicalURL =
+    `https://api.upstox.com/v3/historical-candle/${key}/minutes/5/${to}/${from}`;
+
+  const intradayURL =
+    `https://api.upstox.com/v3/historical-candle/intraday/${key}/minutes/5`;
+
+  const results = await Promise.allSettled([
+    get(historicalURL),
+    get(intradayURL)
+  ]);
+
+  const historical =
+    results[0].status === 'fulfilled'
+      ? candlesFrom(results[0].value)
+      : [];
+
+  const intraday =
+    results[1].status === 'fulfilled'
+      ? candlesFrom(results[1].value)
+      : [];
+
+  if (!historical.length && !intraday.length) {
+    throw Error(
+      'Historical and intraday candle requests failed: ' +
+      results.map(r =>
+        r.status === 'rejected'
+          ? r.reason.message
+          : 'EMPTY'
+      ).join(' | ')
+    );
+  }
+
+  const merged = new Map();
+
+  for (const c of historical) {
+    merged.set(c.time, c);
+  }
+
+  for (const c of intraday) {
+    merged.set(c.time, c);
+  }
+
+  const data = [...merged.values()]
+    .sort((a, b) => a.time - b.time)
+    .slice(-350);
+
+  const last = data.at(-1);
+
+  const lastCandleIST = last
+    ? new Date(last.time * 1000)
+        .toLocaleString('en-IN', {
+          timeZone: 'Asia/Kolkata'
+        })
+    : null;
+
+  const ageMinutes = last
+    ? Math.round(
+        (Date.now() - last.time * 1000) / 60000
+      )
+    : null;
+
+  const nowSeconds = Math.floor(
+    Date.now() / 1000
+  );
+
+  const completed = data.filter(c =>
+    c.time + 300 <= nowSeconds
+  );
+
+  const lastCompleted = completed.at(-1);
+
+  const completedAge = lastCompleted
+    ? nowSeconds - (lastCompleted.time + 300)
+    : null;
+
+  const fresh =
+    completedAge !== null &&
+    completedAge >= 0 &&
+    completedAge <= 600 &&
+    intraday.length > 0 &&
+    results[1].status === 'fulfilled' &&
+    sessionOpen();
+
+  const result = {
+    symbol,
+    source: 'UPSTOX',
+    fetchedAt: new Date().toISOString(),
+
+    historicalCount: historical.length,
+    intradayCount: intraday.length,
+
+    lastCandleIST,
+    ageMinutes,
+
+    completedCount: completed.length,
+    completedAgeSeconds: completedAge,
+
+    fresh,
+
+    dataStatus: fresh
+      ? 'FRESH'
+      : 'STALE_OR_MARKET_CLOSED',
+
+    candles: data,
+
+    ema9: ema(data, 9),
+    ema15: ema(data, 15),
+
+    zones: zones(data),
+
+    signals: []
+  };
+
+  console.log('[V23 CANDLE CHECK]', {
+    symbol,
+    historicalCount: historical.length,
+    intradayCount: intraday.length,
+    lastCandleIST,
+    ageMinutes,
+    completedAgeSeconds: completedAge,
+    fresh
+  });
+
+  cache.set(cacheKey, {
+    at: Date.now(),
+    value: result
+  });
+
+  return result;
+    }
+
+// PART 8 — LIVE INDEX QUOTES
+
+const normalKey = x =>
+  String(x || '')
+    .replace(/:/g, '|')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+
+async function getQuotes() {
+  const keys = Object.values(INDEX).join(',');
+
+  const raw = await get(
+    'https://api.upstox.com/v2/market-quote/quotes?instrument_key=' +
+    encodeURIComponent(keys)
+  );
+
+  const entries = Object.entries(
+    raw?.data || {}
+  );
+
+  return Object.fromEntries(
+    Object.entries(INDEX).map(([name, key]) => {
+
+      const found = entries.find(([k, v]) =>
+        [
+          k,
+          v?.instrument_token,
+          v?.instrument_key
+        ].some(x =>
+          normalKey(x) === normalKey(key)
+        )
+      );
+
+      const q = found?.[1];
+
+      const last = num(q?.last_price);
+
+      const netChange = num(q?.net_change);
+
+      const previousClose =
+        last !== null && netChange !== null
+          ? +(last - netChange).toFixed(2)
+          : null;
+
+      const change = netChange;
+
+      const changePct =
+        previousClose > 0 && change !== null
+          ? +(
+              (change / previousClose) * 100
+            ).toFixed(2)
+          : null;
+
+      const rawTime = q?.last_trade_time;
+
+      const tradeTime =
+        rawTime == null
+          ? NaN
+          : /^\d+$/.test(String(rawTime))
+            ? Number(rawTime) *
+              (Number(rawTime) < 1e11 ? 1000 : 1)
+            : Date.parse(rawTime);
+
+      const ageSeconds =
+        Number.isFinite(tradeTime)
+          ? Math.round(
+              (Date.now() - tradeTime) / 1000
+            )
+          : null;
+
+      const fresh =
+        !!found &&
+        last !== null &&
+        ageSeconds !== null &&
+        ageSeconds >= 0 &&
+        ageSeconds <= 120 &&
+        sessionOpen();
+
+      const direction =
+        change === null
+          ? 'UNKNOWN'
+          : change > 0
+            ? 'BULLISH'
+            : change < 0
+              ? 'BEARISH'
+              : 'FLAT';
+
+      return [
+        name,
+        {
+          ltp: last,
+          previousClose,
+          change,
+          changePct,
+
+          direction,
+
+          asOf: rawTime || null,
+
+          ageSeconds,
+          matched: !!found,
+          fresh,
+
+          dataStatus: fresh
+            ? 'FRESH_REST'
+            : 'STALE_OR_UNVERIFIED',
+
+          warning: !found
+            ? 'EXACT_INSTRUMENT_NOT_FOUND'
+            : !fresh
+              ? 'QUOTE_FRESHNESS_NOT_VERIFIED'
+              : change === 0
+                ? 'ZERO_CHANGE_VERIFY_PREVIOUS_CLOSE'
+                : null
+        }
+      ];
+    })
+  );
+        }
+
+// PART 9 — AUTOMATIC OPTION EXPIRY FINDER
+
+const expiryCache = new Map();
+
+async function getExpiries(symbol) {
+  const today = istDate();
+
+  const old = expiryCache.get(symbol);
+
+  if (
+    old &&
+    old.day === today &&
+    Date.now() - old.at < 300000
+  ) {
+    return old.dates;
+  }
+
+  const key = encodeURIComponent(
+    keyFor(symbol)
+  );
+
+  const raw = await get(
+    'https://api.upstox.com/v2/option/contract' +
+    '?instrument_key=' + key
+  );
+
+  const dates = [
+    ...new Set(
+      (raw?.data || [])
+        .map(x => x.expiry || x.expiry_date)
+        .map(parseExpiry)
+        .filter(x =>
+          /^\d{4}-\d{2}-\d{2}$/.test(x) &&
+          x >= today
+        )
+    )
+  ].sort();
+
+  if (!dates.length) {
+    console.warn(
+      '[V23 EXPIRY WAIT]',
+      symbol
+    );
+
+    return [];
+  }
+
+  expiryCache.set(symbol, {
+    day: today,
+    at: Date.now(),
+    dates
+  });
+
+  console.log(
+    '[V23 EXPIRY READY]',
+    symbol,
+    dates[0]
+  );
+
+  return dates;
+          }
+
+// PART 10 — LIVE CE / PE OPTION CHAIN
+
+const optionChainCache = new Map();
+
+function formatOption(option) {
+  const m = option?.market_data || {};
+  const g = option?.option_greeks || {};
+
+  const ltp = num(m.ltp);
+  const oi = num(m.oi);
+  const previousOI = num(m.prev_oi);
+
+  const bid = num(m.bid_price);
+  const ask = num(m.ask_price);
+
+  const prevClose = num(
+    m.prev_close_price ??
+    m.close_price
+  );
+
+  const change =
+    ltp !== null && prevClose !== null
+      ? +(ltp - prevClose).toFixed(2)
+      : null;
+
+  const changePct =
+    prevClose > 0 && change !== null
+      ? +(
+          change / prevClose * 100
+        ).toFixed(2)
+      : null;
+
+  const oiChange =
+    oi !== null && previousOI !== null
+      ? oi - previousOI
+      : null;
+
+  const spreadPct =
+    bid > 0 && ask >= bid
+      ? +(
+          (ask - bid) /
+          ((ask + bid) / 2) * 100
+        ).toFixed(2)
+      : null;
+
+  return {
+    instrumentKey:
+      option?.instrument_key || null,
+
+    ltp,
+    prevClose,
+    change,
+    changePct,
+
+    oi,
+    previousOI,
+    oiChange,
+
+    volume: num(m.volume),
+
+    bid,
+    ask,
+
+    bidQty: num(m.bid_qty),
+    askQty: num(m.ask_qty),
+
+    spreadPct,
+
+    greeks: {
+      delta: num(g.delta),
+      gamma: num(g.gamma),
+      theta: num(g.theta),
+      vega: num(g.vega),
+      iv: num(g.iv)
+    }
+  };
+}
+
+async function optionChain(symbol, expiry) {
+  if (!valid(symbol)) {
+    throw Error('INVALID_SYMBOL');
+  }
+
+  if (
+    !expiry ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(expiry)
+  ) {
+    throw Error('VALID_EXPIRY_REQUIRED');
+  }
+
+  const today = istDate();
+
+  if (expiry < today) {
+    throw Error('EXPIRED_OPTION_BLOCKED');
+  }
+
+  const cacheKey = symbol + ':' + expiry;
+
+  const old = optionChainCache.get(cacheKey);
+
+  if (old && Date.now() - old.at < 10000) {
+    return old.rows;
+  }
+
+  const key = encodeURIComponent(
+    keyFor(symbol)
+  );
+
+  const url =
+    'https://api.upstox.com/v2/option/chain' +
+    '?instrument_key=' + key +
+    '&expiry_date=' +
+    encodeURIComponent(expiry);
+
+  const raw = await get(url);
+
+  const rows = (raw?.data || [])
+    .map(r => ({
+      strike: num(r.strike_price),
+
+      underlyingPrice:
+        num(r.underlying_spot_price),
+
+      pcr: num(r.pcr),
+
+      call: formatOption(
+        r.call_options
+      ),
+
+      put: formatOption(
+        r.put_options
+      )
+    }))
+    .filter(r =>
+      Number.isFinite(r.strike)
+    )
+    .sort((a, b) =>
+      a.strike - b.strike
+    );
+
+  if (!rows.length) {
+    throw Error('OPTION_CHAIN_EMPTY');
+  }
+
+  optionChainCache.set(cacheKey, {
+    at: Date.now(),
+    rows
+  });
+
+  // Remove expired cache entries.
+
+  for (const [k, v] of optionChainCache) {
+    if (Date.now() - v.at > 60000) {
+      optionChainCache.delete(k);
+    }
+  }
+
+  console.log(
+    '[V23 OPTION CHAIN READY]',
+    symbol,
+    expiry,
+    'STRIKES:',
+    rows.length
+  );
+
+  return rows;
+}
+  
+// PART 11 — LIVE OPTION CANDLE CHART
+
+const { makeOptionHandlers } =
+  require('./option-chart-addon');
+
+const optionHandlers = makeOptionHandlers({
+  get,
+  keyFor
+});
+
+async function getOptionCandles(
+  symbol,
+  expiry,
+  strike,
+  type
+) {
+  if (!valid(symbol)) {
+    throw Error('INVALID_SYMBOL');
+  }
+
+  if (
+    !expiry ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(expiry)
+  ) {
+    throw Error('INVALID_EXPIRY');
+  }
+
+  if (expiry < istDate()) {
+    throw Error('EXPIRED_OPTION_BLOCKED');
+  }
+
+  if (
+    !Number.isFinite(Number(strike)) ||
+    Number(strike) <= 0
+  ) {
+    throw Error('INVALID_STRIKE');
+  }
+
+  type = String(type || '').toUpperCase();
+
+  if (!['CE', 'PE'].includes(type)) {
+    throw Error('INVALID_OPTION_TYPE');
+  }
+
+  const result =
+    await optionHandlers.optionCandles(
+      symbol,
+      expiry,
+      strike,
+      type
+    );
+
+  console.log(
+    '[V23 OPTION CHART]',
+    symbol,
+    expiry,
+    strike,
+    type
+  );
+
+  return result;
+}
+
+// PART 12 — LIVE SIGNAL ENGINE
+
+const signalLocks = new Map();
+
+function getSignalHistory(symbol) {
+  const old = signalHistory.get(symbol);
+
+  if (!old || old.day !== istDate()) {
+    signalHistory.set(symbol, {
+      day: istDate(),
+      rows: []
+    });
+  }
+
+  return signalHistory.get(symbol).rows;
+}
+
+function saveSignal(symbol, signal) {
+  const history = getSignalHistory(symbol);
+
+  const exists = history.some(s =>
+    s.time === signal.time &&
+    s.side === signal.side
+  );
+
+  if (exists) return false;
+
+  history.push({
+    ...signal,
+    confirmedAt: new Date().toISOString()
+  });
+
+  if (history.length > 75) {
+    history.shift();
+  }
+
+  return true;
+}
+
+async function getLiveSignal(symbol) {
+  if (!valid(symbol)) {
+    throw Error('INVALID_SYMBOL');
+  }
+
+  if (signalLocks.has(symbol)) {
+    return signalLocks.get(symbol);
+  }
+
+  const task = calculateLiveSignal(symbol);
+
+  signalLocks.set(symbol, task);
+
+  try {
+    return await task;
+  } finally {
+    signalLocks.delete(symbol);
+  }
+}
+
+async function calculateLiveSignal(symbol) {
+  const history = getSignalHistory(symbol);
+
+  const wait = (reason, futures = null) => ({
+    symbol,
+    signal: 'WAIT',
+    reason,
+    futures,
+    signals: [],
+    signalHistory: [...history],
+    candleColor: '#277BFF',
+    checkedAt: new Date().toISOString()
+  });
+
+  if (!sessionOpen()) {
+    return wait('MARKET_CLOSED');
+  }
+
+  const candleData = await getCandles(symbol);
+
+  const nowSeconds =
+    Math.floor(Date.now() / 1000);
+
+  const completed = candleData.candles.filter(
+    c => c.time + 300 <= nowSeconds
+  );
+
+  const last = completed.at(-1);
+
+  if (!last || completed.length < 25) {
+    return wait('CANDLES_WARMING_UP');
+  }
+
+  const lastAge =
+    nowSeconds - (last.time + 300);
+
+  if (
+    lastAge < 0 ||
+    lastAge > 600 ||
+    !candleData.fresh
+  ) {
+    return wait('CANDLES_STALE');
+  }
+
+  const futures = futureResults.get(symbol);
+
+  if (!futures) {
+    return wait('FUTURES_WARMING_UP');
+  }
+
+  const futuresAge =
+    Date.now() - futures.receivedAt;
+
+  if (
+    !Number.isFinite(futuresAge) ||
+    futuresAge < 0 ||
+    futuresAge > 90000
+  ) {
+    return wait(
+      'FUTURES_SNAPSHOT_STALE',
+      futures
+    );
+  }
+
+  if (!futures.confirmed) {
+    return wait(
+      futures.reason,
+      futures
+    );
+  }
+
+  const rows = signals(
+    completed,
+    futures
+  );
+
+  if (!rows.length) {
+    return wait(
+      'EMA_CROSS_NOT_CONFIRMED',
+      futures
+    );
+  }
+
+  const latest = rows.at(-1);
+
+  const risk = Math.abs(
+    latest.entry - latest.sl
+  );
+
+  if (
+    !Number.isFinite(risk) ||
+    risk <= 0
+  ) {
+    return wait(
+      'INVALID_STOP_LOSS_DISTANCE',
+      futures
+    );
+  }
+
+  const isNew = saveSignal(
+    symbol,
+    latest
+  );
+
+  if (isNew) {
+    console.log(
+      '[V23 CONFIRMED SIGNAL]',
+      JSON.stringify({
+        symbol,
+        side: latest.side,
+        optionType: latest.optionType,
+        entry: latest.entry,
+        sl: latest.sl,
+        target: latest.target,
+        oiChange: latest.oiChange,
+        volumeDelta: latest.volumeDelta,
+        time: new Date(
+          latest.time * 1000
+        ).toISOString()
+      })
+    );
+  }
+
+  return {
+    symbol,
+
+    signal: latest.side,
+    optionType: latest.optionType,
+
+    entry: latest.entry,
+    sl: latest.sl,
+    target: latest.target,
+
+    riskPoints: +risk.toFixed(2),
+
+    riskReward: '1:2',
+
+    priceType: 'INDEX',
+
+    reason: latest.reason,
+
+    futures,
+
+    futuresAgeSeconds:
+      Math.round(futuresAge / 1000),
+
+    newSignal: isNew,
+
+    signals: rows,
+
+    signalHistory: [
+      ...getSignalHistory(symbol)
+    ],
+
+    candleColor: '#277BFF',
+
+    checkedAt: new Date().toISOString(),
+
+    manualOnly: true
+  };
+}
+
+// AUTOMATIC SIGNAL SCANNER
+
+let signalScanning = false;
+
+async function scanAllSignals() {
+  if (
+    signalScanning ||
+    !TOKEN ||
+    !sessionOpen()
+  ) return;
+
+  signalScanning = true;
+
+  try {
+    for (const symbol of Object.keys(INDEX)) {
+      try {
+        const result =
+          await getLiveSignal(symbol);
+
+        console.log(
+          '[V23 SIGNAL]',
+          symbol,
+          result.signal,
+          result.reason
+        );
+
+      } catch (error) {
+        console.error(
+          '[V23 SIGNAL ERROR]',
+          symbol,
+          error.message
+        );
+      }
+    }
+  } finally {
+    signalScanning = false;
+  }
+    }
+         
+// PART 13 — COMPLETE HTTP API SERVER
+
+const liveBars = new Map();
+let liveQuotes = {}, liveBusy = false, liveError = null;
+async function pollLiveQuotes() {
+  if (liveBusy || !TOKEN || !sessionOpen()) return;
+  liveBusy = true;
+  try {
+    liveQuotes = await getQuotes(); liveError = null;
+    for (const [symbol,q] of Object.entries(liveQuotes)) {
+      if (!q.fresh || q.ltp == null) continue;
+      const raw = q.asOf;
+      const ms = /^\d+$/.test(String(raw)) ? Number(raw)*(Number(raw)<1e11?1000:1) : Date.parse(raw);
+      if (!Number.isFinite(ms) || Date.now()-ms>10000) continue;
+      const time = Math.floor(ms/300000)*300;
+      const old = liveBars.get(symbol);
+      if (old && ms <= old.tickTime) continue;
+      const b = old && old.time===time ? {...old, high:Math.max(old.high,q.ltp),low:Math.min(old.low,q.ltp),close:q.ltp,tickTime:ms} : {time,open:q.ltp,high:q.ltp,low:q.ltp,close:q.ltp,tickTime:ms};
+      liveBars.set(symbol,b);
+    }
+  } catch(e) { liveError=e.message; } finally {liveBusy=false;}
+}
+const liveTimer=setInterval(pollLiveQuotes,1000);
+
+const server = http.createServer(async (req, res) => {
+  const u = new URL(req.url, 'http://localhost');
+
+  if (u.pathname === '/' || u.pathname === '/live') {
+    const p = path.join(__dirname, u.pathname === '/live' ? 'live.html' : 'index.html');
+
+    if (!fs.existsSync(p)) {
+      return json(res, 404, {
+        error: 'index.html missing'
+      });
+    }
+
+    res.writeHead(200, {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store'
+    });
+
+    return fs.createReadStream(p).pipe(res);
+  }
+
+  if (u.pathname === '/api/status') {
+    return json(res, 200, {
+      version: 'V23',
+      configured: !!TOKEN,
+      manualOnly: true,
+      indices: Object.keys(INDEX),
+      time: new Date().toISOString()
+    });
+  }
+
+  if (u.pathname === '/health') {
+    return json(res, 200, {
+      status: 'OK',
+      version: 'V23',
+      configured: !!TOKEN,
+      marketOpen: sessionOpen(),
+      uptime: process.uptime(),
+      ramMB: Math.round(
+        process.memoryUsage().rss / 1048576
+      ),
+      manualOnly: true
+    });
+  }
+
+  if (!u.pathname.startsWith('/api/')) {
+    return json(res, 404, {
+      error: 'Not found'
+    });
+  }
+
+  const symbol = (
+    u.searchParams.get('symbol') || 'NIFTY'
+  ).toUpperCase();
+
+  if (!valid(symbol)) {
+    return json(res, 400, {
+      error: 'Invalid symbol'
+    });
+  }
+
+  try {
+
+    if (
+      u.pathname === '/api/live-signal' ||
+      u.pathname === '/api/signals'
+    ) {
+      return json(
+        res,
+        200,
+        await getLiveSignal(symbol)
+      );
+    }
+
+    if (u.pathname === '/api/option-candles') {
+      const expiry =
+        u.searchParams.get('expiry');
+
+      const strike =
+        u.searchParams.get('strike');
+
+      const type = (
+        u.searchParams.get('type') || ''
+      ).toUpperCase();
+
+      return json(
+        res,
+        200,
+        await getOptionCandles(
+          symbol,
+          expiry,
+          strike,
+          type
+        )
+      );
+    }
+
+    if (u.pathname === '/api/live-chart') {
+      const q=liveQuotes[symbol] || null, b=liveBars.get(symbol);
+      const fresh=!!(b && Date.now()-b.tickTime<=10000 && sessionOpen() && !liveError);
+      return json(res,200,{symbol,quote:q,candle:fresh?b:null,fresh,source:'UPSTOX_REST_SAMPLED',error:liveError});
+    }
+    if (u.pathname === '/api/candles') {
+      return json(
+        res,
+        200,
+        await getCandles(symbol)
+      );
+    }
+
+    if (u.pathname === '/api/quotes') {
+      return json(res, 200, {
+        source: 'UPSTOX',
+        fetchedAt: new Date().toISOString(),
+        indices: await getQuotes()
+      });
+    }
+
+    if (u.pathname === '/api/expiries') {
+      return json(res, 200, {
+        symbol,
+        expiries: await getExpiries(symbol)
+      });
+    }
+
+    if (u.pathname === '/api/options') {
+      const expiry =
+        u.searchParams.get('expiry');
+
+      return json(res, 200, {
+        symbol,
+        expiry,
+        rows: await optionChain(symbol, expiry)
+      });
+    }
+
+    return json(res, 404, {
+      error: 'Unknown API route'
+    });
+
+  } catch (e) {
+    console.error('[V23]', e.message);
+
+    return json(res, 503, {
+      error: e.message,
+      live: false
+    });
+  }
+});
+         
+// PART 14 — FINAL SERVER START
+
+// AUTOMATIC FUTURES POLLING
+
+const futuresTimer = setInterval(() => {
+  pollFutures().catch(error => {
+    console.error(
+      '[V23 FUTURES POLL ERROR]',
+      error.message
+    );
+  });
+}, 30000);
+
+// AUTOMATIC SIGNAL SCANNING
+
+const scannerTimer = setInterval(() => {
+  scanAllSignals().catch(error => {
+    console.error(
+      '[V23 SCANNER ERROR]',
+      error.message
+    );
+  });
+}, 30000);
+
+// RAM MONITOR
+
+const memoryTimer = setInterval(() => {
+  const ramMB = Math.round(
+    process.memoryUsage().rss / 1048576
+  );
+
+  console.log(
+    '[V23 RAM]',
+    ramMB + ' MB'
+  );
+
+  if (ramMB > 250) {
+    console.warn(
+      '[V23 RAM WARNING]',
+      'RAM ABOVE 250 MB'
+    );
+  }
+}, 60000);
+
+// SERVER START
+
+server.listen(PORT, '0.0.0.0', () => {
+  console.log(
+    '[V23] SERVER STARTED',
+    PORT,
+    'MANUAL ONLY'
+  );
+
+  console.log('[V23] LIVE INDEX ENGINE READY');
+  console.log('[V23] FUTURES ENGINE READY');
+  console.log('[V23] EMA 9/15 ENGINE READY');
+  console.log('[V23] OPTION CHAIN ENGINE READY');
+  console.log('[V23] OPTION CHART ENGINE READY');
+  console.log('[V23] SIGNAL SCANNER READY');
+  console.log('[V23] BLUE CANDLE HISTORY READY');
+  console.log('[V23] NO AUTO ORDER');
+
+  pollFutures().catch(error => {
+    console.error(
+      '[V23 STARTUP ERROR]',
+      error.message
+    );
+  });
+});
+
+// SAFE SHUTDOWN
+
+function shutdown() {
+  console.log('[V23] SAFE SHUTDOWN');
+
+  clearInterval(liveTimer);
+  clearInterval(futuresTimer);
+  clearInterval(scannerTimer);
+  clearInterval(memoryTimer);
+
+  server.close(() => {
+    process.exit(0);
+  });
+
+  setTimeout(() => {
+    process.exit(0);
+  }, 5000).unref();
+}
+
+process.once('SIGTERM', shutdown);
+process.once('SIGINT', shutdown);
+
+// END OF V23 SERVER.JS
