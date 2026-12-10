@@ -1541,8 +1541,11 @@ async function connectFeed(){
   const socket=new WebSocket(url); ws=socket; socket.binaryType='arraybuffer';
   socket.onopen=()=>{momentumSubscribed.clear();momentum.refresh().then(syncMomentum).catch(e=>console.error('[MOMENTUM]',e.message));wsState='SUBSCRIBED';wsLast=Date.now();socket.send(Buffer.from(JSON.stringify({guid:'smart-v25',method:'sub',data:{mode:'full',instrumentKeys:Object.values(INDEX)}})));};
   socket.onmessage=e=>{try{
-   const msg=Feed.toObject(Feed.decode(new Uint8Array(e.data)),{longs:Number,enums:String});wsLast=Date.now();
-   for(const [symbol,key] of Object.entries(INDEX)){
+   
+const msg=Feed.toObject(Feed.decode(new Uint8Array(e.data)),{longs:Number,enums:String});wsLast=Date.now();
+momentum.ingest(msg.feeds || {});
+for(const [symbol,key] of Object.entries(INDEX)){
+  
     const f=msg.feeds?.[key];const l=f?.fullFeed?.indexFF?.ltpc || f?.ltpc;if(!l)continue;
     const ms=Number(l.ltt),price=Number(l.ltp),cp=Number(l.cp);if(!Number.isFinite(price)||price<=0||!Number.isFinite(ms)||Math.abs(Date.now()-ms)>15000)continue;
     const old=wsQuotes.get(symbol);if(old&&ms<old.ms)continue;
