@@ -1239,6 +1239,289 @@ async function getOptionCandles(
   return result;
 }
 
+/* =========================================
+   PART 12A - OPTION STRIKE SELECTION ENGINE
+   MANUAL TRADING ONLY
+========================================= */
+
+const OPTION_CONFIG = {
+  minDelta: 0.30,
+  maxDelta: 0.40,
+  maxSpread: 2,
+  minPremium: 5,
+  maxPremium: 1000,
+  stopLoss: 0.20,
+  target1: 0.30,
+  target2: 0.50,
+  maxRisk: 1200
+};
+
+const roundPrice = n => +n.toFixed(2);
+
+async function selectOptionTrade(symbol, direction) {
+
+  const wait = reason => ({
+    status: 'WAIT',
+    symbol,
+    reason,
+    manualOnly: true
+  });
+
+  if (!sessionOpen()) {
+    return wait('MARKET_CLOSED');
+  }
+
+  if (!['BUY', 'SELL'].includes(direction)) {
+    return wait('INVALID_DIRECTION');
+  }
+
+  try {
+
+    const type = direction === 'BUY'
+      ? 'CE' : 'PE';
+
+    const expiries = await getExpiries(symbol);
+    const expiry = expiries[0];
+
+    if (!expiry) {
+      return wait('EXPIRY_NOT_FOUND');
+    }
+
+    const chain = await optionChain(
+      symbol, expiry
+    );
+
+    const candidates = [];
+
+    for (const row of chain) {
+
+      const spot = row.underlyingPrice;
+
+      if (!Number.isFinite(spot)) continue;
+
+      const option = type === 'CE'
+        ? row.call : row.put;
+
+      if (!option?.instrumentKey) continue;
+
+      const otm = type === 'CE'
+        ? row.strike > spot
+        : row.strike < spot;
+
+      if (!otm) continue;
+
+      const delta = option.greeks?.delta;
+
+      if (!Number.isFinite(delta)) continue;
+
+      const absDelta = Math.abs(delta);
+
+      if (
+        absDelta < OPTION_CONFIG.minDelta ||
+        absDelta > OPTION_CONFIG.maxDelta
+      ) continue;
+
+      if (
+        !Number.isFinite(option.spreadPct) ||
+        option.spreadPct > OPTION_CONFIG.maxSpread
+      ) continue;
+
+      if (
+        !Number.isFinite(option.ask) ||
+        option.ask < OPTION_CONFIG.minPremium ||
+        option.ask > OPTION_CONFIG.maxPremium
+      ) continue;
+
+      if (!(option.volume > 0)) continue;
+
+      candidates.push({
+        strike: row.strike,
+        spot,
+        option,
+        delta,
+        score: Math.abs(absDelta - 0.35)
+      });
+    }
+
+    candidates.sort((a, b) =>
+      a.score - b.score ||
+      a.option.spreadPct - b.option.spreadPct
+    );
+
+    if (!candidates.length) {
+      return wait('NO_VALID_OPTION_STRIKE');
+    }
+
+    // Obtain actual contract lot size.
+
+    const contracts = await get(
+      'https://api.upstox.com/v2/option/contract' +
+      '?instrument_key=' +
+      encodeURIComponent(keyFor(symbol)) +
+      '&expiry_date=' +
+      encodeURIComponent(expiry)
+    );
+
+    for (const selected of candidates.slice(0, 5)) {
+
+      const instrumentKey =
+        selected.option.instrumentKey;
+
+      const contract = (contracts.data || [])
+        .find(c => c.instrument_key === instrumentKey);
+
+      const lotSize = Number(contract?.lot_size);
+
+      if (!Number.isInteger(lotSize) || lotSize <= 0) {
+        continue;
+      }
+
+      // Verify live option quote.
+
+      const raw = await get(
+        'https://api.upstox.com/v2/market-quote/quotes' +
+        '?instrument_key=' +
+        encodeURIComponent(instrumentKey)
+      );
+
+      const quote = Object.entries(raw.data || {})
+        .find(([k, v]) =>
+          [k, v.instrument_token, v.instrument_key]
+            .some(x =>
+              normalKey(x) === normalKey(instrumentKey)
+            )
+        )?.[1];
+
+      if (!quote) continue;
+
+      const rawTime = quote.last_trade_time;
+
+      const tradeTime = rawTime == null
+        ? NaN
+        : /^\d+$/.test(String(rawTime))
+          ? Number(rawTime) *
+            (Number(rawTime) < 1e11 ? 1000 : 1)
+          : Date.parse(rawTime);
+
+      const age = Date.now() - tradeTime;
+
+      if (
+        !Number.isFinite(age) ||
+        age < 0 ||
+        age > 15000
+      ) continue;
+
+      const ask = Number(
+        quote.depth?.sell?.[0]?.price
+      );
+
+      const bid = Number(
+        quote.depth?.buy?.[0]?.price
+      );
+
+      if (!(ask >= bid && bid > 0)) continue;
+
+      const spreadPct =
+        (ask - bid) / ((ask + bid) / 2) * 100;
+
+      if (spreadPct > OPTION_CONFIG.maxSpread) {
+        continue;
+      }
+
+      if (
+        ask < OPTION_CONFIG.minPremium ||
+        ask > OPTION_CONFIG.maxPremium
+      ) continue;
+
+      const entry = roundPrice(ask);
+
+      const sl = roundPrice(
+        entry * (1 - OPTION_CONFIG.stopLoss)
+      );
+
+      const tp1 = roundPrice(
+        entry * (1 + OPTION_CONFIG.target1)
+      );
+
+      const tp2 = roundPrice(
+        entry * (1 + OPTION_CONFIG.target2)
+      );
+
+      const riskPerLot = roundPrice(
+        (entry - sl) * lotSize
+      );
+
+      if (riskPerLot > OPTION_CONFIG.maxRisk) {
+        continue;
+      }
+
+      if (!sessionOpen()) {
+        return wait('MARKET_CLOSED');
+      }
+
+      const result = {
+        status: 'TRADE_READY',
+        symbol,
+        direction,
+        action: 'BUY_' + type,
+        optionType: type,
+        strike: selected.strike,
+        strikePrice: selected.strike,
+        expiry,
+        instrumentKey,
+        delta: selected.delta,
+        ltp: num(quote.last_price),
+        bid,
+        ask,
+        spreadPct: roundPrice(spreadPct),
+        entry,
+        sl,
+        stopLoss: sl,
+        tp: tp1,
+        tp1,
+        tp2,
+        target: tp1,
+        target1: tp1,
+        target2: tp2,
+        lotSize,
+        riskPerLot,
+        reward1: roundPrice(
+          (tp1 - entry) * lotSize
+        ),
+        reward2: roundPrice(
+          (tp2 - entry) * lotSize
+        ),
+        priceType: 'OPTION_PREMIUM',
+        quoteAgeSeconds: age / 1000,
+        checkedAt: new Date().toISOString(),
+        manualOnly: true,
+        autoOrder: false
+      };
+
+      console.log(
+        '[V25 OPTION TRADE READY]',
+        JSON.stringify(result)
+      );
+
+      return result;
+    }
+
+    return wait(
+      'OPTION_FRESHNESS_LIQUIDITY_OR_RISK_FILTER'
+    );
+
+  } catch (error) {
+
+    console.error(
+      '[V25 OPTION ERROR]',
+      symbol,
+      error.message
+    );
+
+    return wait('OPTION_SELECTION_ERROR');
+  }
+    }
+      
 // PART 12 — LIVE SIGNAL ENGINE
 
 const signalLocks = new Map();
