@@ -1642,7 +1642,7 @@ async function calculateLiveSignal(symbol) {
 
   if (
     lastAge < 0 ||
-    lastAge > 60 ||
+    lastAge > 300 ||
     !candleData.fresh
   ) {
     return wait('CANDLES_STALE');
