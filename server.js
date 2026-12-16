@@ -647,8 +647,8 @@ const signals = (cs, futures, diagnostics = {}) => {
     e9[i].value > e9[i-1].value && cs[i].close > cs[i-1].high;
   const sellContinuation = currentDiff < 0 && cs[i].close < e9[i].value &&
     e9[i].value < e9[i-1].value && cs[i].close < cs[i-1].low;
-  const buyOK = buyCross && futures.buildup === 'LONG_BUILDUP';
-  const sellOK = sellCross && futures.buildup === 'SHORT_BUILDUP';
+  const buyOK = (buyCross || buyContinuation) && futures.buildup === 'LONG_BUILDUP';
+const sellOK = (sellCross || sellContinuation) && futures.buildup === 'SHORT_BUILDUP';
   Object.assign(diagnostics, {ema9:e9[i].value, ema15:e15[i].value, close:cs[i].close,
     buyCross,sellCross,buyContinuation,sellContinuation,buildup:futures.buildup,
     candleStart:cs[i].time});
