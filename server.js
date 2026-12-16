@@ -1690,10 +1690,29 @@ async function calculateLiveSignal(symbol) {
   const dir = latest.side === 'BUY' ? 1 : -1;
   const end = (last.time + 300) * 1000;
   const now = Date.now();
-  if (!Number.isFinite(futures.tradeTime) || now - futures.tradeTime > 15000 ||
-      Math.abs(futures.receivedAt - end) > 35000 ||
-      Math.abs(futures.baselineAt - last.time * 1000) > 35000)
-    return reject('V27_FUTURES_TIME_ALIGNMENT');
+  const tradeAgeMs = now - futures.tradeTime;
+const endGapMs = Math.abs(futures.receivedAt - end);
+const startGapMs = Math.abs(
+  futures.baselineAt - last.time * 1000
+);
+
+Object.assign(checks, {
+  tradeAgeMs,
+  endGapMs,
+  startGapMs
+});
+
+if (
+  !Number.isFinite(tradeAgeMs) ||
+  !Number.isFinite(endGapMs) ||
+  !Number.isFinite(startGapMs) ||
+  tradeAgeMs < 0 ||
+  tradeAgeMs > 15000 ||
+  endGapMs > 35000 ||
+  startGapMs > 35000
+) {
+  return reject('V27_FUTURES_TIME_ALIGNMENT');
+}
   const prev = completed.at(-2);
   const range = last.high - last.low;
   if (!(range > 0 && dir * (last.close - last.open) >= range * 0.6 &&
