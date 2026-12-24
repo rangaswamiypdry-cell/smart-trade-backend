@@ -1,0 +1,1 @@
+{"name":"smart-trade-v30","version":"1.0.0","private":true,"scripts":{"start":"node server.js","test":"node --test engine.test.js"},"engines":{"node":">=22"},"dependencies":{"ws":"^8.18.0","protobufjs":"^7.4.0"}}
